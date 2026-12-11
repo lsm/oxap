@@ -26,4 +26,4 @@ pub use run::{
     ApiKey, ArgsRewrite, Cancel, Config, NextModel, Notice, OutputMiddleware, Queue, Rewrite, Run,
     Streamer, ThinkingBudgets, TurnRequest, CONTINUE_REQUEST, SKIPPED_FOR_STEERING,
 };
-pub use summarizer::Summarizer;
+pub use summarizer::{compacted_history, Summarizer};

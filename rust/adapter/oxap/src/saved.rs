@@ -3,8 +3,11 @@ use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use oxap_agent::{Compaction, Event, Termination};
-use oxap_provider::{ContentPart, Message, Model, StopReason, UserContent};
+use oxap_agent::{compacted_history, Compaction, Event, Termination};
+use oxap_provider::{
+    AssistantContent, ContentPart, ImagePart, Message, Model, StopReason, TextPart, ThinkingPart,
+    ToolCall, ToolResult, UserContent,
+};
 use serde_json::{json, Value};
 
 type Fields = Vec<(&'static str, Value)>;
@@ -268,4 +271,115 @@ fn agent_end(termination: Termination, stop_reason: &StopReason) -> Fields {
         _ => "completed",
     };
     vec![("type", "agent_end".into()), ("reason", reason.into())]
+}
+
+pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
+    let Some(recorder) = Recorder::new(dir, id) else {
+        return Ok(None);
+    };
+    let text = match fs::read_to_string(recorder.path(".jsonl")) {
+        Err(absent) if absent.kind() == io::ErrorKind::NotFound => return Ok(None),
+        read => read?,
+    };
+    let mut author = Model::default();
+    let mut history = Vec::new();
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let Ok(record) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let said = |key: &str| record["metadata"][key].as_str().map(str::to_owned);
+        author.id = said("model").unwrap_or(author.id);
+        author.provider = said("provider").unwrap_or(author.provider);
+        let event = &record["event"];
+        let field = |key: &str| event[key].as_str().unwrap_or_default();
+        match (field("type"), field("outcome"), field("text")) {
+            ("message_end", ..) => history.extend(saved_message(event, &author)?),
+            ("compaction_end", "completed", text) if !text.is_empty() => {
+                history = compacted_history(text.to_owned(), &author);
+            }
+            _ => {}
+        }
+    }
+    Ok(Some(history))
+}
+
+fn saved_message(event: &Value, author: &Model) -> io::Result<Option<Message>> {
+    let field = |key: &str| event[key].as_str().unwrap_or_default();
+    let parts = match field("content_json") {
+        "" => None,
+        content => Some(saved_parts(content)?),
+    };
+    Ok(match (field("role"), parts) {
+        ("user", Some(parts)) => Some(Message::User(match &parts[..] {
+            [ContentPart::Text(text)] => UserContent::Text(text.text.clone()),
+            _ => UserContent::Parts(parts),
+        })),
+        ("user", None) if !field("text").is_empty() => {
+            Some(Message::User(UserContent::Text(field("text").into())))
+        }
+        ("assistant", Some(parts)) => {
+            let calls = parts
+                .iter()
+                .any(|part| matches!(part, ContentPart::ToolCall(_)));
+            let stop_reason = match (field("stop_reason"), calls) {
+                ("stop", true) => StopReason::ToolUse,
+                (named, _) => stop_reason(named),
+            };
+            Some(Message::Assistant(AssistantContent {
+                parts,
+                stop_reason,
+                api: String::new(),
+                provider: author.provider.clone(),
+                model: author.id.clone(),
+            }))
+        }
+        ("tool_result", Some(parts)) if !field("tool_call_id").is_empty() => {
+            Some(Message::ToolResult(ToolResult {
+                tool_call_id: field("tool_call_id").into(),
+                tool_name: field("tool_name").into(),
+                parts,
+                is_error: event["is_error"].as_bool().unwrap_or_default(),
+                details: serde_json::from_str(field("details_json")).ok(),
+                artifacts: serde_json::from_str(field("artifacts_json")).unwrap_or_default(),
+            }))
+        }
+        _ => None,
+    })
+}
+
+fn saved_parts(content: &str) -> io::Result<Vec<ContentPart>> {
+    let parts: Vec<Value> = serde_json::from_str(content)?;
+    let text = |part: &Value, key: &str| part[key].as_str().unwrap_or_default().to_owned();
+    let read = parts.iter().map(|part| match part["type"].as_str() {
+        Some("text") => Ok(ContentPart::Text(TextPart {
+            text: text(part, "text"),
+        })),
+        Some("image") => Ok(ContentPart::Image(ImagePart {
+            data: text(part, "data"),
+            media_type: text(part, "mime_type"),
+        })),
+        Some("thinking") => Ok(ContentPart::Thinking(ThinkingPart {
+            thinking: text(part, "thinking"),
+            signature: text(part, "thinking_signature"),
+        })),
+        Some("tool_call") => Ok(ContentPart::ToolCall(ToolCall {
+            id: text(part, "id"),
+            name: text(part, "name"),
+            arguments: text(part, "arguments_json"),
+            thought_signature: part["thought_signature"].as_str().map(str::to_owned),
+        })),
+        _ => Err(io::Error::from(io::ErrorKind::InvalidData)),
+    });
+    read.collect()
+}
+
+fn stop_reason(named: &str) -> StopReason {
+    match named {
+        "length" => StopReason::Length,
+        "tool_use" => StopReason::ToolUse,
+        "content_filter" => StopReason::ContentFilter,
+        "aborted" => StopReason::Aborted,
+        "error" => StopReason::Error,
+        _ => StopReason::Stop,
+    }
 }
