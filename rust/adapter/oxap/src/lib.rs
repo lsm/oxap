@@ -9,6 +9,7 @@ mod projection;
 #[cfg(test)]
 mod projection_race;
 mod session;
+mod settings;
 mod tools;
 
 pub use adapter::Adapter;
@@ -17,5 +18,5 @@ pub use projection::RunEvents;
 pub use session::model_ref;
 
 pub const ENDPOINT_ID: &str = "oxap.agent";
-pub const CAPABILITY_REVISION: &str = "oxap-agent-rust-v2";
+pub const CAPABILITY_REVISION: &str = "oxap-agent-rust-v3";
 pub const NATIVE_SOURCE: &str = "oxap";

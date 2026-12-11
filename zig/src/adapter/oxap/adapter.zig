@@ -1020,24 +1020,14 @@ pub const Session = struct {
         return result;
     }
 
-    fn checkToolChoice(self: *Session, arena: std.mem.Allocator, raw: []const u8, refusal: *contract.Refusal) contract.Failure!contract.ToolChoice {
-        const choice = contract.parseToolChoice(arena, raw) catch |err| switch (err) {
+    fn checkToolChoice(arena: std.mem.Allocator, raw: []const u8, refusal: *contract.Refusal) contract.Failure!contract.ToolChoice {
+        return contract.parseToolChoice(arena, raw) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.InvalidPolicy => {
                 refusal.* = .{ .feature = feature_tool_selection, .reason = contract.reason_unsatisfiable, .detail = try contract.toolChoiceDefect(arena, raw) };
                 return error.UnsupportedFeature;
             },
         };
-        if (choice.allowed != null) {
-            const available = self.runtime.availableTools();
-            const names = try arena.alloc([]const u8, available.len);
-            for (available, names) |tool, *name| name.* = tool.name;
-            if (choice.unsatisfiable(names, true, &.{})) |defect| {
-                refusal.* = .{ .feature = feature_tool_selection, .reason = contract.reason_unsatisfiable, .tool = defect.tool, .field = "tool_choice", .detail = defect.reason };
-                return error.UnsupportedFeature;
-            }
-        }
-        return choice;
     }
 
     fn keepToolNames(keep: std.mem.Allocator, names: []const []const u8) ![]const []const u8 {
@@ -1054,7 +1044,7 @@ pub const Session = struct {
         if (request.session_id.len == 0 or request.messages.len == 0) return error.InvalidSubmission;
         if (!std.mem.eql(u8, request.session_id, self.id)) return error.RunNotFound;
         if (request.delivery == .steer) return self.steer(arena, request, envelope_id, refusal);
-        const choice = if (request.tool_choice_json) |raw| try self.checkToolChoice(arena, raw, refusal) else contract.ToolChoice{};
+        const choice = if (request.tool_choice_json) |raw| try checkToolChoice(arena, raw, refusal) else contract.ToolChoice{};
         const busy = self.live() != null or self.queuedCount() > 0;
         const reservation = busy or request.delivery == .queue;
         if (reservation and self.queuedCount() >= queue_capacity) return error.RunActive;
@@ -5496,6 +5486,34 @@ test "a run tool choice filters provider tools and settles refused attempts with
     _ = try wire.waitFrom("run.completed", offset);
     try testing.expectEqual(listed.len, script.last_tool_count);
     try testing.expect(script.last_offered_echo);
+    try wire.validate();
+}
+
+test "a tool choice naming a tool outside the list admits a run offered nothing for it, and one that is not a policy is refused" {
+    var script = Script{};
+    var wire: Wire = undefined;
+    wire.init(&script);
+    defer wire.deinit();
+    const a = wire.arena.allocator();
+    try wire.send("protocol.initialize.request", "", try parseValue(a,
+        \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
+    ));
+    try wire.send("capabilities.request", "", try parseValue(a, "{}"));
+    try wire.send("session.open.request", wire_scope, try parseValue(a, "{\"session_id\":\"wire-session\"}"));
+
+    try wire.send("session.message.submit.request", wire_scope, try parseValue(a,
+        \\{"session_id":"wire-session","delivery":"auto","tool_choice":{"allowed":["no_such_tool"]},"messages":[{"role":"user","content":"hi"}]}
+    ));
+    _ = try wire.wait("run.completed");
+    try testing.expectEqual(@as(?usize, 0), script.first_tool_count);
+
+    try wire.send("session.message.submit.request", wire_scope, try parseValue(a,
+        \\{"session_id":"wire-session","delivery":"auto","tool_choice":{"allowed":[],"disallowed":[]},"messages":[{"role":"user","content":"hi"}]}
+    ));
+    const refused = try wire.wait("error.response");
+    const refusal = refused.object.get("payload").?.object.get("error").?.object.get("details").?.object;
+    try testing.expectEqualStrings(feature_tool_selection, refusal.get("feature").?.string);
+    try testing.expectEqualStrings(contract.reason_unsatisfiable, refusal.get("reason").?.string);
     try wire.validate();
 }
 

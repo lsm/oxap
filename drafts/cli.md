@@ -193,17 +193,24 @@ tool source's `auth` or `headers`. Like the other two trees, it locks the
 session history and refuses one another hub holds.
 
 Its type `oxap` entry serves the native Rust agent loop, on Unix only, and only
-from a service document. The entry must name a `model` its provider catalog
-lists; the catalog comes from the environment and the credential store, as for
+from a service document. An entry's `model` must name a model its provider
+catalog lists; the catalog comes from the environment and the credential store, as for
 Rust Provider stdio, plus the custom providers `~/.oxap/providers.json`
 declares. That file is read on the Zig runtime's rules, and one it refuses adds
 no provider; a `base_url` carrying a user, password, query or fragment is
 refused too, so no credential reaches a published endpoint. A custom provider
 lists what its `/v1/models` answers, with its declared key and headers, narrowed
 to the models it declares when it declares any; when the listing fails or is
-empty it lists the declared models. The file's `overrides` are not applied. No
-saved default is read. An open may name
-another listed model; a run cannot. The loop works in the
+empty it lists the declared models. The file's `overrides` are not applied. An
+entry naming no `model` opens on the default `oxap tui` saves in
+`~/.oxap/config.json`, as Zig does: the listed model with that `model` id,
+`provider` and `api`, then the same id and provider on any API, and otherwise
+the first model listed. An open may name
+another listed model; a run cannot. An open sets the session's reasoning level
+from its `reasoning_level` or its `metadata.oxap` `thinking_level`, and its
+context window and output limit from that metadata's `context_window` and
+`output`; a settings update changes the reasoning level, but not, as Zig does,
+the window or the output limit. The loop works in the
 server's working directory, runs every call without asking, and may attach the
 document's `tool_sources`, a process inheriting only the variables its entry
 lists.
