@@ -11,7 +11,11 @@ server. It needs `python3`, no credential and no network beyond loopback.
 (cd rust && cargo test -p oxap-serve --test service_config a_served_native_session)
 ```
 
-Require three passing tests. The second must show that an open naming the
+Require five passing tests. One must show that an open whose `reasoning_level`
+is `high` and whose `oxap` metadata sets `output` to 4000 answers with a state
+reporting `high`; that `settings` updating the level to `max` answers with it and
+the previous `high`; and that every model request of the next run carries
+`max_tokens` 4000. The second must show that an open naming the
 served model by its provider wire, `openai/openai-chat-completions@fixture`,
 opens on it: an opted-in `models` lists the served catalog with that model as
 current and the one default, and an open naming a model the catalog lacks is

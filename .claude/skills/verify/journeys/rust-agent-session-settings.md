@@ -1,0 +1,39 @@
+# Rust agent session reasoning level, context window and output limit
+
+A native Rust agent session takes its reasoning level, context window and output
+limit at open and its reasoning level between runs. This journey drives the
+adapter through its contract with a scripted loop that records the reasoning
+effort, the model's window and the output limit each turn was sent with;
+`rust-served-native-session.md` covers the same settings through the served
+binary. It needs no credential and no network.
+
+Run from the repository root:
+
+```sh
+(cd rust && cargo test -p oxap-adapter-oxap --test session settings::)
+```
+
+Require seven passing tests. They must show that:
+
+- the probe advertises `session.reasoning` as native with the modes
+  `session_open` and `session_live`;
+- a plain open reasons `low`, on the model's window, with an output limit of
+  32768, and its state reports `low`;
+- `thinking_level`, `context_window` and `output` in the open's `oxap` metadata
+  reach the turn; `output` `max` and a count above the model's limit both send
+  the model's limit; metadata `minimal` runs as `low`; the open's
+  `reasoning_level` wins over the metadata's;
+- malformed metadata is ignored and leaves the defaults;
+- an open whose `reasoning_level` is `minimal`, `ultra` or unknown is refused
+  naming `session.reasoning` and the field `reasoning_level`;
+- `session.settings.update` answers with the new level and the previous one, the
+  state and the next turn follow it;
+- an update to `minimal` or `ultra`, one carrying a compaction policy, one with
+  no level, and one naming another session are refused and leave the level as it
+  was; a closed session refuses it with `SessionClosed`, and a live run with
+  `RunActive` until it ends.
+
+To see these bite, delete `state.settings.apply(&mut config);` in `prepare` in
+`rust/adapter/oxap/src/session.rs`: the default, metadata and live-update tests
+must fail, and so must the served test in `rust-served-native-session.md`.
+Restore the file afterwards.

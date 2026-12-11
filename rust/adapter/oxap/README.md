@@ -107,8 +107,23 @@ the hub holds a switch response to the state's current model. A provider wire
 name is refused before anything changes, where Zig accepts it and answers in a
 spelling its list does not carry. The fixed key follows the model each turn is sent to.
 
+The open's `reasoning_level`, `session.reasoning`, sets the level the loop sends
+as the reasoning effort, and so does `thinking_level` in its `oxap` metadata when
+the field is absent. `context_window` in the metadata replaces the model's window
+for the session, and `output`, `auto`, `max` or a token count, sets each
+request's output limit: `auto` is 32768 and `max` the model's limit, and the
+model's limit caps both and any count. Without them a session reasons `low`, on
+the model's window, with `auto`. Malformed metadata is ignored and metadata
+`minimal` runs as `low`, while a `reasoning_level` the loop does not run,
+`minimal` or `ultra`, refuses the open. The state reports the level.
+`session.settings.update` changes the level for the runs after it, answering with
+the previous one, and is refused with `RunActive` while a run is live. Zig does
+the same, and also takes a live window, output limit, permission mode and
+workspace from the request envelope's `oxap` extensions; the Rust hub does not
+hand those to the adapter yet.
+
 Not connected yet, and not advertised: input requests, provided tools, steering,
-compaction on request, live settings, background tasks and reopening a saved
+compaction on request, compaction policy, background tasks and reopening a saved
 session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
