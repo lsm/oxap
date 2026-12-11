@@ -28,6 +28,7 @@ struct Stub {
     emits: Vec<Envelope>,
     refusal: Option<(RunId, &'static str, Option<u64>)>,
     steer_run: RunId,
+    boundary: Option<u64>,
 }
 
 impl Adapter for Stub {
@@ -76,7 +77,7 @@ impl Session for Stub {
                 admission: Admission::STEERED,
                 run_id: Some(self.steer_run.clone()),
                 status: RunStatus::RUNNING,
-                target_sequence: Some(1),
+                target_sequence: self.boundary,
                 ..MessageSubmitResponse::default()
             }),
         };
