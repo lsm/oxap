@@ -129,6 +129,7 @@ pub const TranscriptStore = struct {
 pub const Recorder = struct {
     ctx: *anyopaque,
     record: *const fn (ctx: *anyopaque, session_id: []const u8, model: ?ai_types.Model, event: *const session_events.SessionEvent) void,
+    opened: ?*const fn (ctx: *anyopaque, session_id: []const u8, model: ?ai_types.Model) anyerror!void = null,
 };
 
 pub const Adapter = struct {
@@ -279,7 +280,13 @@ pub const Adapter = struct {
                 };
             };
             session.recovered = true;
-        }
+        } else if (self.recorder) |recorder| if (recorder.opened) |opened| opened(recorder.ctx, session.id, session.runtime.currentModel()) catch |err| {
+            session.destroy();
+            return switch (err) {
+                error.OutOfMemory => error.OutOfMemory,
+                else => refusal.fail(error.BackendFailed, "the session could not be saved for a reopen"),
+            };
+        };
         return session.handle();
     }
 
@@ -5979,4 +5986,36 @@ test "attached source descriptions survive reuse of the open request buffer" {
     try testing.expectEqualStrings("Files", sources[1].display_name.?);
     try testing.expectEqualStrings("mcp", sources[1].protocol.?);
     try testing.expectEqualStrings("stdio:files", sources[1].endpoint.?);
+}
+
+const UnsavedOpen = struct {
+    fn record(ctx: *anyopaque, session_id: []const u8, model: ?ai_types.Model, event: *const session_events.SessionEvent) void {
+        _ = ctx;
+        _ = session_id;
+        _ = model;
+        _ = event;
+    }
+
+    fn opened(ctx: *anyopaque, session_id: []const u8, model: ?ai_types.Model) anyerror!void {
+        _ = ctx;
+        _ = session_id;
+        _ = model;
+        return error.AccessDenied;
+    }
+};
+
+test "an open whose session cannot be saved for a reopen is refused" {
+    var script = Script{};
+    var owner = Adapter.init(testing.allocator, .{
+        .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
+        .models = &scripted_models,
+        .initial_model_id = test_model.id,
+    });
+    var unsaved = UnsavedOpen{};
+    owner.recorder = .{ .ctx = &unsaved, .record = UnsavedOpen.record, .opened = UnsavedOpen.opened };
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    var refusal = contract.Refusal{};
+    try testing.expectError(error.BackendFailed, owner.adapter().open(arena_state.allocator(), .{ .participant = "user", .session_id = "unsaved" }, &refusal));
+    try testing.expect(std.mem.indexOf(u8, refusal.message, "could not be saved") != null);
 }

@@ -158,6 +158,39 @@ def wait_idle(hub, session_id):
     raise AssertionError("run did not return to idle")
 
 
+def verify_idle_settings(command, environment, root, output):
+    session = "idle-settings-proof"
+    hub = Hub(command, environment, root, output, "idle-before")
+    try:
+        opened = hub.call("open", adapter="loop", request=envelope("session.open.request", {
+            "session_id": session, "reasoning_level": "high",
+            "compaction_policy": {"kind": "tokens", "tokens": 4096}}))
+        assert opened["type"] == "session.open.response", opened
+        request = envelope("session.settings.update.request", {"session_id": session,
+                                                                "reasoning_level": "xhigh"})
+        request["session_id"] = session
+        updated = hub.call("settings", session_id=session, request=request)
+        assert updated["type"] == "session.settings.update.response", updated
+    finally:
+        hub.stop()
+    sessions = root / "home" / ".oxap" / "sessions"
+    assert (sessions / (session + ".jsonl")).stat().st_size == 0, "no empty transcript marks the idle session"
+    assert (sessions / (session + ".meta.json")).is_file(), "the idle session has no index"
+    hub = Hub(command, environment, root, output, "idle-after")
+    try:
+        reopened = hub.call("open", adapter="loop", request=envelope("session.open.request", {
+            "session_id": session, "reopen": True}))
+        (output / "idle-reopened.json").write_text(json.dumps(reopened, indent=2))
+        assert reopened["type"] == "session.open.response", reopened
+        state = hub.call("state", session_id=session)["payload"]
+        (output / "idle-state.json").write_text(json.dumps(state, indent=2))
+        assert state.get("reasoning_level") == "xhigh", state
+        assert state.get("compaction_policy") == {"kind": "tokens", "tokens": 4096}, state
+    finally:
+        hub.stop()
+    print("PASS: an idle session reopened after restart under its updated reasoning level and its opening compaction policy")
+
+
 def verify_tool_selection(hub, root, output):
     capability = hub.call("capabilities", adapter="loop")["payload"]["features"].get("run.tool_selection")
     assert capability and capability["level"] == "native" and capability["scope"] == "run", capability
@@ -240,6 +273,8 @@ def main():
                         help="limit child file sizes, then recover after an oversized transcript append")
     mode.add_argument("--compaction-offset", action="store_true",
                         help="compact a saved conversation and retain its index offset through another turn")
+    mode.add_argument("--idle-settings", action="store_true",
+                      help="reopen a session that never ran and require the settings it last held")
     parser.add_argument("--auto-park", action="store_true",
                         help="park the idle harness and verify the next input reopens its history")
     args = parser.parse_args()
@@ -285,6 +320,10 @@ def main():
                 assert not list(home.rglob("auth.json")), "credential file was written"
                 print("Hub exit=0")
                 return
+            if args.idle_settings:
+                verify_idle_settings(command, environment, root, output)
+                assert not list(home.rglob("auth.json")), "credential file was written"
+                return
             hub = Hub(command, environment, root, output, "opt-out", settings={"save_sessions": False})
             assert "session.open.reopen" not in json.dumps(hub.call("capabilities", adapter="loop"))
             open_session(hub, "unsaved-proof")
@@ -300,7 +339,8 @@ def main():
             open_session(hub, "restart-proof")
             transcript_path = data / "sessions" / "restart-proof.jsonl"
             if args.storage_recovery:
-                transcript_path.mkdir(parents=True)
+                transcript_path.unlink()
+                transcript_path.mkdir()
                 submit(hub, "restart-proof", "synthetic failed storage turn")
                 hub.call("work.read", session_id="restart-proof")
                 transcript_path.rmdir()

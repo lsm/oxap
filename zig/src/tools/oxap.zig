@@ -338,7 +338,7 @@ const ServedSessions = struct {
         self.startWriter() catch {};
         adapter.history = .{ .ctx = self, .load = load, .read = read, .entries = entries, .stamp = stamp };
         adapter.transcripts = .{ .ctx = self, .save = saveTranscript };
-        adapter.recorder = .{ .ctx = self, .record = record };
+        adapter.recorder = .{ .ctx = self, .record = record, .opened = opened };
     }
 
     fn startWriter(self: *ServedSessions) !void {
@@ -409,7 +409,7 @@ const ServedSessions = struct {
         defer self.recorders_mutex.unlock(hubIo());
         var loaded = try self.store.load(session_id);
         defer loaded.deinit(self.store.allocator);
-        try (try self.recorderFor(session_id)).adopt(self.allocator, loaded.metadata);
+        if (try self.store.conversationBytes(session_id) > 0) try (try self.recorderFor(session_id)).adopt(self.allocator, loaded.metadata);
         return try cloneMessages(arena, loaded.messages.items);
     }
 
@@ -475,6 +475,25 @@ const ServedSessions = struct {
             return;
         }
         self.write(meta, event);
+    }
+
+    fn opened(ctx: *anyopaque, session_id: []const u8, model: ?ai_types.Model) anyerror!void {
+        const self: *ServedSessions = @ptrCast(@alignCast(ctx));
+        self.flush();
+        self.recorders_mutex.lockUncancelable(hubIo());
+        defer self.recorders_mutex.unlock(hubIo());
+        try self.store.beginConversation(session_id);
+        if (self.store.loadIndex(session_id)) |held| {
+            var index = held;
+            index.deinit(self.store.allocator);
+            return;
+        } else |_| {}
+        try self.store.saveIndex(.{
+            .session_id = @constCast(session_id),
+            .model = @constCast(if (model) |held| held.id else ""),
+            .provider = @constCast(if (model) |held| held.provider else ""),
+            .last_active = compat.time.nowMillis(),
+        });
     }
 
     fn write(self: *ServedSessions, meta: session_store.SessionMetadata, event: *const tui_app.SessionEvent) void {
@@ -7891,6 +7910,52 @@ test "validate names the code of a refusal whose pack id is longer than any fixe
     try std.testing.expect(std.mem.indexOf(u8, short_run.said, "pack load refused:") != null);
     try std.testing.expect(std.mem.indexOf(u8, short_run.said, "pack_unprefixed_name") != null);
     try std.testing.expect(std.mem.indexOf(u8, short_run.judged, "\"valid\": true") == null);
+}
+
+test "a served oxap session that never ran loads back empty and unlisted, one that lost its transcript or was never opened does not load until it is opened again, and opening a saved one again keeps its index" {
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const base = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+    defer allocator.free(base);
+    const model = ai_types.Model{ .id = "served-model", .name = "served", .api = "openai-responses", .provider = "served-provider", .base_url = "", .reasoning = false, .input = &.{}, .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 }, .context_window = 1000, .max_tokens = 100 };
+    var saved = ServedSessions.init(allocator, try session_store.Store.init(allocator, base));
+    defer saved.deinit();
+    try saved.startWriter();
+    var live = std.heap.ArenaAllocator.init(allocator);
+    defer live.deinit();
+    try ServedSessions.opened(&saved, "idle-session", model);
+    try std.testing.expectEqual(@as(usize, 0), (try ServedSessions.load(&saved, live.allocator(), "idle-session")).?.len);
+    try std.testing.expectError(error.FileNotFound, ServedSessions.load(&saved, live.allocator(), "never-opened"));
+    var listed = try saved.store.list();
+    defer {
+        for (listed.items) |*meta| meta.deinit(allocator);
+        listed.deinit(allocator);
+    }
+    try std.testing.expectEqual(@as(usize, 0), listed.items.len);
+    try saved.store.saveIndex(.{ .session_id = @constCast("idle-session"), .model = @constCast("served-model"), .provider = @constCast("served-provider"), .last_active = 1, .compaction_offset = 42, .compactions = 1 });
+    try ServedSessions.opened(&saved, "idle-session", model);
+    var kept = try saved.store.loadIndex("idle-session");
+    defer kept.deinit(allocator);
+    try std.testing.expectEqual(@as(u64, 42), kept.compaction_offset);
+    try tmp.dir.deleteFile(std.testing.io, "idle-session.jsonl");
+    try std.testing.expectError(error.FileNotFound, ServedSessions.load(&saved, live.allocator(), "idle-session"));
+    try ServedSessions.opened(&saved, "idle-session", model);
+    try std.testing.expectEqual(@as(usize, 0), (try ServedSessions.load(&saved, live.allocator(), "idle-session")).?.len);
+    try ServedSessions.opened(&saved, "ran-later", model);
+    try std.testing.expectEqual(@as(usize, 0), (try ServedSessions.load(&saved, live.allocator(), "ran-later")).?.len);
+    const OwnedText = @FieldType(@FieldType(tui_app.SessionEvent, "text_delta"), "delta");
+    const first_turn = [_]tui_app.SessionEvent{
+        .{ .agent_start = .{} },
+        .{ .message_start = .{ .role = .user } },
+        .{ .message_end = .{ .role = .user, .at_ms = 1_700_000_000_001, .text = OwnedText.initBorrowed("first words") } },
+        .{ .agent_end = .{ .reason = .completed } },
+    };
+    for (&first_turn) |*event| ServedSessions.record(&saved, "ran-later", model, event);
+    saved.flush();
+    const first_record = try tmp.dir.readFileAlloc(std.testing.io, "ran-later.jsonl", allocator, .limited(1 << 20));
+    defer allocator.free(first_record);
+    try std.testing.expect(std.mem.startsWith(u8, first_record, "{\"metadata\""));
 }
 
 test "a served oxap session's events are saved, read back without adopting it, and load back as its conversation once the store is opened again" {

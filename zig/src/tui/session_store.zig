@@ -557,6 +557,13 @@ pub const Store = struct {
         return (try file.stat(defaultIo())).size;
     }
 
+    pub fn beginConversation(self: Store, session_id: []const u8) !void {
+        try compat.fs.createDir(compat.fs.getCwd(), self.base_dir);
+        const path = try sessionPath(self.allocator, self.base_dir, session_id);
+        defer self.allocator.free(path);
+        try appendFile(path, "", true);
+    }
+
     pub fn saveIndex(self: Store, metadata: SessionMetadata) !void {
         if (self.batch) |batch| {
             batch.index(metadata) catch {
@@ -657,6 +664,7 @@ pub const Store = struct {
         while (try iter.next(defaultIo())) |entry| {
             if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".jsonl") or std.mem.endsWith(u8, entry.name, stream_suffix)) continue;
             const session_id = entry.name[0 .. entry.name.len - ".jsonl".len];
+            if ((self.conversationBytes(session_id) catch 0) == 0) continue;
             var metadata = self.loadIndex(session_id) catch |err| switch (err) {
                 error.OutOfMemory => return err,
                 else => self.loadMetadata(session_id) catch continue,

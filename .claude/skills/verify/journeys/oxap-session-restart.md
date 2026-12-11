@@ -7,6 +7,7 @@ python3 .claude/skills/verify/scripts/oxap-session-restart.py --output-dir /tmp/
 python3 .claude/skills/verify/scripts/oxap-session-restart.py --storage-recovery --output-dir /tmp/oxap-session-storage-recovery-<unique-name>
 python3 .claude/skills/verify/scripts/oxap-session-restart.py --partial-write-recovery --output-dir /tmp/oxap-session-partial-recovery-<unique-name>
 python3 .claude/skills/verify/scripts/oxap-session-restart.py --compaction-offset --output-dir /tmp/oxap-session-compaction-offset-<unique-name>
+python3 .claude/skills/verify/scripts/oxap-session-restart.py --idle-settings --output-dir /tmp/oxap-session-idle-settings-<unique-name>
 ```
 
 First it checks that `save_sessions: false` omits reopen support and writes
@@ -50,6 +51,16 @@ offset and count. It submits another turn and requires both fields to survive,
 then repeats the restart and restored-provider-request checks. Inspect
 `compaction-index.json` and `later-index.json`. Run this invocation separately
 from the file-size fault so its archived transcript can include the history.
+
+The idle-settings invocation opens a session with reasoning level `high` and a
+`tokens` compaction policy, updates the reasoning level to `xhigh`, and stops
+the hub without submitting anything. A fresh hub must reopen it with a request
+naming neither setting, and its state (`idle-state.json`) must report `xhigh`
+and the opening policy. Before #2481 the reopen was refused
+`unsupported_feature` because no session file existed, and a session that had
+run reopened at the default level with no policy. The opened session must leave an
+empty transcript and index in `~/.oxap/sessions`; the storage-recovery
+invocation removes that empty transcript before obstructing its path.
 
 After changing the served-session writer, also run:
 
