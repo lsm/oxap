@@ -336,7 +336,8 @@ def main():
             open_session(hub, "restart-proof")
             transcript_path = data / "sessions" / "restart-proof.jsonl"
             if args.storage_recovery:
-                transcript_path.mkdir(parents=True)
+                transcript_path.unlink()
+                transcript_path.mkdir()
                 submit(hub, "restart-proof", "synthetic failed storage turn")
                 hub.call("work.read", session_id="restart-proof")
                 transcript_path.rmdir()

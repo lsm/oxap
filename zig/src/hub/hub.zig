@@ -1653,15 +1653,24 @@ pub const Hub = struct {
         const level = if (request.reasoning_level) |asked| try self.allocator.dupe(u8, updated.state.reasoning_level orelse asked) else null;
         errdefer if (level) |owned| self.allocator.free(owned);
         const policy = if (request.compaction_policy_json) |asked| try self.allocator.dupe(u8, updated.state.compaction_policy_json orelse asked) else null;
-        if (level) |owned| {
-            self.allocator.free(bound.reasoning_level);
-            bound.reasoning_level = owned;
-        }
-        if (policy) |owned| {
-            self.allocator.free(bound.compaction_policy);
-            bound.compaction_policy = owned;
-        }
-        self.recordBinding(.opened, session_id, updated.state.updated_at_ms orelse @intCast(self.clock() / std.time.ns_per_ms));
+        errdefer if (policy) |owned| self.allocator.free(owned);
+        var next = bound.*;
+        if (level) |owned| next.reasoning_level = owned;
+        if (policy) |owned| next.compaction_policy = owned;
+        self.appendBound(.opened, next, updated.state.updated_at_ms orelse @intCast(self.clock() / std.time.ns_per_ms)) catch |err| {
+            const previous = updated.response;
+            const restore = oxap_types.SessionSettingsUpdateRequest{
+                .session_id = request.session_id,
+                .reasoning_level = if (level != null) previous.previous_reasoning_level else null,
+                .compaction_policy_json = if (policy != null) previous.previous_compaction_policy_json else null,
+            };
+            var ignored = contract.Refusal{};
+            if (restore.reasoning_level != null or restore.compaction_policy_json != null) _ = updater(entry.session.ptr, arena, &restore, &ignored) catch {};
+            return refusal.fail(error.BackendFailed, try std.fmt.allocPrint(arena, "the settings could not be recorded for a reopen, so the update was undone: {s}", .{@errorName(err)}));
+        };
+        if (level != null) self.allocator.free(bound.reasoning_level);
+        if (policy != null) self.allocator.free(bound.compaction_policy);
+        bound.* = next;
         return updated.response;
     }
 
@@ -2689,12 +2698,16 @@ pub const Hub = struct {
     }
 
     fn recordBinding(self: *Hub, action: binding.Action, session_id: []const u8, time_ms: i64) void {
-        const store = self.bindings orelse return;
         const bound = self.findBound(session_id) orelse return;
+        self.appendBound(action, bound.*, time_ms) catch {};
+    }
+
+    fn appendBound(self: *Hub, action: binding.Action, bound: Bound, time_ms: i64) !void {
+        const store = self.bindings orelse return;
         var scratch = std.heap.ArenaAllocator.init(self.allocator);
         defer scratch.deinit();
         const policy: ?binding.CompactionPolicy = if (bound.compaction_policy.len == 0) null else std.json.parseFromSliceLeaky(binding.CompactionPolicy, scratch.allocator(), bound.compaction_policy, .{ .ignore_unknown_fields = true }) catch null;
-        store.append(.{ .action = action, .time_ms = time_ms, .record = .{
+        return store.append(.{ .action = action, .time_ms = time_ms, .record = .{
             .session_id = bound.session_id,
             .adapter = bound.adapter_name,
             .harness_version = bound.version,
@@ -2706,7 +2719,7 @@ pub const Hub = struct {
             .tool_source_ids = bound.sources.ids,
             .credential_tool_source_ids = bound.sources.credential_ids,
             .adopted = bound.adopted,
-        } }) catch {};
+        } });
     }
 
     fn keepBound(self: *Hub, record: Bound) void {
@@ -6226,10 +6239,12 @@ fn flakyFeaturesProbe(ptr: *anyopaque, refusal: *contract.Refusal) contract.Fail
 
 fn flakyUpdateSettings(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
     const self: *Flaky = @ptrCast(@alignCast(ptr));
+    const previous_reasoning = self.reasoning;
+    const previous_policy = self.policy;
     if (request.reasoning_level) |level| self.reasoning = try self.keep.allocator().dupe(u8, level);
     if (request.compaction_policy_json) |policy| self.policy = try self.keep.allocator().dupe(u8, policy);
     return .{
-        .response = .{ .session_id = request.session_id, .reasoning_level = self.reasoning, .compaction_policy_json = self.policy },
+        .response = .{ .session_id = request.session_id, .reasoning_level = self.reasoning, .compaction_policy_json = self.policy, .previous_reasoning_level = previous_reasoning, .previous_compaction_policy_json = previous_policy },
         .state = try flakyState(ptr, arena, refusal),
     };
 }
@@ -7216,6 +7231,70 @@ test "a reopen that names no settings runs under those the session last held, ch
     _ = try restarted.open(arena, "flaky", .{ .session_id = "other", .reasoning_level = "low" });
     try testing.expectEqualStrings("low", flaky.saw_reasoning.?);
     try testing.expect(flaky.saw_policy == null);
+}
+
+const FailingBindings = struct {
+    inner: binding.Bindings,
+    fails: bool = false,
+
+    fn bindings(self: *FailingBindings) binding.Bindings {
+        return .{ .ctx = self, .vtable = &.{ .append = append, .latest = latest, .sessions = sessions, .lastFailure = lastFailure } };
+    }
+
+    fn append(ctx: *anyopaque, entry: binding.Entry) anyerror!void {
+        const self: *FailingBindings = @ptrCast(@alignCast(ctx));
+        if (self.fails) return error.NoSpaceLeft;
+        return self.inner.append(entry);
+    }
+
+    fn latest(ctx: *anyopaque, arena: std.mem.Allocator, session_id: []const u8) anyerror!?binding.Entry {
+        const self: *FailingBindings = @ptrCast(@alignCast(ctx));
+        return self.inner.latest(arena, session_id);
+    }
+
+    fn sessions(ctx: *anyopaque, arena: std.mem.Allocator) anyerror![]binding.Entry {
+        const self: *FailingBindings = @ptrCast(@alignCast(ctx));
+        return self.inner.vtable.sessions(self.inner.ctx, arena);
+    }
+
+    fn lastFailure(ctx: *anyopaque) ?anyerror {
+        const self: *FailingBindings = @ptrCast(@alignCast(ctx));
+        return self.inner.lastFailure();
+    }
+};
+
+test "a settings update the binding store cannot record is refused and undone, so a reopen still runs under the settings before it" {
+    var flaky = Flaky{ .allocator = testing.allocator, .features = &.{
+        .{ .key = contract.feature_open_reopen, .level = .native },
+        .{ .key = contract.feature_session_reasoning, .level = .native, .modes = &.{contract.mode_session_open} },
+    } };
+    flaky.keep = std.heap.ArenaAllocator.init(testing.allocator);
+    defer flaky.keep.deinit();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const cwd = try std.process.currentPathAlloc(testing.io, testing.allocator);
+    defer testing.allocator.free(cwd);
+    const path = try std.fs.path.join(testing.allocator, &.{ cwd, ".zig-cache", "tmp", tmp.sub_path[0..], "bindings.jsonl" });
+    defer testing.allocator.free(path);
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var store = try binding.Store.open(testing.allocator, path);
+    defer store.deinit();
+    var failing = FailingBindings{ .inner = store.bindings() };
+    var hub = Hub.init(testing.allocator, testClock, .{ .bindings = failing.bindings() });
+    defer hub.deinit();
+    try hub.register("flaky", flaky.adapter());
+    _ = try hub.open(arena, "flaky", .{ .session_id = "kept", .reasoning_level = "high" });
+    failing.fails = true;
+    var refusal = contract.Refusal{};
+    try testing.expectError(error.BackendFailed, hub.updateSettings(arena, "kept", &.{ .session_id = "kept", .reasoning_level = "xhigh" }, &refusal));
+    try testing.expect(std.mem.indexOf(u8, refusal.message, "could not be recorded") != null);
+    try testing.expectEqualStrings("high", flaky.reasoning.?);
+    failing.fails = false;
+    try hub.close(arena, "kept");
+    _ = try hub.open(arena, "flaky", .{ .session_id = "kept", .reopen = true });
+    try testing.expectEqualStrings("high", flaky.saw_reasoning.?);
 }
 
 test "a binding recorded before a hub restart is read after it, and a torn store is not read" {

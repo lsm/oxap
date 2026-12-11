@@ -407,14 +407,7 @@ const ServedSessions = struct {
         self.flush();
         self.recorders_mutex.lockUncancelable(hubIo());
         defer self.recorders_mutex.unlock(hubIo());
-        var loaded = self.store.load(session_id) catch |err| switch (err) {
-            error.FileNotFound => {
-                var index = try self.store.loadIndex(session_id);
-                index.deinit(self.store.allocator);
-                return &.{};
-            },
-            else => return err,
-        };
+        var loaded = try self.store.load(session_id);
         defer loaded.deinit(self.store.allocator);
         try (try self.recorderFor(session_id)).adopt(self.allocator, loaded.metadata);
         return try cloneMessages(arena, loaded.messages.items);
@@ -494,6 +487,7 @@ const ServedSessions = struct {
             index.deinit(self.store.allocator);
             return;
         } else |_| {}
+        self.store.beginConversation(session_id) catch return;
         self.store.saveIndex(.{
             .session_id = @constCast(session_id),
             .model = @constCast(if (model) |held| held.id else ""),
@@ -7918,7 +7912,7 @@ test "validate names the code of a refusal whose pack id is longer than any fixe
     try std.testing.expect(std.mem.indexOf(u8, short_run.judged, "\"valid\": true") == null);
 }
 
-test "a served oxap session that never ran loads back empty, a session never opened does not load, and opening a saved one again keeps its index" {
+test "a served oxap session that never ran loads back empty and unlisted, one that lost its transcript or was never opened does not load, and opening a saved one again keeps its index" {
     const allocator = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -7944,6 +7938,8 @@ test "a served oxap session that never ran loads back empty, a session never ope
     var kept = try saved.store.loadIndex("idle-session");
     defer kept.deinit(allocator);
     try std.testing.expectEqual(@as(u64, 42), kept.compaction_offset);
+    try tmp.dir.deleteFile(std.testing.io, "idle-session.jsonl");
+    try std.testing.expectError(error.FileNotFound, ServedSessions.load(&saved, live.allocator(), "idle-session"));
 }
 
 test "a served oxap session's events are saved, read back without adopting it, and load back as its conversation once the store is opened again" {
