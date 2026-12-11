@@ -1033,6 +1033,7 @@ dependencies = [
 name = "oxap-adapter"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "crossbeam-channel",
  "futures",
  "futures-core",
