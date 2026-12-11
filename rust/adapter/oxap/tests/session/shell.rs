@@ -4,7 +4,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use oxap_provider::AssistantBlock;
-use oxap_tools::artifact::ArtifactStore;
+use oxap_tools::artifact::{ArtifactStore, ListFilter};
 use oxap_tools::tool::execute_cancellable;
 
 use super::*;
@@ -28,10 +28,12 @@ fn shell(id: &str, root: &std::path::Path, command: &str) -> Turn {
 }
 
 pub(super) fn tooled(config: Config, root: &std::path::Path) -> Adapter {
-    let store = ArtifactStore::open(root.join(".artifacts")).unwrap();
+    let store = Arc::new(ArtifactStore::open(root.join(".artifacts")).unwrap());
+    let host = store.clone();
     Adapter::new(config, move |call, cancel| {
-        execute_cancellable(call, Some(&store), &|| cancel.is_cancelled()).unwrap()
+        execute_cancellable(call, Some(&host), &|| cancel.is_cancelled()).unwrap()
     })
+    .with_artifact_store(store)
     .with_permission_mode(PermissionMode::Bypass)
     .with_workspace_root(root.to_str().unwrap())
 }
@@ -125,6 +127,30 @@ fn a_cd_in_a_shell_call_whose_output_spills_still_moves_the_session() {
     assert!(texts[0].ends_with(&moved), "{}", texts[0]);
     let printed = format!("stdout:\n{}\n", sub.display());
     assert!(texts[1].starts_with(&printed), "{}", texts[1]);
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_shell_call_whose_output_spills_lands_in_the_hosts_artifact_store() {
+    let root = workspace("store");
+    let command = "head -c 30000 /dev/zero | tr '\\0' x";
+    let turns = vec![shell("call-1", &root, command), answers("ok")];
+    let (config, heard) = recorded(turns);
+    let adapter = tooled(config, &root);
+    run(&adapter, open(&adapter).as_ref(), "hi", "submit-1");
+    let texts = tool_texts(&heard.try_iter().last().unwrap());
+    assert!(
+        texts[0].contains("Recover it by artifact ID."),
+        "{}",
+        texts[0]
+    );
+    let store = ArtifactStore::open(root.join(".artifacts")).unwrap();
+    let stored = store.list(ListFilter::default()).unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(
+        stored[0].byte_size,
+        30000 + "stdout:\n\nstderr:\n".len() as u64
+    );
     fs::remove_dir_all(&root).unwrap();
 }
 

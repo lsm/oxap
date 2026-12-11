@@ -114,11 +114,14 @@ fn execute_builtin(
 pub fn execute_job(
     jobs: &Jobs,
     call: &ToolCall,
+    store: Option<&ArtifactStore>,
     cancelled: &dyn Fn() -> bool,
 ) -> Option<ToolResult> {
     match call.name.as_str() {
-        "Shell" if in_background(&call.arguments) => execute_in_cancellable(jobs, call, cancelled),
-        "ShellJob" => execute_in(jobs, call),
+        "Shell" if !in_background(&call.arguments) => {
+            Some(shell_in(Some(jobs), call, store, cancelled))
+        }
+        "Shell" | "ShellJob" => execute_in_cancellable(jobs, call, cancelled),
         _ => None,
     }
 }
