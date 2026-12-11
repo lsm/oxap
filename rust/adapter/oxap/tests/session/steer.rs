@@ -171,6 +171,17 @@ fn a_steer_with_no_running_loop_to_take_it_names_why() {
         }
         other => panic!("{other}, want an unsatisfiable control"),
     }
+    let elsewhere = MessageSubmitRequest {
+        model_id: Some("fixture/openai-completions@other".into()),
+        ..steer(None)
+    };
+    match refusal(elsewhere) {
+        Error::UnsupportedControl(control) => {
+            assert_eq!(control.feature, "run.model_selection");
+            assert_eq!(control.reason, "unsatisfiable");
+        }
+        other => panic!("{other}, want an unsatisfiable control"),
+    }
     release.send_timeout((), WAIT).unwrap();
 }
 
