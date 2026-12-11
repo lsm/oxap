@@ -37,6 +37,14 @@ host's `task_output` for the job the model started answers a
 `(cd rust && cargo test -p oxap-tools --test tasks task)` adds the paging:
 raw offsets, whole characters, 32 KiB pages and offsets inside a character
 refused.
+The one named for a wake rule must show that after the model's `ShellJob`
+sets `wake_on` `READY` and its run completes, the job printing `READY` starts a
+second run, found through `state` and followed by `run_id`, whose `run.started`
+trigger is `background_task` naming the job; that run's model request carries
+`Matching line: READY`, and the job is still alive.
+`(cd rust && cargo test -p oxap-adapter-oxap --test session jobs)` adds that a
+job ending on an idle session starts such a run, and one ending during a run
+reaches that run's next request and starts none.
 Of the three named below, the second must show that an open naming the
 served model by its provider wire, `openai/openai-chat-completions@fixture`,
 opens on it: an opted-in `models` lists the served catalog with that model as

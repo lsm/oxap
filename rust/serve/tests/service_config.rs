@@ -390,15 +390,30 @@ fn turn(request: &Value) -> String {
     };
     let asked = request["messages"].to_string();
     let answered = said.any(|message| message["role"] == "tool");
-    let (delta, reason) = if asked.contains("shell") && !answered {
-        let command = "sleep 30 & echo $! > started; mv started child; wait";
-        let root = request["messages"][0]["content"]
-            .as_str()
-            .unwrap_or_default();
-        let root = root
-            .lines()
-            .find_map(|line| line.strip_prefix("Default workspace root: "));
-        let background = asked.contains("background shell");
+    let results = request["messages"].as_array().unwrap().iter();
+    let results: Vec<_> = results
+        .filter(|message| message["role"] == "tool")
+        .collect();
+    let root = request["messages"][0]["content"]
+        .as_str()
+        .unwrap_or_default();
+    let root = root
+        .lines()
+        .find_map(|line| line.strip_prefix("Default workspace root: "));
+    let (delta, reason) = if asked.contains("wake shell") && results.len() == 1 {
+        let started = results[0]["content"].as_str().unwrap_or_default();
+        let path = started.split(" go to ").nth(1).unwrap_or_default();
+        let path = path.split(". Read").next().unwrap_or_default();
+        let arguments = json!({"workspace_root": root, "path": path, "wake_on": "READY"});
+        let call = json!({"index": 0, "id": "call-job", "type": "function",
+                          "function": {"name": "ShellJob", "arguments": arguments.to_string()}});
+        (json!({"tool_calls": [call]}), "tool_calls")
+    } else if asked.contains("shell") && !answered {
+        let command = match asked.contains("wake shell") {
+            true => "echo $$ > child; while [ ! -e go ]; do sleep 0.05; done; echo READY; sleep 30",
+            false => "sleep 30 & echo $! > started; mv started child; wait",
+        };
+        let background = asked.contains("background shell") || asked.contains("wake shell");
         let arguments = json!({"workspace_root": root, "command": command,
                                "run_in_background": background});
         let call = json!({"index": 0, "id": "call-shell", "type": "function",
@@ -756,6 +771,55 @@ fn a_served_native_session_waits_on_a_provided_tool_and_gives_the_model_the_open
     let told = last["messages"].as_array().unwrap().last().unwrap().clone();
     assert_eq!(told["role"], "tool", "{told}");
     assert_eq!(told["content"], r#"{"meaning":"oxap"}"#, "{told}");
+}
+
+#[test]
+fn a_served_native_session_starts_a_run_when_a_background_job_matches_its_wake_rule() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut served, seen) = shelled(home.path(), "wake shell");
+    let ran = served.until(|line| line["envelope"]["type"] == "run.completed");
+    let first = ran.last().unwrap()["envelope"]["run_id"].clone();
+    let answer = ran.iter().map(|line| line.to_string()).collect::<String>();
+    let task = answer.split("started background job ").nth(1).unwrap();
+    let task = task.split(';').next().unwrap();
+    let pid = started_child(home.path());
+    std::fs::write(home.path().join("go"), "").unwrap();
+    let deadline = Instant::now() + WAIT;
+    let woken = loop {
+        let state = served.ask("state", json!({"session_id": "s"}))["payload"].clone();
+        let settled = state["as_of"]["settled"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let runs = settled.iter().map(|run| &run["run_id"]);
+        if let Some(run) = runs
+            .chain([&state["active_run_id"]])
+            .find(|run| run.is_string() && **run != first)
+        {
+            break run.clone();
+        }
+        assert!(Instant::now() < deadline, "no run started");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    served.send(
+        "events",
+        json!({"session_id": "s", "run_id": woken, "after": 0}),
+    );
+    let events = served.until(|line| line["envelope"]["type"] == "run.completed");
+    let started = events
+        .iter()
+        .find(|line| line["envelope"]["type"] == "run.started");
+    let trigger = &started.unwrap()["envelope"]["payload"]["trigger"];
+    assert_eq!(
+        trigger,
+        &json!({"kind": "background_task", "task_id": task})
+    );
+    let told = seen
+        .try_iter()
+        .filter(|(asked, _)| asked == "POST /v1/chat/completions");
+    let told = told.last().unwrap().1["messages"].to_string();
+    assert!(told.contains("Matching line: READY"), "{told}");
+    assert!(alive(&pid), "the job ended when its rule matched");
 }
 
 #[test]
