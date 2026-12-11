@@ -105,6 +105,8 @@ pub struct Provider {
     pub docs: String,
     #[serde(skip)]
     pub withholds_stored: bool,
+    #[serde(skip)]
+    pub forwards_stored: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

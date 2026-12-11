@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use oxap_provider_catalog::{
-    global_base_url, normalize_versioned_base_url, Catalog, Endpoint, EnvironmentValue,
-    HeaderValue, Provider, CATALOG_LOADER_ROWS,
+    global_base_url, normalize_versioned_base_url, overridden_wire, Catalog, Endpoint,
+    EnvironmentValue, HeaderValue, Provider, CATALOG_LOADER_ROWS,
 };
 use serde_json::{Map, Value};
 
@@ -317,7 +317,10 @@ impl Override {
                 .endpoints
                 .iter()
                 .any(|endpoint| origin(&endpoint.base_url) == origin(base_url));
-            let wire = row.first_implemented_wire().to_owned();
+            let wire = match overridden_wire(&self.id) {
+                "" => row.first_implemented_wire().to_owned(),
+                moved => moved.to_owned(),
+            };
             let moved = row.endpoints.iter_mut().filter(|endpoint| {
                 endpoint.wire == wire && endpoint.base_url.trim_end_matches('/') != base_url
             });
@@ -329,6 +332,7 @@ impl Override {
                 endpoint.carries_version = self.carries_version;
             }
             row.withholds_stored = redirected && !known && !self.forwards_credential;
+            row.forwards_stored = redirected && self.forwards_credential;
         }
         if !self.specs.is_empty() {
             row.models = self
@@ -349,6 +353,10 @@ impl Override {
             row.headers.insert(name.clone(), value.clone());
         }
         true
+    }
+
+    pub fn model_ids(&self) -> impl Iterator<Item = &str> {
+        self.specs.iter().map(|spec| spec.0.as_str())
     }
 
     pub fn narrow(&self, models: &mut Vec<ListedModel>) {

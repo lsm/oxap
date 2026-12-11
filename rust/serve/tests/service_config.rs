@@ -921,3 +921,43 @@ fn a_custom_provider_lists_what_its_models_endpoint_names_with_its_key_and_heade
         ]
     );
 }
+
+#[test]
+fn a_deepseek_override_lists_through_its_new_address_on_the_completions_wire() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, seen) = self::provider();
+    let row = json!({"id": "deepseek", "base_url": base, "forwards_credential": true,
+                     "models": [{"id": "local", "name": "Local Model"}]});
+    std::fs::create_dir(home.path().join(".oxap")).unwrap();
+    let stored = json!({"deepseek": {"api_key": "fixture-stored-key"}});
+    std::fs::write(home.path().join(".oxap/auth.json"), stored.to_string()).unwrap();
+    let file = json!({"overrides": [row]});
+    let model = "deepseek/openai-completions@local";
+    let (heads, listed, said) = provider_turn(home.path(), &file, &seen, model, &[]);
+    assert!(heads[0].starts_with("get /v1/models "), "{heads:?}");
+    let models = listed["models"].as_array().unwrap().iter();
+    let ids: Vec<_> = models
+        .filter_map(|model| model["id"].as_str())
+        .filter(|id| id.starts_with("deepseek/"))
+        .collect();
+    assert_eq!(ids, ["deepseek/openai-completions@local"], "{listed}");
+    let head = heads.last().unwrap();
+    assert!(head.starts_with("post /v1/chat/completions "), "{head}");
+    assert!(said.contains("run.completed"));
+}
+
+#[test]
+fn an_openai_codex_override_lists_the_models_it_names() {
+    let home = tempfile::tempdir().unwrap();
+    let (_, seen) = self::provider();
+    let row = json!({"id": "openai-codex", "models": [{"id": "gpt-fixture", "name": "Fixture"}]});
+    let file = json!({"overrides": [row]});
+    let model = "openai-codex/openai-codex-responses@gpt-fixture";
+    let (_, listed, _) = provider_turn(home.path(), &file, &seen, model, &[]);
+    let models = listed["models"].as_array().unwrap().iter();
+    let named: Vec<_> = models
+        .filter(|model| model["id"].as_str().unwrap().starts_with("openai-codex/"))
+        .map(|model| model["display_name"].as_str().unwrap())
+        .collect();
+    assert_eq!(named, ["Fixture"], "{listed}");
+}

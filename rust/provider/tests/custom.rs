@@ -300,3 +300,15 @@ fn an_override_moves_a_catalogued_row_and_withholds_its_stored_key_unless_told_t
     assert!(!applied && keyed.is_some() && held.headers.is_empty());
     assert_eq!(held.endpoints[0].base_url, "https://openrouter.ai/api/v1");
 }
+
+#[test]
+fn a_deepseek_override_lists_and_runs_through_the_endpoint_it_moves() {
+    let overrides = json!([{"id": "deepseek", "base_url": "https://proxy.test"}]);
+    let config = configured(json!({"overrides": overrides})).unwrap();
+    let mut catalog = Catalog::embedded().clone();
+    assert!(config.overrides[0].apply(&mut catalog, &[]));
+    let listing = catalog.models_url("deepseek", "").unwrap();
+    assert_eq!(listing, "https://proxy.test/v1/models");
+    let request = catalog.request_url("deepseek", "openai-completions", "");
+    assert_eq!(request.unwrap(), "https://proxy.test/v1/chat/completions");
+}

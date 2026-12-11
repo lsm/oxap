@@ -490,6 +490,14 @@ fn runner(
     };
     found.models.extend(copilot_models(&catalog, &store));
     for held in overrides {
+        if held.id == "openai-codex" {
+            let wire = catalog
+                .provider(&held.id)
+                .map_or("", |row| row.first_implemented_wire());
+            let named = held.model_ids();
+            let named = named.filter_map(|model| discoverer.catalog_model(&held.id, wire, model));
+            found.models.extend(named);
+        }
         held.narrow(&mut found.models);
     }
     for custom in &customs {

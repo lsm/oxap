@@ -12,9 +12,10 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-provider --test custom)
 (cd rust && cargo test -p oxap-serve --test service_config custom_provider)
 (cd rust && cargo test -p oxap-serve --test service_config overrid)
+(cd rust && cargo test -p oxap-inference-serve --test send overridden_address)
 ```
 
-Require eleven passing tests. They must show that:
+Require fifteen passing tests. They must show that:
 
 - every refusal Zig's loader makes is made, with the same reason, and refuses
   the whole file: a missing or malformed id, a catalogued id or credential
@@ -52,6 +53,11 @@ Require eleven passing tests. They must show that:
   with `forwards_credential: true` the turn reaches the new address with the
   stored key and the override's header; when the listing answers nothing
   usable, the override's named models are offered and a turn runs on one.
+- a `deepseek` override lists and runs on the completions wire at its address;
+  an `openai-codex` override lists the models it names;
+- a stored `anthropic` login reaches an overridden address only when the
+  override says `forwards_credential: true`, and is otherwise refused before
+  any request.
 
 To see discovery bite, make `custom_listing` in
 `rust/provider/src/discovery.rs` return `None`: the listing test must fail.

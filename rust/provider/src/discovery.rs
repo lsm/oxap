@@ -240,12 +240,16 @@ impl Discoverer<'_> {
 
     fn target(&self, id: &str) -> Option<ListingTarget> {
         let region = self.catalog.resolve_region(self.environment, id);
-        let mut target = catalog_target(self.catalog, id, &region, "")?;
+        let moved = overridden_wire(id);
+        let overridden = self.catalog.endpoints(id).iter().any(|endpoint| {
+            endpoint.wire == moved && endpoint.catalogued_carries_version.is_some()
+        });
+        let wanted = if overridden { moved } else { "" };
+        let mut target = catalog_target(self.catalog, id, &region, wanted)?;
         let mut base = self.base_override(id, &target.wire);
         if base.is_empty() || base == target.base_url {
             return Some(target);
         }
-        let moved = overridden_wire(id);
         if !moved.is_empty() && moved != target.wire {
             if let Some(retargeted) = catalog_target(self.catalog, id, &region, moved) {
                 target = retargeted;
