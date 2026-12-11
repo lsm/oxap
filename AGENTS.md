@@ -103,10 +103,10 @@ store (an `auth.json` under `.oxap`, `.oapx` or `.makai`) inside the checkout; a
 stay in `.gitignore`, so nothing else would notice one. A workspace's own `.oxap`
 (tool artifacts, background jobs) is expected state, not litter.
 
-Five workflows run on `pull_request`: `ci.yml`, `ci-zig.yml` (skipped when a
-pull request touches only `decisions/`, `drafts/`, `docs/`, `research/` or
-root-level Markdown; `ci.yml` is not, because the Go suite checks the rule
-register in `drafts/validator-rules`), `benchmark-report.yml` (its job runs
+Four workflows run on `pull_request`: `ci.yml`, which calls `ci-zig.yml` as a
+job (skipped when a pull request touches only `decisions/`, `drafts/`, `docs/`,
+`research/` or root-level Markdown; the rest of `ci.yml` is not, because the Go
+suite checks the rule register in `drafts/validator-rules`), `benchmark-report.yml` (its job runs
 only on a pull request labelled `benchmark`), `compatibility.yml` (which also
 reruns on a description edit) and `release-smoke.yml` (only when a pull request
 changes it, against the latest release). Each takes one concurrency group per
@@ -232,7 +232,7 @@ Rules the source will not tell you:
 
 - `build.zig` declares a module per **root** with explicit `.imports`, a test per
   module, then wires that test into `test` **and** a `test-unit-*` group.
-  Everything in `test` must also be in a group the CI matrix invokes, and vice
+  Everything in `test` must also be in a group `ci-zig.yml` invokes, and vice
   versa; `test-unit-agent` is local-only, so a test wired only there runs in no
   CI job. A module with no `addTest` is invisible to this rule.
 - A relative `@import` does not mean a file has no module. Decide from

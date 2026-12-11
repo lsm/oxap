@@ -21,6 +21,7 @@ use oxap_provider::{
     ContentPart as LoopPart, Message as LoopMessage, Model, TextPart, ToolCall, ToolResult,
     UserContent,
 };
+use oxap_tools::artifact::ArtifactStore;
 use oxap_tools::jobs::{Cause, Error as JobError, Jobs, Notice, Status, Task};
 use oxap_tools::permission::{Approval, Operation};
 use oxap_tools::tool::execute_job;
@@ -31,7 +32,7 @@ use crate::adapter::{
 use crate::input;
 use crate::permission::{decide, Ask};
 use crate::projection::Steer;
-use crate::saved::{self, Recorder, Store};
+use crate::saved::{self, not_kept, Recorder, Store};
 use crate::settings::{level, Settings};
 use crate::tools::SessionTools;
 use crate::{RunEvents, CAPABILITY_REVISION};
@@ -223,6 +224,7 @@ struct Shared {
     jobs: Arc<Jobs>,
     events: Mutex<Option<SessionEvents>>,
     origins: Mutex<Vec<Origin>>,
+    store: Option<Arc<ArtifactStore>>,
     runtime: Runtime,
     journal: Journal,
     dropped: Cancel,
@@ -264,6 +266,7 @@ impl Session {
             jobs: Arc::new(Jobs::new()),
             events: Mutex::default(),
             origins: Mutex::default(),
+            store: host.store.clone(),
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             saved,
@@ -613,6 +616,7 @@ impl Shared {
         let index = state.runs.iter().position(Run::queued)?;
         let abandoned = self.dropped.is_cancelled();
         if !abandoned {
+            self.jobs.begin_run();
             let run = &mut state.runs[index];
             let mut opening = vec![run.events.started()];
             if run.compaction.is_some() {
@@ -725,7 +729,7 @@ impl Shared {
     }
 
     fn save(&self, model: &Model, event: &Event, in_run: bool) {
-        let Some((store, recorder)) = self.saved.as_ref().filter(|_| saved::kept(event)) else {
+        let Some((store, recorder)) = self.saved.as_ref().filter(|_| saved::recorded(event)) else {
             return;
         };
         let (recorder, model, event) = (recorder.clone(), model.clone(), event.clone());
@@ -922,6 +926,7 @@ impl Shared {
         let run = &mut state.runs[index];
         run.status = RunStatus::CANCELLING;
         run.stop();
+        self.jobs.end_moved();
         let envelopes = run.events.cancelling();
         self.publish(state, index, envelopes);
     }
@@ -971,7 +976,8 @@ impl Shared {
 
     fn run_tool(&self, call: &ToolCall, cancel: &Cancel) -> ToolResult {
         let execute = || {
-            execute_job(&self.jobs, call, &|| cancel.is_cancelled())
+            let store = self.store.as_deref();
+            execute_job(&self.jobs, call, store, &|| cancel.is_cancelled())
                 .unwrap_or_else(|| (self.execute)(call, cancel))
         };
         catch_unwind(AssertUnwindSafe(execute)).unwrap_or_else(|_| ToolResult {
@@ -1623,6 +1629,14 @@ fn remember(history: &mut Vec<LoopMessage>, event: &Event) {
         }
         Event::AgentEnd(result) => history.clone_from(&result.messages),
         _ => {}
+    }
+    if let Some(LoopMessage::Assistant(reply)) = history.last().filter(|_| event.is_terminal()) {
+        if not_kept(reply) {
+            history.pop();
+            while matches!(history.last(), Some(LoopMessage::User(_))) {
+                history.pop();
+            }
+        }
     }
 }
 

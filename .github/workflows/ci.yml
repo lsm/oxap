@@ -167,29 +167,45 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      # Nothing in ci-zig.yml reads decisions/, drafts/, docs/, research/ or a
+      # root-level Markdown file, so a pull request touching only those skips it.
+      # A nested README is not covered: the README samples are type-checked there.
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+        run: |
+          changed="$(gh api --paginate "$FILES" --jq '.[].filename')"
+          code=true
+          if [ -n "$changed" ] && ! grep -qvE '^(decisions|drafts|docs|research)/|^[^/]+\.md$' <<<"$changed"; then
+            code=false
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  zig:
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/ci-zig.yml
+    secrets: inherit
+
   all-tests-pass:
     name: All Tests Pass
     if: ${{ always() && github.event_name == 'pull_request' }}
-    needs: [test, go-sdk-smoke, ts]
+    needs: [test, go-sdk-smoke, ts, changes, zig]
     runs-on: ubuntu-latest
-    timeout-minutes: 180
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: read
     steps:
-      - name: Require every job of this workflow
+      - name: Require every job, and allow only a prose-only change to skip zig
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          for result in $RESULTS; do
-            test "$result" = success
-          done
-      - uses: actions/checkout@v4
-      - name: Require ci-zig.yml unless its path filter skipped it
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: scripts/await-ci-zig.sh
+          jq -e '.changes.outputs.code as $code
+            | all(to_entries[]; .value.result == "success"
+              or (.key == "zig" and .value.result == "skipped" and $code == "false"))' <<<"$NEEDS"

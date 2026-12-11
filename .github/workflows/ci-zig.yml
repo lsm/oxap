@@ -3,19 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
-  # A pull request touching only prose skips this workflow, the heaviest one:
-  # nothing here reads decisions/, drafts/, docs/, research/ or a root-level
-  # Markdown file. A nested README is not covered, because the README samples
-  # are type-checked here. ci.yml still runs on such a pull request, because the
-  # Go suite checks the rule register under drafts/validator-rules against the
-  # decisions it cites.
-  pull_request:
-    paths-ignore:
-      - "decisions/**"
-      - "drafts/**"
-      - "docs/**"
-      - "research/**"
-      - "*.md"
+  # ci.yml calls this for a pull request, so its All Tests Pass job can need it
+  # directly instead of holding a runner to poll for it.
+  workflow_call:
 
 concurrency:
   # The same superseding rule as ci.yml for a pull request, under a prefix that
@@ -79,13 +69,9 @@ jobs:
   # Unit Tests (always run, no secrets needed)
   # =============================================================================
   unit-tests:
-    name: Unit Tests - ${{ matrix.group }}
+    name: Unit Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 6
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [core, transport, protocol, providers, utils, oxap-cli, tui, tools, agent-types, agent-loop, agent-mod, agent-bridge, agent-unit, validation, adapter, stdio-host, hub]
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -98,93 +84,14 @@ jobs:
         with:
           version: 0.17.0
 
-      - name: Cache Zig
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-zig-0.17.0-${{ hashFiles('zig/build.zig.zon') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-zig-0.17.0-
-
       - name: Check configuration cache invalidation
-        if: matrix.group == 'core'
         run: python3 scripts/check-zig-config-cache.py
 
-      - name: Verify authenticated HTTPS CONNECT
-        if: matrix.group == 'core'
+      # One invocation, so a module several groups test is compiled once.
+      - name: Run unit and mock protocol tests
         run: |
-          zig build --build-file zig/build.zig build-http-connect-probe -Doptimize=ReleaseSafe
-          python3 .claude/skills/verify/scripts/http-connect.py --binary zig/zig-out/bin/http-connect-probe --output-dir "$RUNNER_TEMP/http-connect"
-
-      - name: Verify Google provider retries and cancellation over loopback
-        if: matrix.group == 'providers'
-        run: |
-          zig build --build-file zig/build.zig build-google-provider-probe -Doptimize=ReleaseSafe
-          scratch=$(mktemp -d "$RUNNER_TEMP/oxap-google.XXXXXX")
-          trap 'rm -rf "$scratch"' EXIT
-          env -i HOME="$scratch" TMPDIR="$scratch" PATH=/usr/bin:/bin NODE_ENV=test zig/zig-out/bin/google-provider-probe
-
-      - name: Verify Azure Responses over loopback
-        if: matrix.group == 'providers'
-        run: |
-          zig build --build-file zig/build.zig build-azure-provider-probe -Doptimize=ReleaseSafe
-          scratch=$(mktemp -d "$RUNNER_TEMP/oxap-azure.XXXXXX")
-          trap 'rm -rf "$scratch"' EXIT
-          timeout 20s env -i HOME="$scratch" TMPDIR="$scratch" PATH=/usr/bin:/bin NODE_ENV=test zig/zig-out/bin/azure-provider-probe
-
-      - name: Run ${{ matrix.group }} unit tests
-        run: zig build --build-file zig/build.zig test-unit-${{ matrix.group }}
-
-      - name: Tests leave no credential store in the checkout
-        if: always()
-        run: ./scripts/check-no-test-litter.sh
-
-  mcp-http-journey:
-    name: Streamable HTTP MCP journey
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
-      - name: Verify default parking
-        run: |
-          zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
-          NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-park-default.py "$RUNNER_TEMP/park-default"
-      - name: Verify HTTP and HTTPS tools
-        run: |
-          zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
-          NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-http"
-          NODE_ENV=test OXAP_VERIFY_MCP_STATELESS=1 python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-http-stateless"
-          NODE_ENV=test OXAP_VERIFY_MCP_DELAY=31 python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-http-slow"
-          NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-timeouts.py "$RUNNER_TEMP/mcp-timeouts"
-          NODE_ENV=test OXAP_VERIFY_MCP_HANG=notification python3 .claude/skills/verify/scripts/oxap-mcp-timeouts.py "$RUNNER_TEMP/mcp-notification-timeouts"
-          NODE_ENV=test OXAP_VERIFY_MCP_HANG=sse python3 .claude/skills/verify/scripts/oxap-mcp-timeouts.py "$RUNNER_TEMP/mcp-sse-timeouts"
-          mkdir "$RUNNER_TEMP/mcp-cert"
-          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -addext basicConstraints=critical,CA:TRUE -keyout "$RUNNER_TEMP/mcp-cert/key.pem" -out "$RUNNER_TEMP/mcp-cert/cert.pem" >/dev/null 2>&1
-          sudo cp "$RUNNER_TEMP/mcp-cert/cert.pem" /usr/local/share/ca-certificates/oxap-mcp-ci.crt
-          trap 'sudo rm -f /usr/local/share/ca-certificates/oxap-mcp-ci.crt; sudo update-ca-certificates >/dev/null' EXIT
-          sudo update-ca-certificates >/dev/null
-          NODE_ENV=test OXAP_VERIFY_TLS_CERT="$RUNNER_TEMP/mcp-cert/cert.pem" OXAP_VERIFY_TLS_KEY="$RUNNER_TEMP/mcp-cert/key.pem" python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-https"
-
-  responses-proxy-journey:
-    name: Responses proxy and attempt audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Zig
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
-
-      - name: Verify Responses proxy routing and attempt audit
-        run: |
-          zig build --build-file zig/build.zig install build-responses-proxy-probe -Doptimize=ReleaseSafe
-          python3 .claude/skills/verify/scripts/responses-proxy.py --binary zig/zig-out/bin/responses-proxy-probe --oapx zig/zig-out/bin/oxap --output-dir "$RUNNER_TEMP/responses-proxy"
+          groups=(core transport protocol providers utils oxap-cli tui tools agent-types agent-loop agent-mod agent-bridge agent-unit validation adapter stdio-host hub)
+          zig build --build-file zig/build.zig "${groups[@]/#/test-unit-}" test-e2e-protocol --summary all
 
       - name: Tests leave no credential store in the checkout
         if: always()
@@ -215,8 +122,8 @@ jobs:
       - name: Run checker self-tests
         run: node --test scripts/check-no-comments.test.mjs
 
-      - name: Test the wait for this workflow
-        run: node --test scripts/await-ci-zig.test.mjs
+      - name: Test the pull request gate
+        run: node --test scripts/ci-gate.test.mjs
 
       - name: Verify readme temporary-directory cleanup
         run: node --test scripts/check-readme-samples-cleanup.test.mjs
@@ -287,11 +194,13 @@ jobs:
           node "$RUNNER_TEMP/cleaned/scripts/check-no-comments.mjs" \
             --check --base "$BASE_SHA" --files "${files[@]}"
 
-  ts-sdk-e2e:
-    name: TS SDK E2E
-    needs: [unit-tests]
+  backend-parity:
+    name: SDKs and parity against goxap
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
+    env:
+      ZIG_PARITY_BIN: /tmp/oxap/bin/oxap
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -312,12 +221,11 @@ jobs:
       - name: Verify smoke connection-failure cleanup
         run: npm run build:sdk && node --test scripts/binary-smoke-cleanup.test.mjs
 
-      - name: Build the oxap binary for TS SDK E2E
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-smoke
+      - name: Build oxap
+        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap
 
       - name: Prepare configured SDK launch verification
-        working-directory: .
-        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/ts-sdk-launch" /tmp/oxap-smoke/bin/oxap
+        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/ts-sdk-launch" /tmp/oxap/bin/oxap
 
       - name: Run TS SDK unit + E2E tests
         env:
@@ -325,7 +233,6 @@ jobs:
         run: npm run test:sdk
 
       - name: Verify SDK config cleanup
-        working-directory: .
         if: always()
         run: python3 .claude/skills/verify/scripts/sdk-config-launch.py check "$RUNNER_TEMP/ts-sdk-launch"
 
@@ -342,37 +249,13 @@ jobs:
         run: npm run check:declarations
 
       - name: The packed @oxap/cli installs and runs oxap
-        run: node scripts/check-npm-cli.mjs /tmp/oxap-smoke/bin/oxap && node --test scripts/npm-cli.test.mjs
-
-      - name: Tests leave no credential store in the checkout
-        if: always()
-        run: ./scripts/check-no-test-litter.sh
-
-
-  backend-parity:
-    name: Parity - oxap served backends against goxap
-    needs: [unit-tests]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      ZIG_PARITY_BIN: /tmp/oxap-parity/bin/oxap
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Zig
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
+        run: node scripts/check-npm-cli.mjs /tmp/oxap/bin/oxap && node --test scripts/npm-cli.test.mjs
 
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: false
-
-      - name: Build oxap
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-parity
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -382,7 +265,7 @@ jobs:
 
       - name: Compare the served Zig, Go, and Rust backends
         env:
-          OXAP_ZIG_BIN: /tmp/oxap-parity/bin/oxap
+          OXAP_ZIG_BIN: /tmp/oxap/bin/oxap
           OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oxap-rust-hub
         run: bash .claude/skills/verify/scripts/backend-parity.sh
 
@@ -393,17 +276,25 @@ jobs:
           python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py rust/target/debug/oxap-rust-hub --kind rust
           python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py "$ZIG_PARITY_BIN" --kind zig
 
+      - name: Setup Node for the TypeScript client
+        uses: actions/setup-node@v5
+        with:
+          node-version: '18'
+          cache: npm
+          cache-dependency-path: clients/ts/package-lock.json
+
+      - name: Run the clients/ts suite, the one ci.yml runs against goxap serve, against oxap serve
+        working-directory: clients/ts
+        env:
+          OXAP_TS_AGENT_SERVICE: /tmp/oxap/bin/oxap
+        run: npm ci && npm test
+
       - name: Setup Node for SDK command parity
         uses: actions/setup-node@v4
         with:
           node-version: '24'
 
-      - name: Install SDK and daemon client dependencies
-        run: |
-          npm ci --ignore-scripts
-          npm --prefix clients/ts ci --ignore-scripts
-
-      - name: Setup Python for SDK command parity
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -412,7 +303,7 @@ jobs:
         run: python3 .claude/skills/verify/scripts/rust-auth-usage.py "$ZIG_PARITY_BIN" rust/target/debug/oxap-rust-hub
 
       - name: Require command exit evidence through every public SDK
-        run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oxap-parity/bin/oxap --output-dir /tmp/oxap-sdk-command
+        run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oxap/bin/oxap --output-dir /tmp/oxap-sdk-command
 
       - name: Verify Rust skill catalogs, provider model metadata and stored Copilot discovery
         run: |
@@ -430,76 +321,61 @@ jobs:
 
       - name: Require the Go inference layer to serve the trace oxap and the Rust hub serve
         env:
-          OXAP_ZIG_BIN: /tmp/oxap-parity/bin/oxap
+          OXAP_ZIG_BIN: /tmp/oxap/bin/oxap
           OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oxap-rust-hub
         run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oxap|RustHub)|TestRustHubCatalogMatchesOxap|TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub' -v
 
-  pi-parity-repeat:
-    name: Parity - the pi scenario twenty times over
-    needs: [unit-tests]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Zig
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Build oxap
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-repeat
-
       - name: The pi scenario must not depend on goroutine scheduling
         env:
-          OXAP_ZIG_BIN: /tmp/oxap-repeat/bin/oxap
+          OXAP_ZIG_BIN: /tmp/oxap/bin/oxap
         run: go test ./go/cmd/goxap/ -run 'TestBackendsMatchOxap/pi$' -count=20
-
-  memory-conformance:
-    name: Conformance and parity - oxap memory backend
-    needs: [unit-tests]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Zig
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Build oxap
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-memory
 
       - name: Run goxap conformance against oxap serving the memory adapter from a server config
         run: |
           echo '{"agent":{"stdio":"raw","adapter":"memory","adapters":{"memory":{"type":"memory"}}}}' > "$RUNNER_TEMP/memory.json"
-          go run ./go/cmd/goxap conformance --command "/tmp/oxap-memory/bin/oxap serve --config $RUNNER_TEMP/memory.json"
+          go run ./go/cmd/goxap conformance --command "/tmp/oxap/bin/oxap serve --config $RUNNER_TEMP/memory.json"
 
       - name: Require oxap's memory backend to answer exactly as goxap's
         env:
-          OXAP_ZIG_BIN: /tmp/oxap-memory/bin/oxap
+          OXAP_ZIG_BIN: /tmp/oxap/bin/oxap
         run: go test ./go/cmd/goxap/ -run TestMemoryBackendMatchesOxap -v
 
+      - name: Install Python SDK with dev extras
+        working-directory: sdk/python
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+
+      - name: Type check (mypy --strict)
+        working-directory: sdk/python
+        run: python -m mypy
+
+      - name: Type check the README samples
+        run: python scripts/check_readme_samples.py
+
+      - name: Build, install and import the wheel
+        run: python .claude/skills/verify/scripts/python-sdk-wheel.py
+
+      - name: Prepare configured SDK launch verification
+        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/python-sdk-launch" /tmp/oxap/bin/oxap
+
+      - name: Run Python SDK unit + E2E tests
+        working-directory: sdk/python
+        env:
+          OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/python-sdk-launch/oxap
+          OXAP_SDK_TEST_REAL_AUTH: "1"
+        run: python -m pytest -ra
+
+      - name: Verify SDK config cleanup
+        if: always()
+        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py check "$RUNNER_TEMP/python-sdk-launch"
+
+      - name: Tests leave no credential store in the checkout
+        if: always()
+        run: ./scripts/check-no-test-litter.sh
+
   hub-parity:
-    name: Differential - the two stdio hubs answer the same
-    needs: [unit-tests]
+    name: Release build journeys and stdio hub parity
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -515,8 +391,12 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Build oxap
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-hub -Doptimize=ReleaseSafe
+      # The x86_64-linux release target, built as release-binaries.yml builds it.
+      - name: Build oxap and the journey probes
+        run: |
+          release=(zig build --build-file zig/build.zig -Dtarget=x86_64-linux -Doptimize=ReleaseSafe)
+          "${release[@]}" install build-http-connect-probe build-google-provider-probe build-azure-provider-probe build-responses-proxy-probe
+          "${release[@]}" install --prefix /tmp/oxap-hub
 
       - name: Verify the install and its package carry only oxap
         run: python3 .claude/skills/verify/scripts/oxap-packaging.py /tmp/oxap-hub
@@ -640,47 +520,56 @@ jobs:
           fi
           wait "$hub" || { echo "oxap serve --config did not end cleanly on an interrupt"; cat "$bound"; exit 1; }
 
-  # =============================================================================
-  hub-clients-ts:
-    name: Differential - the TypeScript client against oxap serve
-    needs: [unit-tests]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: clients/ts
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - name: Verify authenticated HTTPS CONNECT
+        run: |
+          python3 .claude/skills/verify/scripts/http-connect.py --binary zig/zig-out/bin/http-connect-probe --output-dir "$RUNNER_TEMP/http-connect"
 
-      - name: Setup Zig
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
+      - name: Verify Google provider retries and cancellation over loopback
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/oxap-google.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          env -i HOME="$scratch" TMPDIR="$scratch" PATH=/usr/bin:/bin NODE_ENV=test zig/zig-out/bin/google-provider-probe
 
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: '18'
-          cache: npm
-          cache-dependency-path: clients/ts/package-lock.json
+      - name: Verify Azure Responses over loopback
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/oxap-azure.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          timeout 20s env -i HOME="$scratch" TMPDIR="$scratch" PATH=/usr/bin:/bin NODE_ENV=test zig/zig-out/bin/azure-provider-probe
 
-      - name: Build oxap
-        working-directory: .
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-hub
+      - name: Verify default parking
+        run: |
+          NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-park-default.py "$RUNNER_TEMP/park-default"
+      - name: Verify HTTP and HTTPS tools
+        run: |
+          NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-http"
+          NODE_ENV=test OXAP_VERIFY_MCP_STATELESS=1 python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-http-stateless"
+          NODE_ENV=test OXAP_VERIFY_MCP_DELAY=31 python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-http-slow"
+          NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-timeouts.py "$RUNNER_TEMP/mcp-timeouts"
+          NODE_ENV=test OXAP_VERIFY_MCP_HANG=notification python3 .claude/skills/verify/scripts/oxap-mcp-timeouts.py "$RUNNER_TEMP/mcp-notification-timeouts"
+          NODE_ENV=test OXAP_VERIFY_MCP_HANG=sse python3 .claude/skills/verify/scripts/oxap-mcp-timeouts.py "$RUNNER_TEMP/mcp-sse-timeouts"
+          mkdir "$RUNNER_TEMP/mcp-cert"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -addext basicConstraints=critical,CA:TRUE -keyout "$RUNNER_TEMP/mcp-cert/key.pem" -out "$RUNNER_TEMP/mcp-cert/cert.pem" >/dev/null 2>&1
+          sudo cp "$RUNNER_TEMP/mcp-cert/cert.pem" /usr/local/share/ca-certificates/oxap-mcp-ci.crt
+          trap 'sudo rm -f /usr/local/share/ca-certificates/oxap-mcp-ci.crt; sudo update-ca-certificates >/dev/null' EXIT
+          sudo update-ca-certificates >/dev/null
+          NODE_ENV=test OXAP_VERIFY_TLS_CERT="$RUNNER_TEMP/mcp-cert/cert.pem" OXAP_VERIFY_TLS_KEY="$RUNNER_TEMP/mcp-cert/key.pem" python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-https"
 
-      - run: npm ci
+      - name: Verify Responses proxy routing and attempt audit
+        run: |
+          python3 .claude/skills/verify/scripts/responses-proxy.py --binary zig/zig-out/bin/responses-proxy-probe --oapx zig/zig-out/bin/oxap --output-dir "$RUNNER_TEMP/responses-proxy"
 
-      - name: Run the clients/ts suite, the one ci.yml runs against goxap serve, against oxap serve
-        env:
-          OXAP_TS_AGENT_SERVICE: /tmp/oxap-hub/bin/oxap
-        run: npm test
+      - name: Tests leave no credential store in the checkout
+        if: always()
+        run: ./scripts/check-no-test-litter.sh
 
   rust-sdk:
     name: Rust SDK
-    needs: [unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # Debug info made the Cargo cache larger than the repository's whole cache
+    # allowance, so it was evicted as soon as main saved it.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
     defaults:
       run:
         working-directory: rust
@@ -865,77 +754,6 @@ jobs:
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
   # =============================================================================
-  # Python SDK (sdk/python/)
-  #
-  # Mirrors ts-sdk-e2e: build the runtime, point OXAP_SDK_BINARY_PATH at it, and
-  # run the suite. Without that variable every test in
-  # sdk/python/tests/test_real_binary.py skips, so the E2E lane sets it explicitly.
-  #
-  # OXAP_SDK_TEST_REAL_AUTH is set, so the auth-protocol E2E test runs too. It
-  # stays Linux-only: on macOS an unsigned local build blocks on a Keychain
-  # access prompt and auth_providers_request never answers, while Linux reads
-  # ~/.oxap/auth.json.
-  #
-  # The Python SDK is not wired into the Zig build; zig build install is used
-  # only to produce the binary this job exercises.
-  # =============================================================================
-  python-sdk-e2e:
-    name: Python SDK E2E
-    needs: [unit-tests]
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Zig
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install Python SDK with dev extras
-        working-directory: sdk/python
-        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
-
-      - name: Type check (mypy --strict)
-        working-directory: sdk/python
-        run: python -m mypy
-
-      - name: Type check the README samples
-        run: python scripts/check_readme_samples.py
-
-      - name: Build, install and import the wheel
-        run: python .claude/skills/verify/scripts/python-sdk-wheel.py
-
-      - name: Build the oxap binary for Python SDK E2E
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-py
-
-      - name: Prepare configured SDK launch verification
-        working-directory: .
-        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/python-sdk-launch" /tmp/oxap-py/bin/oxap
-
-      - name: Run Python SDK unit + E2E tests
-        working-directory: sdk/python
-        env:
-          OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/python-sdk-launch/oxap
-          OXAP_SDK_TEST_REAL_AUTH: "1"
-        run: python -m pytest -ra
-
-      - name: Verify SDK config cleanup
-        working-directory: .
-        if: always()
-        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py check "$RUNNER_TEMP/python-sdk-launch"
-
-      - name: Tests leave no credential store in the checkout
-        if: always()
-        run: ./scripts/check-no-test-litter.sh
-
-  # =============================================================================
   # TUI PTY Harness (deterministic, fixture provider — no API keys)
   #
   # Drives `oxap` through a pseudo-terminal with the canned-reply
@@ -952,10 +770,9 @@ jobs:
   # runner's system bundle, which is where Zig's std reads roots on Linux.
   # =============================================================================
   tui-pty-harness:
-    name: TUI PTY Harness
-    needs: [unit-tests]
+    name: TUI PTY Harness and aarch64-linux build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -965,17 +782,14 @@ jobs:
         with:
           version: 0.17.0
 
-      - name: Cache Zig
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-zig-0.17.0-${{ hashFiles('zig/build.zig.zon') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-zig-0.17.0-
+      - name: Build oxap for the harness and for aarch64-linux
+        run: |
+          scripts/compile-release-targets.sh aarch64-linux &
+          zig build --build-file zig/build.zig install -Doptimize=ReleaseFast --prefix "$RUNNER_TEMP/oxap-pty"
+          wait "$!"
 
       - name: Run TUI PTY driver
         run: |
-          zig build --build-file zig/build.zig install -Doptimize=ReleaseFast --prefix "$RUNNER_TEMP/oxap-pty"
           python3 scripts/tui-fake-provider.py gen-certs "$RUNNER_TEMP/pty-tls"
           sudo cp "$RUNNER_TEMP/pty-tls/ca.pem" /usr/local/share/ca-certificates/oap-tui-pty-test.crt
           sudo update-ca-certificates
@@ -1019,13 +833,12 @@ jobs:
   # Scoping: building for macOS requires the macOS SDK (frameworks + sysroot),
   # which hosted Linux runners do not have, so the macOS targets run on
   # macos-latest (aarch64 natively, x86_64 cross-compiled from the same SDK).
-  # x86_64-windows cross-compiles from Linux using Zig's bundled mingw-w64, as
-  # does aarch64-linux. The x86_64-linux release target is already compiled
-  # natively by the unit-test jobs and is not repeated here.
+  # Both Windows targets compile on the Windows runner, aarch64-linux beside the
+  # TUI harness, and x86_64-linux in hub-parity.
   # =============================================================================
 
   windows-unit:
-    name: Unit Tests - stdio-host and hub (windows)
+    name: Windows unit tests and builds
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1045,47 +858,30 @@ jobs:
         shell: bash
         run: zig build --build-file zig/build.zig test-unit-hub --summary all
 
+      - name: Compile the Windows release binaries
+        shell: bash
+        run: scripts/compile-release-targets.sh x86_64-windows aarch64-windows
+
       - name: Run the oxap binary
         shell: bash
         run: |
           set -euo pipefail
-          zig build --build-file zig/build.zig install -Dtarget=x86_64-windows -Doptimize=ReleaseSafe --prefix "$RUNNER_TEMP/oxap-windows"
-          "$RUNNER_TEMP/oxap-windows/bin/oxap.exe" --version
-          "$RUNNER_TEMP/oxap-windows/bin/oxap.exe" --help > /dev/null
-          test ! -e "$RUNNER_TEMP/oxap-windows/bin/oapx.exe"
+          "$RUNNER_TEMP/oxap-x86_64-windows/bin/oxap.exe" --version
+          "$RUNNER_TEMP/oxap-x86_64-windows/bin/oxap.exe" --help > /dev/null
+
+      # Compiled for both targets, since the tests above cover only the host's.
+      - name: Compile the multi-session hub
+        shell: bash
+        run: |
+          set -euo pipefail
+          for target in x86_64-windows aarch64-windows; do
+            zig build --build-file zig/build.zig compile-hub -Dtarget="$target"
+          done
 
   cross-compile-smoke:
-    name: Cross-compile - ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-latest
-            target: aarch64-macos
-            binary_name: oxap
-            retired_name: oapx
-          - runner: macos-latest
-            target: x86_64-macos
-            binary_name: oxap
-            retired_name: oapx
-          - runner: ubuntu-latest
-            target: x86_64-linux
-            binary_name: oxap
-            retired_name: oapx
-          - runner: ubuntu-latest
-            target: aarch64-linux
-            binary_name: oxap
-            retired_name: oapx
-          - runner: ubuntu-latest
-            target: x86_64-windows
-            binary_name: oxap.exe
-            retired_name: oapx.exe
-          - runner: windows-latest
-            target: aarch64-windows
-            binary_name: oxap.exe
-            retired_name: oapx.exe
+    name: macOS builds
+    runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -1100,7 +896,6 @@ jobs:
       # framework 'Security'. searched paths: none". Export SDKROOT for the
       # build.zig SDK lookup and fail fast if the SDK is unusable.
       - name: Resolve macOS SDK (SDKROOT)
-        if: contains(matrix.target, 'macos')
         shell: bash
         run: |
           set -euo pipefail
@@ -1108,27 +903,8 @@ jobs:
           echo "SDKROOT=${SDK_PATH}" >> "$GITHUB_ENV"
           test -d "${SDK_PATH}/System/Library/Frameworks/Security.framework"
 
-      - name: Compile ${{ matrix.target }} binary
-        shell: bash
-        run: |
-          set -euo pipefail
-          zig build --build-file zig/build.zig install -Dtarget=${{ matrix.target }} -Doptimize=safe --prefix "$RUNNER_TEMP/oxap-smoke-${{ matrix.target }}"
-
-      - name: Verify binary was produced
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f "$RUNNER_TEMP/oxap-smoke-${{ matrix.target }}/bin/${{ matrix.binary_name }}"
-          test ! -e "$RUNNER_TEMP/oxap-smoke-${{ matrix.target }}/bin/${{ matrix.retired_name }}"
-
-      # The multi-session hub is not in the oxap binary yet, so the cross-compile
-      # above never reaches it: #454 would not have built on Windows and both jobs
-      # were green. Compiled here, never run — a foreign target's test binary
-      # cannot execute on this runner, and the point is that it compiles.
-      - name: Compile the multi-session hub
-        if: contains(matrix.target, 'windows')
-        shell: bash
-        run: zig build --build-file zig/build.zig compile-hub -Dtarget=${{ matrix.target }}
+      - name: Compile the macOS release binaries
+        run: scripts/compile-release-targets.sh aarch64-macos x86_64-macos
 
   # =============================================================================
   # E2E Tests (run in parallel)
@@ -1273,24 +1049,6 @@ jobs:
         env:
           GH_COPILOT_REFRESH: ${{ secrets.GH_COPILOT_REFRESH }}
           GH_COPILOT_ACCESS: ${{ secrets.GH_COPILOT_ACCESS }}
-
-  e2e-protocol:
-    name: E2E - Protocol (Mock)
-    needs: [unit-tests]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-zig-0.17.0-${{ hashFiles('zig/build.zig.zon') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-zig-0.17.0-
-      - name: Run Protocol E2E tests (mock-based)
-        run: zig build --build-file zig/build.zig test-e2e-protocol
 
   e2e-protocol-fullstack-ollama:
     name: E2E - Provider Protocol Fullstack (Ollama)

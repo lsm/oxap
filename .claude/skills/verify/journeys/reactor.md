@@ -1,7 +1,7 @@
 # Reactor primitives
 
 Stage 3 adds standalone reactor primitives before runtime integration. Run the
-focused suite on macOS and require the PR's Linux `Unit Tests - core` job to
+focused suite on macOS and require the PR's Linux `Unit Tests` job to
 pass on the same head.
 
 ```sh

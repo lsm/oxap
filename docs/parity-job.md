@@ -126,7 +126,7 @@ never `sequence`.
   scenario's flake, recorded five times on #10, became #463), and #475's
   ordering divergence surfaced the moment the comparison ran with the sort
   removed. A test that can schedule the race is where it gets fixed; finding it
-  is what this job is for. `pi-parity-repeat` is the same instinct in CI.
+  is what this job is for. CI repeating the `pi` fixture is the same instinct.
 
 ## Running it
 
@@ -143,9 +143,9 @@ OXAP_ZIG_BIN=/tmp/oxap/bin/oxap go test ./go/internal/inferenceserve/ \
 
 Without `OXAP_ZIG_BIN` the tests skip. `TestBackendsMatchOxap` can also run
 with Zig and Go alone. The verifier requires both binaries and a passing Rust
-comparison for each three-way fixture. CI covers these tests in three jobs:
-`backend-parity` for the fixtures and the provider traces, `memory-conformance` for the memory
-backend, and `pi-parity-repeat`, which runs the `pi` fixture twenty times
+comparison for each three-way fixture. CI covers these tests in the
+`backend-parity` job: the fixtures, the provider traces and the memory
+backend, and then the `pi` fixture twenty times over
 because that scenario must not depend on goroutine scheduling. It selects that
 one fixture by its directory name, which is what a subtest is called, so
 `pi-two-open-calls` is not swept into it.

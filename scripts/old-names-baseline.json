@@ -112,7 +112,7 @@
   ".claude/skills/verify/scripts/tagged-run-ids.py": 1,
   ".claude/skills/verify/scripts/zig-http-signals.py": 1,
   ".claude/skills/verify/scripts/zig-run-records.py": 1,
-  ".github/workflows/ci-zig.yml": 10,
+  ".github/workflows/ci-zig.yml": 3,
   ".github/workflows/release-binaries.yml": 1,
   ".github/workflows/release-smoke.yml": 27,
   ".gitignore": 2,

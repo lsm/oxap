@@ -7,7 +7,7 @@ use std::thread;
 use crossbeam_channel::{bounded, SendError, Sender};
 
 use oxap_adapter::NativeTurn;
-use oxap_agent::{compacted_history, Compaction, Event, Termination};
+use oxap_agent::{compacted_history, Compaction, Event, Termination, INPUT_DROPPED};
 use oxap_provider::{
     AssistantContent, ContentPart, ImagePart, Message, Model, StopReason, TextPart, ThinkingPart,
     ToolCall, ToolResult, UserContent,
@@ -55,21 +55,11 @@ pub(crate) fn storable(id: &str) -> bool {
     !(id.is_empty() || id.contains(['/', '\\']) || id.contains(".."))
 }
 
-pub(crate) fn kept(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::MessageEnd { .. }
-            | Event::TurnEnd(_)
-            | Event::CompactionEnd(Compaction::Completed { .. })
-            | Event::AgentEnd(_)
-            | Event::RunFailed(_)
-    )
-}
-
 pub(crate) struct Recorder {
     dir: PathBuf,
     id: String,
     written: Option<(String, String)>,
+    held: Vec<(Model, i64, Event)>,
 }
 
 impl Recorder {
@@ -78,6 +68,7 @@ impl Recorder {
             dir: dir.to_owned(),
             id: id.to_owned(),
             written: None,
+            held: Vec::new(),
         })
     }
 
@@ -88,6 +79,31 @@ impl Recorder {
         event: &Event,
         in_run: bool,
     ) -> io::Result<()> {
+        if let Event::MessageEnd {
+            message: Message::User(_),
+            ..
+        } = event
+        {
+            self.held.push((model.clone(), at_ms, event.clone()));
+            return Ok(());
+        }
+        let mut held = Vec::new();
+        if drops_input(event) {
+            self.held.clear();
+        } else if recorded(event) {
+            held = std::mem::take(&mut self.held);
+        }
+        let held = held
+            .iter()
+            .map(|(model, at_ms, input)| (model, *at_ms, input));
+        let written: Vec<_> = held
+            .chain([(model, at_ms, event)])
+            .map(|(model, at_ms, event)| self.write(model, at_ms, event, in_run))
+            .collect();
+        written.into_iter().collect()
+    }
+
+    fn write(&mut self, model: &Model, at_ms: i64, event: &Event, in_run: bool) -> io::Result<()> {
         let author = (model.id.clone(), model.provider.clone());
         let (saved, ends) = match event {
             Event::MessageEnd { message, .. } => (message_end(message, at_ms), false),
@@ -208,6 +224,34 @@ impl Recorder {
         }
         written
     }
+}
+
+fn drops_input(event: &Event) -> bool {
+    matches!(event, Event::TurnEnd(reply) if not_kept(reply))
+}
+
+pub(crate) fn not_kept(reply: &AssistantContent) -> bool {
+    let noted = format!(" ({INPUT_DROPPED})");
+    let text = reply.parts.iter().find_map(|part| match part {
+        ContentPart::Text(text) => Some(&text.text),
+        _ => None,
+    });
+    reply.stop_reason == StopReason::Error && text.is_some_and(|text| text.ends_with(&noted))
+}
+
+pub(crate) fn recorded(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::TextDelta(_)
+            | Event::ReasoningDelta(_)
+            | Event::ToolCallGated(_)
+            | Event::ToolCallRequested(_)
+            | Event::MessageEnd { .. }
+            | Event::TurnEnd(_)
+            | Event::CompactionEnd(Compaction::Completed { .. })
+            | Event::AgentEnd(_)
+            | Event::RunFailed(_)
+    )
 }
 
 fn message_end(message: &Message, at_ms: i64) -> Fields {

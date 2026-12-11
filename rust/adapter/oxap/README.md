@@ -22,10 +22,9 @@ Only the text of user messages reaches the model.
 with `run.cancelled`. A running one reports `cancelling`, closes its open tool
 call, signals the tool, cancels its open permission request, and ends with
 `run.cancelled` once the loop stops; a tool that ignores the signal holds that
-back, and its result is dropped. A tool runner that calls
-`oxap_tools::tool::execute_cancellable` with the signal, and with an artifact store for output too large to return, ends a running `Shell`
-command and everything it started. The next run still sees the conversation so
-far.
+back, and its result is dropped. A running `Shell` command ends with
+everything it started, and so does one the run moved into a job. The next run
+still sees the conversation so far.
 
 `resume` repeats a run's events after a cursor and follows the run if it is
 still live. A session keeps its last 65536 events; a cursor older than those is
@@ -217,7 +216,13 @@ history is saved, since the Rust store writes no transcript file.
 A session owns its background `Shell` jobs: a `Shell` call with
 `run_in_background` starts a job that outlives the call, `ShellJob` reports or
 kills it, and closing or dropping the session ends every job and what it
-started. A foreground `Shell` call still goes to the host's executor. The host
+started. A foreground `Shell` call runs in the session too, as in Zig: one still
+running after 5 seconds moves into a job and its call answers with the job's
+output path, so the run goes on. Cancelling the run ends the jobs it moved; a
+background job and one an earlier run moved keep running. Output too large to
+return goes to the store given to `Adapter::with_artifact_store`, or else to a
+file under `.oxap/tool-artifacts`, so a host that also runs `Read` should give
+both the same store. The host's executor no longer sees a `Shell` call. The host
 reads a job's output through `session.task.output`, a page of at most 32 KiB of
 whole characters from a raw byte offset, as Zig does: an offset inside a
 character is refused, and a running job's split character waits for its last
@@ -237,13 +242,19 @@ a host finds it among the settled or active runs and follows it by `run_id`.
 records in Zig's field order: each user, assistant and tool-result message, a
 completed compaction (offset only; no transcript is written, so `compactions`
 stays at zero) and the end of each run. Messages a run re-sends from the
-session's history are not saved again. As in Zig, a record whose text exceeds
+session's history are not saved again. A user message is held until the run
+shows the model took it (output, a tool call, a reply, a completed compaction or
+the run's end; unlike Zig, a failed compaction is not enough), and dropped when the loop ends the turn with "the new
+input did not fit the model's context window and was not kept", which it says
+when a context overflow refuses a turn whose newest message is user input;
+the session drops that input and the failed reply from its live history too, as
+Zig's agent does, so the next run does not resend it. As in Zig, a record whose text exceeds
 Zig's 4 MiB budget is left out. Unlike Zig, which opens it and saves nothing, a
 session whose id is not a plain file name is refused at open as an invalid
 request. Records are written on a writer thread of the store's own, through
 a queue of 256 that holds a run back only when full, so a slow or locked file
-never stalls the loop; a reopen and a session's close wait for the records
-queued before them. `oxap-rust-hub serve --config` gives each `oxap` entry the
+never stalls the loop; a reopen and a session's close or drop wait for the
+records queued before them. `oxap-rust-hub serve --config` gives each `oxap` entry the
 store `~/.oxap/sessions` on a multi-session binding unless `agent.save_sessions`
 is false, as Zig does.
 

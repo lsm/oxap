@@ -8,6 +8,7 @@ license = "CC0-1.0"
 publish = false
 
 [dependencies]
+base64 = "0.22"
 crossbeam-channel = "0.5"
 futures = { version = "0.3", optional = true }
 futures-core = "0.3"

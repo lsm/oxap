@@ -193,7 +193,7 @@ fn a_steer_with_no_running_loop_to_take_it_names_why() {
 
 #[test]
 fn a_steer_to_a_run_waiting_on_a_permission_reports_that_it_waits() {
-    let (adapter, _heard) = asking(vec![make(), answers("done")]);
+    let (adapter, _heard) = asking(vec![runs_true(), answers("done")]);
     let session = open(&adapter);
     let (admission, mut stream, mut events) = ask(session.as_ref(), "submit-1");
     let requested = events.last().unwrap().clone();
