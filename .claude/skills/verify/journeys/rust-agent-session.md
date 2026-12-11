@@ -24,7 +24,11 @@ run with `run.failed` when dropped; that a failed run leaves the session open
 with the work it did; that a panic in the loop fails the run and one in a tool
 fails only its call; that cancelling a running run closes its open call, signals
 the tool and ends it with `run.cancelled` while the session stays usable; that
-cancelling a queued run ends only that run; that a call the session's permission
+cancelling a queued run ends only that run; that cancelling a run whose `Shell`
+command is running, with `oxap_tools::tool::execute_cancellable` as the session's
+tool runner, ends the command and the child it started; that a `cd` in one `Shell`
+call is reported as a `cwd:` line and is where the next call naming the default
+workspace root starts, even when the call's output spills; that a call the session's permission
 policy refuses fails without running and the model is told; that an open picks
 its own permission mode and workspace; that remembered decisions are followed;
 that a call the policy asks about waits for the declared responder, refuses any
@@ -48,4 +52,7 @@ delete the `permission_resolved` line: the tests that cancel or drop an asking r
 must fail. In `promote`, delete the `Run::executing` check: the
 overlap test must fail. In `permission.rs` beside it, replace
 `Arc::new(SessionGate { host, session })` with `Arc::new(session)`: the host gate
-test must fail. Restore the file afterwards.
+test must fail. Restore the file afterwards. In `rust/agent-tools/src/tool.rs`, make
+`execute_cancellable` pass `&|| false` instead of `cancelled`: the Shell cancel
+test must fail. In `rust/adapter/oxap/src/cwd.rs`, delete
+`*current = under;`: the `cd` test must fail. Restore both files.
