@@ -211,7 +211,7 @@ lists it there, which the shared validator reports as
 `session_state_mismatch`.
 An idle session with no history, or one already compacted, refuses it, as do
 `steer` delivery and `continue`. Unlike Zig, no transcript of the compacted
-history is saved, since Rust has no session store yet.
+history is saved, since the Rust store writes no transcript file.
 
 A session owns its background `Shell` jobs: a `Shell` call with
 `run_in_background` starts a job that outlives the call, `ShellJob` reports or
@@ -249,11 +249,20 @@ input did not fit the model's context window and was not kept", which it says
 when a context overflow refuses a turn whose newest message is user input;
 the session drops that input and the failed reply from its live history too, as
 Zig's agent does, so the next run does not resend it. As in Zig, a record whose text exceeds
-Zig's 4 MiB budget is left out. Unlike Zig, which opens such a session and
-saves nothing, an open naming a session id that is not a plain file name, or
-that holds a newline or NUL, is refused `InvalidRequest` when a store is set, because the session could not
-carry the transcript cursor its advertisement promises. The server does not
-wire it yet.
+Zig's 4 MiB budget is left out. Unlike Zig, which opens it and saves nothing, a
+session whose id is not a plain file name, or holds a newline or NUL, is
+refused at open as an invalid request, because it could not carry the
+transcript cursor its advertisement promises. Records are written on a writer thread of the store's own, through
+a queue of 256 that holds a run back only when full, so a slow or locked file
+never stalls the loop; a reopen, a read, and a session's close or drop wait up
+to two seconds for the records queued before them, so a file another process
+holds cannot keep a shutting-down server from exiting or stall a read for good; what is still
+queued then lands once the file is let go, if the process lives. A reopen runs
+on the model the hub's binding recorded for the session, and is refused when
+the catalog no longer lists it. A reopen naming no session but a native id (an
+adoption) loads and keeps saving under that native id. Zig does neither. `oxap-rust-hub serve --config` gives each `oxap` entry the
+store `~/.oxap/sessions` on a multi-session binding unless `agent.save_sessions`
+is false, as Zig does.
 
 Each job is a `command` task, as Zig reports it (`session.tasks`). Once the
 `Shell` call that started it returns, the session publishes

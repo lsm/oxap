@@ -52,6 +52,7 @@ fn a_reopened_session_asks_the_model_with_the_history_it_saved_and_saves_it_once
             "user: once more"
         ]
     );
+    block_on(reopened.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     assert_eq!(text.matches(r#""text":"read it""#).count(), 1, "{text}");
     assert_eq!(text.matches(r#""text":"once more""#).count(), 1, "{text}");
@@ -135,4 +136,106 @@ fn a_session_zig_saved_reopens_from_its_compaction_with_the_turns_after_it() {
         (reply.provider.as_str(), reply.model.as_str()),
         ("synthetic", "synthetic-model")
     );
+}
+
+#[test]
+fn an_adopted_native_session_loads_and_keeps_saving_under_its_native_id() {
+    let store = store("reopen-adopted");
+    let first = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&first);
+    run(&first, session.as_ref(), "remember", "submit-1");
+    block_on(session.close()).unwrap();
+
+    let (config, asked) = recorded(vec![answers("again")]);
+    let second = adapter(config).with_session_store(&store);
+    let adopting = OpenRequest {
+        reopen: true,
+        adopted: true,
+        native_session_id: "session-1".into(),
+        session_id: "".into(),
+        ..opening()
+    };
+    let adopted = block_on(second.open(adopting)).unwrap();
+    assert_eq!(
+        block_on(adopted.state()).unwrap().session_id.as_str(),
+        "session-1"
+    );
+    run(&second, adopted.as_ref(), "and this", "submit-2");
+    let sent = asked.recv_timeout(WAIT).unwrap();
+    assert_eq!(
+        said(&sent),
+        ["user: remember", "assistant: done", "user: and this"]
+    );
+    block_on(adopted.close()).unwrap();
+    let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+    assert_eq!(text.matches(r#""text":"and this""#).count(), 1, "{text}");
+}
+
+#[test]
+fn a_reopen_naming_no_session_is_refused_and_opens_no_saved_one() {
+    let store = store("reopen-unnamed");
+    let first = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&first);
+    run(&first, session.as_ref(), "remember", "submit-1");
+    block_on(session.close()).unwrap();
+
+    let unnamed = OpenRequest {
+        session_id: "".into(),
+        reopen: true,
+        ..opening()
+    };
+    let refused = block_on(first.open(unnamed));
+    let named = match refused {
+        Err(Error::UnknownSession(named)) => named,
+        other => panic!("{:?}", other.err()),
+    };
+    assert_eq!(named.as_str(), "");
+}
+
+#[test]
+fn a_reopen_is_refused_while_earlier_writes_wait_on_a_held_file_and_loads_once_they_land() {
+    let store = store("reopen-behind-held");
+    let first = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&first);
+    run(&first, session.as_ref(), "remember", "submit-1");
+    block_on(session.close()).unwrap();
+
+    let second = adapter(config(vec![answers("later")])).with_session_store(&store);
+    let held = std::fs::File::create(store.join("other.jsonl")).unwrap();
+    held.lock().unwrap();
+    let other = OpenRequest {
+        session_id: "other".into(),
+        ..opening()
+    };
+    let other = block_on(second.open(other)).unwrap();
+    let mut asked = prompt("busy");
+    asked.session_id = "other".into();
+    let (_, mut stream) = submit(other.as_ref(), asked, "submit-2").unwrap();
+    drain(&mut stream, WAIT);
+    let behind = block_on(second.open(reopening("session-1")));
+    assert!(
+        matches!(behind, Err(Error::Harness(_))),
+        "{:?}",
+        behind.err()
+    );
+    held.unlock().unwrap();
+    assert!(block_on(second.open(reopening("session-1"))).is_ok());
+}
+
+#[test]
+fn a_fresh_open_under_the_id_of_a_saved_session_is_refused() {
+    let store = store("reopen-fresh-over-saved");
+    let first = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&first);
+    run(&first, session.as_ref(), "remember", "submit-1");
+    block_on(session.close()).unwrap();
+
+    let fresh = block_on(first.open(opening()));
+    assert!(
+        matches!(fresh, Err(Error::InvalidRequest)),
+        "{:?}",
+        fresh.err()
+    );
+    let saved = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+    assert_eq!(saved.lines().count(), 3, "{saved}");
 }

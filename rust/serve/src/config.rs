@@ -355,6 +355,7 @@ impl Registry {
                         &environment,
                         top.get("tool_sources"),
                         environ("HOME"),
+                        options.sessions.clone(),
                         runtime.clone(),
                     )
                     .map_err(refuse)?

@@ -1,4 +1,5 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -32,7 +33,7 @@ use crate::adapter::{
 use crate::input;
 use crate::permission::{decide, Ask};
 use crate::projection::Steer;
-use crate::saved::{not_kept, Recorder};
+use crate::saved::{self, not_kept, Recorder, Store};
 use crate::settings::{level, Settings};
 use crate::tools::SessionTools;
 use crate::{RunEvents, CAPABILITY_REVISION};
@@ -228,7 +229,8 @@ struct Shared {
     runtime: Runtime,
     journal: Journal,
     dropped: Cancel,
-    saved: Option<Mutex<Recorder>>,
+    saved: Option<(Store, Arc<Mutex<Recorder>>)>,
+    holding: AtomicBool,
     state: Mutex<State>,
 }
 
@@ -246,11 +248,10 @@ impl Session {
     ) -> Self {
         let runtime = host.runtime.clone();
         let model = agent.model.clone();
-        let saved = host
-            .session_store
-            .as_deref()
-            .and_then(|dir| Recorder::new(dir, id.as_str()))
-            .map(Mutex::new);
+        let saved = host.session_store.clone().and_then(|store| {
+            let recorder = Recorder::new(&store.dir, id.as_str())?;
+            Some((store, Arc::new(Mutex::new(recorder))))
+        });
         let shared = Arc::new(Shared {
             models: host.catalog(),
             own_provider: host.agent.model.provider.clone(),
@@ -271,6 +272,7 @@ impl Session {
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             saved,
+            holding: AtomicBool::new(false),
             state: Mutex::new(State {
                 model,
                 settings,
@@ -730,11 +732,25 @@ impl Shared {
     }
 
     fn save(&self, model: &Model, event: &Event, in_run: bool) {
-        if let Some(saved) = &self.saved {
-            let mut recorder = saved.lock().unwrap_or_else(PoisonError::into_inner);
-            let at_ms = self.runtime.now_ms();
-            let _saving_is_best_effort = recorder.record(model, at_ms, event, in_run);
+        let Some((store, recorder)) = self.saved.as_ref() else {
+            return;
+        };
+        let queued = match saved::written(event) {
+            Some(input) => {
+                self.holding.store(input, Ordering::SeqCst);
+                true
+            }
+            None => saved::recorded(event) && self.holding.swap(false, Ordering::SeqCst),
+        };
+        if !queued {
+            return;
         }
+        let (recorder, model, event) = (recorder.clone(), model.clone(), event.clone());
+        let at_ms = self.runtime.now_ms();
+        store.write(move || {
+            let mut recorder = recorder.lock().unwrap_or_else(PoisonError::into_inner);
+            let _saving_is_best_effort = recorder.record(&model, at_ms, &event, in_run);
+        });
     }
 
     fn hear(&self, run: &LoopRun, held: &mut Option<Ask>) -> Option<Heard> {
@@ -1079,14 +1095,15 @@ impl Shared {
     }
 
     fn transcript_cursor(&self) -> String {
-        let Some(saved) = &self.saved else {
+        let Some((store, recorder)) = &self.saved else {
             return String::new();
         };
-        let mut recorder = saved.lock().unwrap_or_else(PoisonError::into_inner);
+        store.flush();
+        let mut recorder = recorder.lock().unwrap_or_else(PoisonError::into_inner);
         recorder.transcript_cursor().unwrap_or_default()
     }
 
-    fn snapshot(&self, state: &State) -> SessionState {
+    fn snapshot(&self, state: &State, transcript_cursor: String) -> SessionState {
         let live = || state.runs.iter().filter(|run| run.live());
         let running = live().find(|run| !run.queued());
         let first_place = if running.is_some() { 0 } else { 1 };
@@ -1114,7 +1131,7 @@ impl Shared {
             active_run_id: running.map(|run| run.id.clone()),
             active_runs: live().zip(first_place..).map(active_run).collect(),
             current_model_id: model_ref(&state.model),
-            transcript_cursor: self.transcript_cursor(),
+            transcript_cursor,
             reasoning_level: state.settings.reasoning.clone(),
             compaction_policy: state.settings.policy.clone(),
             updated_at_ms: state.updated_at_ms,
@@ -1138,10 +1155,11 @@ impl Shared {
     }
 
     fn replay(&self, request: ResumeRequest) -> Result<(Recovery, EventStream), Error> {
+        let cursor = self.transcript_cursor();
         let state = self.lock();
         let run = state.replayable(&request)?;
         let (recovery, stream) = self.journal.resume(
-            self.snapshot(&state),
+            self.snapshot(&state, cursor),
             run.id.as_str(),
             request.after_sequence,
             run.sequence,
@@ -1161,6 +1179,9 @@ impl Shared {
         drop(state);
         self.tools.mcp.close();
         self.jobs.end_all();
+        if let Some((store, _)) = &self.saved {
+            store.flush();
+        }
         Ok(())
     }
 
@@ -1190,6 +1211,7 @@ impl Shared {
         &self,
         request: SessionModelSwitchRequest,
     ) -> Result<(SessionModelSwitchResponse, SessionState), Error> {
+        let cursor = self.transcript_cursor();
         let mut state = self.lock();
         if state.closed {
             return Err(Error::SessionClosed);
@@ -1208,7 +1230,7 @@ impl Shared {
             model_id: request.model_id,
             previous_model_id: model_ref(&previous),
         };
-        Ok((response, self.snapshot(&state)))
+        Ok((response, self.snapshot(&state, cursor)))
     }
 
     fn update_settings(
@@ -1222,6 +1244,7 @@ impl Shared {
         if reasoning.is_none() && request.compaction_policy.is_none() {
             return Err(Error::InvalidSubmission);
         }
+        let cursor = self.transcript_cursor();
         let mut state = self.lock();
         if state.closed {
             return Err(Error::SessionClosed);
@@ -1256,7 +1279,7 @@ impl Shared {
             response.compaction_policy = Some(policy);
             response.previous_compaction_policy = previous.policy;
         }
-        Ok((response, self.snapshot(&state)))
+        Ok((response, self.snapshot(&state, cursor)))
     }
 
     fn list_models(&self, request: ModelsRequest) -> Result<Catalog, Error> {
@@ -1323,7 +1346,10 @@ impl SessionContract for Session {
     }
 
     fn state(&self) -> BoxFuture<'_, SessionState> {
-        Box::pin(async { Ok(self.0.snapshot(&self.0.lock())) })
+        Box::pin(async {
+            let cursor = self.0.transcript_cursor();
+            Ok(self.0.snapshot(&self.0.lock(), cursor))
+        })
     }
 
     fn resolve(&self, resolution: InteractionResolution) -> BoxFuture<'_, ()> {
@@ -1449,10 +1475,14 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.0.dropped.cancel();
         let mut state = self.0.lock();
+        let closed = state.closed;
         state.runs.iter_mut().for_each(Run::stop);
         drop(state);
         self.0.tools.mcp.close();
         self.0.jobs.end_all();
+        if let Some((store, _)) = self.0.saved.as_ref().filter(|_| !closed) {
+            store.flush();
+        }
     }
 }
 

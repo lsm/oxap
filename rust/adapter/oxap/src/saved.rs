@@ -2,6 +2,10 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crossbeam_channel::{bounded, SendError, SendTimeoutError, Sender};
 
 use oxap_adapter::{transcript_tail, NativeTurn, TranscriptItem};
 use oxap_agent::{compacted_history, Compaction, Event, Termination, INPUT_DROPPED};
@@ -15,8 +19,50 @@ use crate::replay::Replay;
 
 type Fields = Vec<(&'static str, Value)>;
 
+const FLUSH_WAIT: Duration = Duration::from_secs(2);
 const PAYLOAD_BUDGET: usize = 4 * 1024 * 1024;
 const UNBUDGETED: [&str; 5] = ["type", "role", "stop_reason", "outcome", "reason"];
+
+type Queued = Box<dyn FnOnce() + Send>;
+
+#[derive(Clone)]
+pub(crate) struct Store {
+    pub(crate) dir: PathBuf,
+    writes: Sender<Queued>,
+}
+
+impl Store {
+    pub(crate) fn new(dir: PathBuf) -> Self {
+        let (writes, queued) = bounded::<Queued>(256);
+        let writer = thread::Builder::new().name("oxap-session-store".into());
+        let _written_inline_without_one =
+            writer.spawn(move || queued.iter().for_each(|write| write()));
+        Self { dir, writes }
+    }
+
+    pub(crate) fn write(&self, write: impl FnOnce() + Send + 'static) {
+        if let Err(SendError(write)) = self.writes.send(Box::new(write)) {
+            write();
+        }
+    }
+
+    pub(crate) fn flush(&self) -> bool {
+        let by = Instant::now() + FLUSH_WAIT;
+        let (done, written) = bounded(1);
+        let barrier: Queued = Box::new(move || {
+            let _or_the_flusher_gave_up = done.send(());
+        });
+        match self.writes.send_deadline(barrier, by) {
+            Ok(()) => written.recv_deadline(by).is_ok(),
+            Err(SendTimeoutError::Disconnected(_)) => true,
+            Err(SendTimeoutError::Timeout(_)) => false,
+        }
+    }
+}
+
+pub(crate) fn storable(id: &str) -> bool {
+    !(id.is_empty() || id.contains(['/', '\\', '\n', '\0']) || id.contains(".."))
+}
 
 pub(crate) struct Recorder {
     dir: PathBuf,
@@ -26,13 +72,9 @@ pub(crate) struct Recorder {
     tail: Option<([i64; 6], String)>,
 }
 
-pub(crate) fn storable(id: &str) -> bool {
-    !id.contains(['/', '\\', '\n', '\0']) && !id.contains("..")
-}
-
 impl Recorder {
     pub(crate) fn new(dir: &Path, id: &str) -> Option<Self> {
-        (!id.is_empty() && storable(id)).then(|| Self {
+        storable(id).then(|| Self {
             dir: dir.to_owned(),
             id: id.to_owned(),
             written: None,
@@ -81,7 +123,7 @@ impl Recorder {
         let mut held = Vec::new();
         if drops_input(event) {
             self.held.clear();
-        } else if confirms_input(event) {
+        } else if recorded(event) {
             held = std::mem::take(&mut self.held);
         }
         let held = held
@@ -230,7 +272,18 @@ pub(crate) fn not_kept(reply: &AssistantContent) -> bool {
     reply.stop_reason == StopReason::Error && text.is_some_and(|text| text.ends_with(&noted))
 }
 
-fn confirms_input(event: &Event) -> bool {
+pub(crate) fn written(event: &Event) -> Option<bool> {
+    match event {
+        Event::MessageEnd { message, .. } => Some(matches!(message, Message::User(_))),
+        Event::TurnEnd(_)
+        | Event::CompactionEnd(Compaction::Completed { .. })
+        | Event::AgentEnd(_)
+        | Event::RunFailed(_) => Some(false),
+        _ => None,
+    }
+}
+
+pub(crate) fn recorded(event: &Event) -> bool {
     matches!(
         event,
         Event::TextDelta(_)
@@ -389,6 +442,10 @@ fn replayed(dir: &Path, id: &str) -> io::Result<Replay> {
 
 pub(crate) fn entries(dir: &Path, id: &str) -> io::Result<Vec<TranscriptItem>> {
     Ok(replayed(dir, id)?.items)
+}
+
+pub(crate) fn conversation(dir: &Path, id: &str) -> bool {
+    matches!(load(dir, id), Ok(Some(history)) if !history.is_empty())
 }
 
 pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {

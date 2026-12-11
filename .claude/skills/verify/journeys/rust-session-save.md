@@ -22,9 +22,9 @@ It also requires the byte marker Zig's session list greps for a title,
 and `provider-request.json`: the read turns must be the two prompts and two
 replies in order (`work.read` lists no tool results), and the provider's request must carry all of them before the new
 prompt. The provider, HOME and Keychain service are synthetic, and on macOS
-the hub runs under the same sandbox as `oxap-session-restart.md`. The Rust
-server does not save sessions yet, so this proves the file format,
-not a served Rust session or two writers appending at once.
+the hub runs under the same sandbox as `oxap-session-restart.md`. This proves the file format,
+not two writers appending at once; `rust-served-session-save.md` covers a
+session the Rust server saves.
 
 The recorder holds a user message until the run shows it was kept, as Zig's
 `Recorder.record` does. Run

@@ -845,7 +845,7 @@ restart. It refuses `withdraw_held` with `invalid_request`, naming the first
 id, before the backend opens. Zig: `a reopen withdrawing a prompt the endpoint does not hold is
 refused naming it before the backend opens`.
 
-`oxap serve` (Zig only) saves each
+`oxap serve` saves each
 session of an `oxap` entry by default the way the terminal UI saves its own, under
 `~/.oxap/sessions`, and load it back when the session is reopened, so such a
 session outlives the hub process and advertises `session.open.reopen`. Such a
@@ -860,6 +860,51 @@ hub's memory as before. Pinned by `a served oxap session's events are saved,
 read back without adopting it, and load back as its conversation once the store
 is opened again` and `a native read is offered only with a history reader, and
 reads each saved user message and the last reply before the next`.
+
+`oxap-rust-hub serve --config` saves and reopens an `oxap` session on the same
+setting, store and defaults, and refuses or reports a missing `HOME` the same
+way, and `work.read` waits for the records queued before it. Its writer appends
+each record as it comes rather than in batches. Two differences close silent
+losses Zig still has: with `save_sessions: true` it creates the store and
+writes a probe file once the registry is built and the session history locked,
+exiting 1 when it cannot, where Zig fails only on a missing `HOME`; and it
+refuses, with `invalid_request`, an open whose session id is not a plain file
+name (containing `/`, `\` or `..`), which Zig opens and never saves. An open
+naming no session is given an id, checked the same way. Its plain ids would
+repeat across starts, so a server saving sessions tags them as a history does.
+A reopen, a `work.read`, a session's close, or its drop without one, waits up
+to two seconds for the records queued before it, so a session file another
+process holds cannot keep the server from exiting or stall another session's
+read indefinitely. Two more differences follow Decision 0040 where Zig does not: a
+reopen runs on the model the binding recorded, and is refused `model_not_found`
+when the catalog no longer lists it; and `work.start` adopting a saved session by
+its native id opens it under that id, where Zig refuses a reopen naming no session.
+A reopen naming neither is refused `unknown_session`, as in Zig. A reopen
+whose wait for earlier queued records runs out is refused rather than loaded
+from a transcript that may be missing them, and a fresh open under the id of a
+saved conversation is refused `invalid_request` instead of appending to it;
+Zig waits without a bound and appends. Restoring a reopened session's settings
+and reopening a session that never ran are open in both trees (#2481). A dropped
+session that was closed first does not wait again, and a streamed delta is
+queued to the writer only while a user message waits for the run to keep it,
+so a long reply cannot fill the queue while a session file is held.
+Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`,
+`a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go`,
+`a_dropped_session_waits_for_the_turns_it_queued`,
+`a_server_asked_to_save_sessions_exits_when_its_store_cannot_be_written`,
+`a_server_that_cannot_lock_its_history_leaves_no_session_store_behind`,
+`a_close_and_a_read_stop_waiting_on_a_held_session_file_and_its_records_land_once_it_is_let_go`,
+`a_reopen_runs_on_the_model_its_binding_recorded_and_is_refused_when_it_is_gone`,
+`an_adopted_native_session_loads_and_keeps_saving_under_its_native_id`,
+`a_reopen_naming_no_session_is_refused_and_opens_no_saved_one`,
+`a_reopen_is_refused_while_earlier_writes_wait_on_a_held_file_and_loads_once_they_land`,
+`a_fresh_open_under_the_id_of_a_saved_session_is_refused`,
+`a_long_streamed_reply_ends_while_the_session_file_is_held`,
+`a_closed_session_drops_without_waiting_on_a_held_file_again`,
+`a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved`,
+`a_saved_session_id_that_names_no_file_is_refused_as_an_invalid_request`,
+`unnamed_sessions_saved_without_a_history_get_new_ids_after_a_restart` and
+`an_open_naming_no_session_is_saved_under_the_id_it_is_given_unless_that_cannot_be_stored`.
 
 The served-session recorder copies event payloads and metadata into a bounded
 256-item queue. One writer consumes up to 64 queued items at a time. A full

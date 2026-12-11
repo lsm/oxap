@@ -22,6 +22,7 @@ pub enum RegistryError {
 #[derive(Clone, Default)]
 pub struct RegistryOptions {
     pub ids: Option<Arc<dyn IdGenerator>>,
+    pub sessions: Option<std::path::PathBuf>,
 }
 
 impl RegistryOptions {

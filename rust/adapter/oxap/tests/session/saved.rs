@@ -27,6 +27,7 @@ fn a_saved_session_appends_each_message_once_in_the_record_shape_zig_reads() {
     run(&adapter, session.as_ref(), "read it", "submit-1");
     run(&adapter, session.as_ref(), "once more", "submit-2");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let first =
         r#"{"metadata":{"session_id":"session-1","model":"m","provider":"local","last_active":"#;
@@ -121,6 +122,7 @@ fn a_compaction_is_saved_where_zig_looks_for_it_and_counts_no_transcript() {
     let session = block_on(adapter.open(opening)).unwrap();
     run(&adapter, session.as_ref(), "use the tool", "submit-1");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let marker = r#""event":{"type":"compaction_end","outcome":"completed","in_run":true,"text":"This conversation was compacted."#;
     let at = text.find(marker).unwrap_or_else(|| panic!("{text}"));
@@ -140,6 +142,7 @@ fn a_record_over_zigs_budget_is_left_out_and_later_ones_are_saved() {
     run(&adapter, session.as_ref(), &"x".repeat(400_000), "submit-1");
     run(&adapter, session.as_ref(), "short", "submit-2");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let saved: Vec<Value> = text
         .lines()
@@ -160,21 +163,49 @@ fn a_record_over_zigs_budget_is_left_out_and_later_ones_are_saved() {
 }
 
 #[test]
-fn a_session_id_that_is_not_a_file_name_is_refused_where_sessions_are_saved_and_saves_nothing() {
+fn a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved() {
     let store = store("saved-unsafe");
     std::fs::create_dir_all(store.join("nested")).unwrap();
-    let saving = adapter(config(Vec::new())).with_session_store(store.join("nested"));
-    for id in ["../escaped", "a\nb", "a\0b"] {
+    let adapter = adapter(config(vec![answers("done")]));
+    for id in ["../escaped", "project/session", "a\\b", "a\nb", "a\0b"] {
         let opening = OpenRequest {
             session_id: id.into(),
             ..opening()
         };
-        let refused = block_on(saving.open(opening.clone())).map(|_| ());
-        assert_eq!(refused, Err(Error::InvalidRequest), "{id:?}");
-        assert!(block_on(adapter(config(Vec::new())).open(opening)).is_ok());
+        let saving = adapter.clone().with_session_store(store.join("nested"));
+        let refused = block_on(saving.open(opening.clone())).err();
+        assert!(matches!(refused, Some(Error::InvalidRequest)), "{id:?}");
+        assert!(block_on(adapter.open(opening)).is_ok(), "{id:?}");
     }
     assert!(!store.join("escaped.jsonl").exists());
     assert_eq!(std::fs::read_dir(store.join("nested")).unwrap().count(), 0);
+}
+
+#[test]
+fn an_open_naming_no_session_is_saved_under_the_id_it_is_given_unless_that_cannot_be_stored() {
+    let store = store("saved-generated");
+    let unnamed = OpenRequest {
+        session_id: "".into(),
+        ..opening()
+    };
+    let named = |id: &'static str| {
+        let runtime = oxap_adapter::runtime::Runtime::default().with_ids(move |_| id.into());
+        let adapter = adapter(config(vec![answers("done")])).with_runtime(runtime);
+        adapter.with_session_store(&store)
+    };
+    let refused = block_on(named("a/b").open(unnamed.clone())).err();
+    assert!(matches!(refused, Some(Error::InvalidRequest)));
+    let adapter = named("generated-1");
+    let session = block_on(adapter.open(unnamed)).unwrap();
+    let request = MessageSubmitRequest {
+        session_id: "generated-1".into(),
+        ..prompt("hi")
+    };
+    let (_, mut stream) = submit(session.as_ref(), request, "submit-1").unwrap();
+    drain(&mut stream, WAIT);
+    block_on(session.close()).unwrap();
+    let text = std::fs::read_to_string(store.join("generated-1.jsonl")).unwrap();
+    assert_eq!(text.lines().count(), 3, "{text}");
 }
 
 #[test]
@@ -205,6 +236,7 @@ fn a_model_switched_within_a_run_is_saved_with_the_reply_it_wrote() {
     let session = open(&adapter);
     run(&adapter, session.as_ref(), "read it", "submit-1");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let authors: Vec<Value> = text
         .lines()
@@ -235,6 +267,7 @@ fn an_index_is_staged_in_a_file_of_its_own_and_never_through_one_left_in_the_sto
     let session = open(&adapter);
     run(&adapter, session.as_ref(), "hi", "submit-1");
 
+    block_on(session.close()).unwrap();
     assert_eq!(std::fs::read_to_string(&outside).unwrap(), "left alone");
     std::fs::remove_file(&outside).unwrap();
     assert_eq!(index(&store)["model"], "m");
@@ -255,6 +288,7 @@ fn an_index_that_cannot_be_read_is_left_as_it_is_and_messages_are_still_saved() 
     let session = open(&adapter);
     run(&adapter, session.as_ref(), "hi", "submit-1");
 
+    block_on(session.close()).unwrap();
     let index = std::fs::read_to_string(store.join("session-1.meta.json")).unwrap();
     assert_eq!(index, "{\"title\":");
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
@@ -268,6 +302,7 @@ fn a_run_whose_loop_dies_is_saved_as_ended_in_error() {
     let session = open(&adapter);
     run(&adapter, session.as_ref(), "read it", "submit-1");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let last: Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
     assert_eq!(said(&last), r#"agent_end: "error""#, "{text}");
@@ -283,6 +318,7 @@ fn a_record_is_kept_or_left_out_at_the_same_size_zig_keeps_or_leaves_it() {
     run(&adapter, session.as_ref(), &at_budget, "submit-1");
     run(&adapter, session.as_ref(), &"x".repeat(349_512), "submit-2");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let saved: Vec<Value> = text
         .lines()
@@ -321,6 +357,7 @@ fn a_requested_compaction_is_saved_as_zig_saves_one_outside_a_run() {
     drain(&mut stream, WAIT);
     run(&adapter, session.as_ref(), "and now", "submit-2");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let marker = r#""event":{"type":"compaction_end","outcome":"completed","text":"This conversation was compacted."#;
     let at = text.find(marker).unwrap_or_else(|| panic!("{text}"));
@@ -340,6 +377,116 @@ fn a_requested_compaction_is_saved_as_zig_saves_one_outside_a_run() {
 }
 
 #[test]
+fn a_dropped_session_waits_for_the_turns_it_queued() {
+    let store = store("saved-dropped-session");
+    std::fs::create_dir_all(&store).unwrap();
+    let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
+    held.lock().unwrap();
+    let adapter = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "go", "submit-1");
+    let dropping = std::thread::spawn(move || drop(session));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(!dropping.is_finished());
+    held.unlock().unwrap();
+
+    dropping.join().unwrap();
+    let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+    assert_eq!(text.lines().count(), 3, "{text}");
+}
+
+#[test]
+fn a_close_and_a_read_stop_waiting_on_a_held_session_file_and_its_records_land_once_it_is_let_go() {
+    let store = store("saved-close-held");
+    std::fs::create_dir_all(&store).unwrap();
+    let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
+    held.lock().unwrap();
+    let adapter = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "go", "submit-1");
+    let read = oxap_adapter::NativeReadRequest {
+        native_id: "session-1".into(),
+        max_turns: 10,
+        ..Default::default()
+    };
+    let reading = adapter.clone();
+    let asked = read.clone();
+    let waited = std::thread::spawn(move || {
+        block_on(session.close()).unwrap();
+        let reader = reading.native_reader().unwrap();
+        block_on(reader.native_read(asked)).unwrap().len()
+    });
+    let started = std::time::Instant::now();
+    while !waited.is_finished() && started.elapsed() < std::time::Duration::from_secs(20) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(waited.is_finished());
+    assert_eq!(waited.join().unwrap(), 0);
+    held.unlock().unwrap();
+
+    let reader = adapter.native_reader().unwrap();
+    assert_eq!(block_on(reader.native_read(read)).unwrap().len(), 2);
+}
+
+#[test]
+fn a_long_streamed_reply_ends_while_the_session_file_is_held() {
+    let store = store("saved-streamed-held");
+    std::fs::create_dir_all(&store).unwrap();
+    let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
+    held.lock().unwrap();
+    let mut streamed: Vec<_> = (0..300).map(|_| says("x")).collect();
+    streamed.push(done(StopReason::Stop, "done"));
+    let adapter = adapter(config(vec![Turn::Reply(streamed)])).with_session_store(&store);
+    let session = open(&adapter);
+    let running = adapter.clone();
+    let ran = std::thread::spawn(move || {
+        run(&running, session.as_ref(), "go", "submit-1");
+        session
+    });
+    let started = std::time::Instant::now();
+    while !ran.is_finished() && started.elapsed() < std::time::Duration::from_secs(20) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(ran.is_finished());
+    held.unlock().unwrap();
+    let session = ran.join().unwrap();
+    block_on(session.close()).unwrap();
+}
+
+#[test]
+fn a_closed_session_drops_without_waiting_on_a_held_file_again() {
+    let store = store("saved-closed-dropped");
+    std::fs::create_dir_all(&store).unwrap();
+    let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
+    held.lock().unwrap();
+    let adapter = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "go", "submit-1");
+    block_on(session.close()).unwrap();
+    let dropping = std::time::Instant::now();
+    drop(session);
+    let waited = dropping.elapsed();
+    held.unlock().unwrap();
+    assert!(waited < std::time::Duration::from_secs(1), "{waited:?}");
+}
+
+#[test]
+fn a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go() {
+    let store = store("saved-held");
+    std::fs::create_dir_all(&store).unwrap();
+    let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
+    held.lock().unwrap();
+    let adapter = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "go", "submit-1");
+    held.unlock().unwrap();
+
+    block_on(session.close()).unwrap();
+    let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+    assert_eq!(text.lines().count(), 3, "{text}");
+}
+
+#[test]
 fn an_input_the_model_never_fit_is_left_out_and_any_other_failure_keeps_it() {
     let not_kept = "the new input did not fit the model's context window and was not kept";
     let cases = [
@@ -355,6 +502,7 @@ fn an_input_the_model_never_fit_is_left_out_and_any_other_failure_keeps_it() {
         let session = open(&adapter);
         run(&adapter, session.as_ref(), "oversized", "submit-1");
         run(&adapter, session.as_ref(), "short", "submit-2");
+        block_on(session.close()).unwrap();
 
         let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
         let said: Vec<String> = text
@@ -380,6 +528,7 @@ fn a_reply_without_output_is_saved_when_the_index_cannot_be_read() {
     let adapter = adapter(config(vec![quiet])).with_session_store(&store);
     let session = open(&adapter);
     run(&adapter, session.as_ref(), "hi", "submit-1");
+    block_on(session.close()).unwrap();
 
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let said: Vec<String> = text
