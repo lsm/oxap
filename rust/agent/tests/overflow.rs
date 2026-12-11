@@ -172,3 +172,70 @@ fn an_overflow_with_no_large_tool_result_ends_the_run() {
     assert_eq!(outcome.result.final_message.stop_reason, StopReason::Error);
     assert!(outcome.final_text().contains("prompt is too long"));
 }
+
+const NOT_KEPT: &str = "the new input did not fit the model's context window and was not kept";
+
+#[test]
+fn an_overflow_the_new_input_never_fits_says_the_input_was_not_kept() {
+    let outcome = overflow_run(5, &[4095], None);
+    assert_eq!(outcome.final_text(), format!("{TOO_LONG} ({NOT_KEPT})"));
+}
+
+#[test]
+fn an_overflow_answering_a_tool_result_ends_with_the_refusal_as_it_is() {
+    let window = Arc::new(Window {
+        limit: 0,
+        asked: Mutex::new(Vec::new()),
+    });
+    let mut config = Config::new(Model::default(), window.clone());
+    config.max_iterations = 1;
+    let prompts = vec![
+        Message::User(UserContent::Text("read it".to_string())),
+        result("read", "small output".to_string()),
+    ];
+    let run = Run::start(Cancel::new(), config, prompts);
+    while run.events().recv_timeout(Duration::from_secs(5)).is_ok() {}
+    let result = run.wait().expect("the run settled");
+    let outcome = Outcome { window, result };
+    assert_eq!(outcome.final_text(), TOO_LONG);
+}
+
+struct Speaks;
+
+impl Streamer for Speaks {
+    fn stream(&self, _: TurnRequest, _done: Receiver<()>) -> Receiver<StreamEvent> {
+        let (out, events) = unbounded();
+        let partial = AssistantMessage {
+            content: Vec::new(),
+            api: String::new(),
+            provider: String::new(),
+            model: String::new(),
+            usage: Usage::default(),
+            stop_reason: StopReason::Stop,
+            timestamp: 0,
+        };
+        let _ = out.send(StreamEvent::TextDelta {
+            content_index: 0,
+            delta: "par".to_string(),
+            partial,
+        });
+        let _ = out.send(StreamEvent::Error {
+            reason: TOO_LONG.to_string(),
+        });
+        events
+    }
+}
+
+#[test]
+fn an_overflow_after_output_was_shown_ends_with_the_refusal_as_it_is() {
+    let mut config = Config::new(Model::default(), Arc::new(Speaks));
+    config.max_iterations = 1;
+    let prompts = vec![Message::User(UserContent::Text("go on".to_string()))];
+    let run = Run::start(Cancel::new(), config, prompts);
+    while run.events().recv_timeout(Duration::from_secs(5)).is_ok() {}
+    let result = run.wait().expect("the run settled");
+    match &result.final_message.parts[0] {
+        ContentPart::Text(part) => assert_eq!(part.text, TOO_LONG),
+        other => panic!("the final message starts with {other:?}"),
+    }
+}
