@@ -440,12 +440,37 @@ fn an_open_refuses_a_provided_tool_it_cannot_carry_naming_the_tool() {
         name: String::new(),
         ..lookup()
     };
+    let spaced = ToolDefinition {
+        name: "look up".into(),
+        ..lookup()
+    };
+    let long_name = "l".repeat(65);
+    let long = ToolDefinition {
+        name: long_name.clone(),
+        ..lookup()
+    };
+    let draft7 = ToolDefinition {
+        input_schema: Some(
+            to_raw_value(&json!({"$schema": "http://json-schema.org/draft-07/schema#"})).unwrap(),
+        ),
+        ..lookup()
+    };
+    let many = (0..65)
+        .map(|index| ToolDefinition {
+            name: format!("tool_{index}"),
+            ..lookup()
+        })
+        .collect();
     let requests = [
         ("", vec![nameless]),
         ("lookup", vec![stranger]),
         ("lookup", vec![elsewhere]),
         ("request_user_input", vec![asks]),
         ("lookup", vec![lookup(), lookup()]),
+        ("look up", vec![spaced]),
+        (long_name.as_str(), vec![long]),
+        ("lookup", vec![draft7]),
+        ("tool_64", many),
     ];
     for (name, tools) in requests {
         match block_on(adapter.open(providing(tools))) {
@@ -457,4 +482,38 @@ fn an_open_refuses_a_provided_tool_it_cannot_carry_naming_the_tool() {
             other => panic!("{:?}, want a refusal naming {name}", other.err()),
         }
     }
+}
+
+#[test]
+fn an_open_discloses_its_provided_tool_limits_and_admits_up_to_them() {
+    let adapter = adapter(config(vec![]));
+    let descriptor = block_on(adapter.probe()).unwrap();
+    let provide = &descriptor.capabilities.features["action.tools.provide"];
+    assert_eq!(provide.max_tools(), Some(64));
+    assert_eq!(
+        provide.name_pattern().as_deref(),
+        Some("^[a-zA-Z0-9_-]{1,64}$")
+    );
+    assert_eq!(
+        provide.schema_dialect().as_deref(),
+        Some("https://json-schema.org/draft/2020-12/schema")
+    );
+    let dialects = [
+        json!({"$schema": "https://json-schema.org/draft/2020-12/schema"}),
+        json!({"$schema": ""}),
+        json!({"$schema": null}),
+        json!({"type": "object"}),
+        Value::Null,
+    ];
+    let mut tools: Vec<ToolDefinition> = (0..64)
+        .map(|index| ToolDefinition {
+            name: format!("Tool-{index}_{}", "x".repeat(50)),
+            input_schema: dialects
+                .get(index)
+                .map(|schema| to_raw_value(schema).unwrap()),
+            ..lookup()
+        })
+        .collect();
+    tools[63].input_schema = None;
+    block_on(adapter.open(providing(tools))).expect("64 tools within the limits open");
 }

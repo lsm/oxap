@@ -90,9 +90,9 @@ refuses the open with its id; one that does not answer fails it.
 An open may also provide tools the opening participant executes itself,
 `action.tools.provide`. Each must name that participant as `execution_owner`
 and a source in the session's catalog, and use a name no other tool has; any
-other refuses the open naming the tool. Zig also discloses and enforces at most
-64 tools, names matching `^[a-zA-Z0-9_-]{1,64}$` and only the 2020-12 schema
-dialect; this adapter does not yet. The model
+other refuses the open naming the tool. As in Zig, the adapter discloses and
+enforces at most 64 tools, names matching `^[a-zA-Z0-9_-]{1,64}$` and only the
+2020-12 schema dialect, refusing the tool past the limit by name. The model
 is offered them beside the rest, with no permission policy consulted. A call
 reports `action.call.requested` with an interaction for the opener and waits
 for `action.call.resolve`: `started` acknowledges it, and `result` or `error`
