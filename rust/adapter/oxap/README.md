@@ -169,6 +169,25 @@ policy the session's model cannot measure is refused naming
 threshold, the loop summarizes it with the run's model, key and session id and
 goes on from the summary. A session opened without a policy does not compact.
 
+`session.compact` is a run of its own, admitted under submit's rules with
+`auto` or `queue` delivery: the loop summarizes the session's history with the
+session's model, the focus added to its instructions, and the next run starts
+from the summary. The run reports `run.compaction.started` with reason
+`requested`, then `run.compaction.ended`, and settles `run.completed` with stop
+reason `compacted` and the summary as its final response, or `run.failed` with a
+retriable `compaction_failed` error and the history kept, as it does when
+its session is dropped mid-compaction. A cancel accepted before it settles
+ends it cancelled and keeps the history, even if the summary had already
+arrived. A steer naming it is refused `no_model_turn`, as Decision 0044
+requires; Zig refuses it `not_steerable`. The session's state lists a
+compaction run but never its `session.compact.request` as an admitted submit
+request, since only a submit or an open carrying a message anchors one; Zig
+lists it there, which the shared validator reports as
+`session_state_mismatch`.
+An idle session with no history, or one already compacted, refuses it, as do
+`steer` delivery and `continue`. Unlike Zig, no transcript of the compacted
+history is saved, since Rust has no session store yet.
+
 A session owns its background `Shell` jobs: a `Shell` call with
 `run_in_background` starts a job that outlives the call, `ShellJob` reports or
 kills it, and closing or dropping the session ends every job and what it
@@ -179,10 +198,9 @@ character is refused, and a running job's split character waits for its last
 byte. `session.task.cancel` ends a running job and what it started, answering
 `requested`, or `already_ended` for a job that had ended.
 
-Not connected yet, and not advertised: provided tools, compaction on request,
-session task events and tasks in session state, a run a finished job starts (a
-`ShellJob` `wake_on` rule is kept but wakes nothing), and reopening a saved
-session.
+Not connected yet, and not advertised: provided tools, session task events
+and tasks in session state, a run a finished job starts (a `ShellJob`
+`wake_on` rule is kept but wakes nothing), and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

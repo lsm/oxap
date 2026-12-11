@@ -13,7 +13,7 @@ use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
     FEATURE_COMPACTION_POLICY, FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_MODELS_LIST,
-    FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN, FEATURE_RUN_COMPACTION,
+    FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN, FEATURE_RUN_COMPACTION, FEATURE_SESSION_COMPACT,
     FEATURE_SESSION_MODEL_SWITCH, FEATURE_SESSION_REASONING, FEATURE_TOOLS_LIST,
     FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_LIVE, MODE_SESSION_OPEN,
     PROFILE, VERSION,
@@ -51,9 +51,10 @@ const NATIVE: [&str; 15] = [
     "session.task.cancel",
 ];
 
-const EXPLAINED: [(&str, &str); 5] = [
+const EXPLAINED: [(&str, &str); 6] = [
     input::FEATURE,
-    (FEATURE_RUN_COMPACTION, "the loop compacts between turns once its estimate of the history reaches the session's threshold, summarizing it with the run's model; it does not compact on a provider's overflow"),
+    (FEATURE_RUN_COMPACTION, "the loop compacts between turns once its estimate of the history reaches the session's threshold, and on request, summarizing it with the run's model; it does not compact on a provider's overflow"),
+    (FEATURE_SESSION_COMPACT, "a compaction is a run of its own in which the loop summarizes the history with the session's model, the focus as its instructions, admitted under submit's rules; continue is refused"),
     ("run.cancel", "cancelling a run leaves its session open"),
     (FEATURE_DELIVERY_STEER, "guidance joins the running loop after its current tool result or turn; guidance still waiting when the run ends is dropped"),
     (FEATURE_PERMISSIONS, "ask mode waits for the declared responder, and approve_always or reject_always settles a call that names a path or a command for the rest of the session; bypass mode skips prompts"),

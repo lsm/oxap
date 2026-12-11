@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+#[path = "session/compact.rs"]
+mod compact;
 #[path = "session/compaction.rs"]
 mod compaction;
 #[path = "session/input.rs"]

@@ -252,7 +252,7 @@ is checked. Fixture counts are positive / negative traces citing the decision.
 | 0010 omission asserts observation; what makes a terminal inferred | — | — | — | not decidable from a trace |
 | 0012 persistence retired; transcript staged | — | — | — | superseded by 0046 and 0051 rows |
 | 0013 steer shape; settled not merely admitted; attributable by `request_id` | `unmatched_steer`, `duplicate_steer`, `pending_steer_at_terminal`, `illegal_run_transition`, `scope_mismatch` | both (scope partial) | 18 / 25 | |
-| 0013 `invalid_steer_target` reason ranking | — | — | — | `not_steerable` is read; `no_model_turn` (0044) is in neither validator |
+| 0013 `invalid_steer_target` reason ranking | `illegal_run_transition` | both | | `not_steerable`, and `no_model_turn` (0044) after it, are ranked; no fixture pins the order |
 | 0026 a resume cursor may name its run | — | — | — | hub wire; pinned by hub tests |
 | 0029 auth flow order and terminal | `auth_flow_order`, `missing_auth_terminal`, `stale_capability_revision` | both | 2 / 3 | |
 | 0029 credential boundary | `credential_in_trace` (provider profile) | both | | the agent profile has no credential diagnostic |
@@ -417,9 +417,10 @@ smallest fix.
 8. **0051's decidable page rule is unchecked.** A `truncated` entry must come
    alone on its page; both validators accept a `truncated` entry beside others.
    The byte bound itself is not decidable from the page.
-9. **0013/0044 steer refusal reasons.** `invalid_steer_target`'s ranked
-   reasons are read for `not_steerable` only; `no_model_turn`, which 0044 adds
-   for a compaction run without `continue`, is in neither validator.
+9. **0013/0044 steer refusal reasons have no fixture.** Every validator ranks
+   `invalid_steer_target`'s reasons, `no_model_turn` (0044, for a compaction
+   run without `continue`) after `not_steerable`, but no fixture pins the
+   order, so only each tree's own tests stand behind it.
 10. **0040's binding and store refusals.** Only the gate refusal is judged; a
     reopen answered with the wrong refusal code when the binding is missing or
     the harness cannot load the session is caught by hub tests and the Go

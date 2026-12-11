@@ -6,11 +6,12 @@ use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_adapter::journal::{closed, Journal};
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
-    refuse_unadvertised_controls, refuse_unadvertised_live_settings, BoxFuture, Catalog, Error,
-    EventStream, InteractionResolution, ModelLister, ModelSwitcher, Recovery, ResumeRequest,
-    Session as SessionContract, SettingsUpdater, SubmitRequest, TaskCanceller, TaskOutputReader,
-    ToolCatalog, ToolLister, UnsupportedControl, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE,
-    STEER_NO_ACTIVE_RUN, STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
+    refuse_unadvertised_controls, refuse_unadvertised_live_settings, BoxFuture, Catalog,
+    CompactRequest, Error, EventStream, InteractionResolution, ModelLister, ModelSwitcher,
+    Recovery, ResumeRequest, Session as SessionContract, SettingsUpdater, SubmitRequest,
+    TaskCanceller, TaskOutputReader, ToolCatalog, ToolLister, UnsupportedControl,
+    CONTROL_UNADVERTISED, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE, STEER_NO_ACTIVE_RUN,
+    STEER_NO_MODEL_TURN, STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
 };
 use oxap_agent::{
     Cancel, Compaction, Compactor, Config, Event, Gate, Run as LoopRun, Summarizer, Termination,
@@ -35,7 +36,9 @@ use crate::tools::SessionTools;
 use crate::{RunEvents, CAPABILITY_REVISION};
 
 const SESSION_DROPPED: &str = "the session was dropped while the run was active";
+const SUMMARY_ABORTED: &str = "the provider aborted the summary";
 const LOOP_STOPPED: &str = "the agent loop stopped without ending the run";
+const NOTHING_TO_COMPACT: &str = "the session has no history to compact";
 
 struct Run {
     id: RunId,
@@ -50,6 +53,7 @@ struct Run {
     choice: Option<ToolChoice>,
     guidance: Arc<Mutex<Vec<LoopMessage>>>,
     admitted_steers: Vec<EnvelopeId>,
+    compaction: Option<String>,
 }
 
 impl Run {
@@ -99,6 +103,7 @@ enum Heard {
 
 enum Outcome {
     Ended(Box<Event>, Vec<LoopMessage>),
+    Compacted(Compaction),
     Abandoned,
     Withdrawn,
 }
@@ -151,8 +156,9 @@ impl State {
         let run = &self.runs[index];
         match () {
             _ if !run.live() => Err(STEER_TERMINAL),
-            _ if run.queued() => Err(STEER_QUEUED),
             _ if run.status == RunStatus::CANCELLING => Err(STEER_NOT_STEERABLE),
+            _ if run.compaction.is_some() => Err(STEER_NO_MODEL_TURN),
+            _ if run.queued() => Err(STEER_QUEUED),
             _ => Ok(index),
         }
     }
@@ -284,22 +290,109 @@ impl Session {
             choice,
             guidance: Arc::default(),
             admitted_steers: Vec::new(),
+            compaction: None,
             id,
             submit_id: submit.envelope_id,
             prompt,
             status: RunStatus::QUEUED,
             sequence: 0,
         });
+        self.enqueue(&mut state, &placement);
+        Ok((response, stream))
+    }
+
+    fn compact(
+        &self,
+        compact: CompactRequest,
+    ) -> Result<(SessionCompactResponse, EventStream), Error> {
+        let shared = &self.0;
+        let request = compact.request;
+        let delivery = match request.delivery.is_empty() {
+            true => RequestedDeliveryMode::AUTO,
+            false => request.delivery,
+        };
+        if ![RequestedDeliveryMode::AUTO, RequestedDeliveryMode::QUEUE].contains(&delivery) {
+            return Err(Error::UnsupportedControl(Box::new(UnsupportedControl {
+                feature: format!("session.message.delivery.{}", delivery.as_str()),
+                reason: CONTROL_UNADVERTISED,
+                detail: "a compaction takes auto or queue delivery".into(),
+                ..UnsupportedControl::default()
+            })));
+        }
+        if request.continue_after {
+            return Err(Error::UnsupportedControl(Box::new(UnsupportedControl {
+                feature: FEATURE_SESSION_COMPACT.into(),
+                reason: CONTROL_UNSATISFIABLE,
+                field: "continue".into(),
+                detail: "a compaction run ends with the compaction".into(),
+                ..UnsupportedControl::default()
+            })));
+        }
+        if request.session_id.as_str().is_empty() {
+            return Err(Error::InvalidSubmission);
+        }
+        if request.session_id != shared.id {
+            return Err(Error::RunNotFound);
+        }
+        let mut state = shared.lock();
+        let placement = state.place(&delivery)?;
+        let focus = request.focus.unwrap_or_default();
+        let model = state.model.clone();
+        let summarizer = shared.summarizer_on(&state, &model, &focus);
+        if !placement.busy && !summarizer.due(&state.history) {
+            return Err(Error::InvalidSubmissionDetail(NOTHING_TO_COMPACT));
+        }
+        let model_id = model_ref(&model);
+        let id: RunId = shared.runtime.new_id("run").into();
+        let (effective_delivery, admission, status, resolution) = placed(&placement);
+        let response = SessionCompactResponse {
+            session_id: shared.id.clone(),
+            accepted: true,
+            submission_id: shared.runtime.new_id("submission").into(),
+            requested_delivery: delivery,
+            effective_delivery,
+            delivery_resolution: resolution.into(),
+            admission,
+            run_id: Some(id.clone()),
+            status,
+        };
+        let stream = shared.journal.follow(id.as_str(), 0);
+        let events = RunEvents::new(
+            shared.runtime.clone(),
+            shared.id.clone(),
+            id.clone(),
+            model_id,
+        );
+        state.runs.push(Run {
+            events: events.with_catalog(shared.tools.catalog.clone()),
+            model,
+            cancel: Cancel::new(),
+            answer: None,
+            choice: None,
+            guidance: Arc::default(),
+            admitted_steers: Vec::new(),
+            compaction: Some(focus),
+            id,
+            submit_id: EnvelopeId::default(),
+            prompt: String::new(),
+            status: RunStatus::QUEUED,
+            sequence: 0,
+        });
+        self.enqueue(&mut state, &placement);
+        Ok((response, stream))
+    }
+
+    fn enqueue(&self, state: &mut State, placement: &Placement) {
+        let shared = &self.0;
         state.updated_at_ms = shared.runtime.now_ms();
         if !placement.busy {
             let started = match placement.queued {
                 true => None,
-                false => shared.promote(&mut state),
+                false => shared.promote(state),
             };
             let shared = shared.clone();
             thread::spawn(move || shared.work(started));
         }
-        Ok((response, stream))
     }
 }
 
@@ -410,18 +503,7 @@ impl Shared {
         model_id: String,
         placement: &Placement,
     ) -> MessageSubmitResponse {
-        let (effective_delivery, admission, status) = if placement.queued {
-            let delivery = EffectiveDeliveryMode::QUEUE;
-            (delivery, Admission::QUEUED, RunStatus::QUEUED)
-        } else {
-            let delivery = EffectiveDeliveryMode::START;
-            (delivery, Admission::STARTED, RunStatus::RUNNING)
-        };
-        let resolution = if placement.busy {
-            "session_busy"
-        } else {
-            "session_idle"
-        };
+        let (effective_delivery, admission, status, resolution) = placed(placement);
         let new_id = || self.runtime.new_id("message").into();
         MessageSubmitResponse {
             session_id: self.id.clone(),
@@ -453,8 +535,12 @@ impl Shared {
         let index = state.runs.iter().position(Run::queued)?;
         let abandoned = self.dropped.is_cancelled();
         if !abandoned {
-            let started = state.runs[index].events.started();
-            self.publish(state, index, vec![started]);
+            let run = &mut state.runs[index];
+            let mut opening = vec![run.events.started()];
+            if run.compaction.is_some() {
+                opening.push(run.events.compaction_started(CompactionReason::REQUESTED));
+            }
+            self.publish(state, index, opening);
         }
         Some(Turn {
             index,
@@ -475,6 +561,12 @@ impl Shared {
     }
 
     fn drive(&self, turn: &Turn) -> Outcome {
+        if let Some((history, summarizer)) = self.requested(turn.index) {
+            return Outcome::Compacted(match summarizer.due(&history) {
+                true => summarizer.compact(&history, turn.cancel.done()),
+                false => Compaction::Failed(NOTHING_TO_COMPACT.into()),
+            });
+        }
         let (prompts, config, choice) = self.prepare(turn.index);
         let offered = |name: &str| choice.as_ref().is_none_or(|c| c.permits(name, &[], false));
         let run = self
@@ -508,6 +600,22 @@ impl Shared {
         }
         let stopped = Event::RunFailed(LOOP_STOPPED.into());
         Outcome::Ended(Box::new(stopped), history)
+    }
+
+    fn requested(&self, index: usize) -> Option<(Vec<LoopMessage>, Summarizer)> {
+        let state = self.lock();
+        let run = &state.runs[index];
+        let focus = run.compaction.as_deref()?;
+        let summarizer = self.summarizer_on(&state, &run.model, focus);
+        Some((state.history.clone(), summarizer))
+    }
+
+    fn summarizer_on(&self, state: &State, model: &Model, focus: &str) -> Summarizer {
+        let mut config = self.agent_on(model.clone());
+        state.settings.apply(&mut config);
+        let summarizer = summarizer(&config, None);
+        summarizer.request_compaction(focus);
+        summarizer
     }
 
     fn hear(&self, run: &LoopRun, held: &mut Option<Ask>) -> Option<Heard> {
@@ -611,6 +719,20 @@ impl Shared {
                     false => run.events.project(uncancelled(*event)),
                 }
             }
+            Outcome::Compacted(compaction) => {
+                let compaction = match compaction {
+                    _ if run.status == RunStatus::CANCELLING => Compaction::Cancelled,
+                    Compaction::Cancelled if self.dropped.is_cancelled() => {
+                        Compaction::Failed(SESSION_DROPPED.into())
+                    }
+                    Compaction::Cancelled => Compaction::Failed(SUMMARY_ABORTED.into()),
+                    compaction => compaction,
+                };
+                if let Compaction::Completed { history, .. } = &compaction {
+                    state.history.clone_from(history);
+                }
+                run.events.compacted(compaction)
+            }
             Outcome::Abandoned => run.events.project(Event::RunFailed(SESSION_DROPPED.into())),
             Outcome::Withdrawn => run.events.cancelled("cancelled before promotion"),
         };
@@ -658,7 +780,7 @@ impl Shared {
         state.settings.apply(&mut config);
         if let Some(policy) = &state.settings.policy {
             config.compactor = match state.settings.compact_at(policy, &run.model) {
-                Ok(at) => at.map(|at| summarizer(&config, at)),
+                Ok(at) => at.map(|at| Arc::new(summarizer(&config, Some(at))) as _),
                 Err(_unmeasurable_on_this_model_leaves_the_run_uncompacted) => None,
             };
         }
@@ -975,12 +1097,25 @@ impl SessionContract for Session {
         Some(self)
     }
 
+    fn compactor(&self) -> Option<&dyn oxap_adapter::Compactor> {
+        Some(self)
+    }
+
     fn task_output_reader(&self) -> Option<&dyn TaskOutputReader> {
         Some(self)
     }
 
     fn task_canceller(&self) -> Option<&dyn TaskCanceller> {
         Some(self)
+    }
+}
+
+impl oxap_adapter::Compactor for Session {
+    fn compact(
+        &self,
+        request: CompactRequest,
+    ) -> BoxFuture<'_, (SessionCompactResponse, EventStream)> {
+        Box::pin(async move { Session::compact(self, request) })
     }
 }
 
@@ -1067,8 +1202,8 @@ fn refused(text: &str) -> ToolResult {
     }
 }
 
-fn summarizer(config: &Config, at: u64) -> Arc<dyn Compactor> {
-    Arc::new(Summarizer {
+fn summarizer(config: &Config, compact_at: Option<u64>) -> Summarizer {
+    Summarizer {
         model: config.model.clone(),
         streamer: config.streamer.clone(),
         options: config.options.clone(),
@@ -1077,13 +1212,34 @@ fn summarizer(config: &Config, at: u64) -> Arc<dyn Compactor> {
         get_api_key: config.get_api_key.clone(),
         session_id: config.session_id.clone(),
         thinking_budgets: config.thinking_budgets,
-        compact_at: Some(at),
+        compact_at,
         first_byte_timeout: config.first_byte_timeout,
         idle_timeout: config.idle_timeout,
         transcript_dir: None,
         transcripts: Mutex::default(),
         focus: Mutex::default(),
-    })
+    }
+}
+
+fn placed(placement: &Placement) -> (EffectiveDeliveryMode, Admission, RunStatus, &'static str) {
+    let resolution = match placement.busy {
+        true => "session_busy",
+        false => "session_idle",
+    };
+    match placement.queued {
+        true => (
+            EffectiveDeliveryMode::QUEUE,
+            Admission::QUEUED,
+            RunStatus::QUEUED,
+            resolution,
+        ),
+        false => (
+            EffectiveDeliveryMode::START,
+            Admission::STARTED,
+            RunStatus::RUNNING,
+            resolution,
+        ),
+    }
 }
 
 fn task_error(error: JobError) -> Error {

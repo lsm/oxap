@@ -226,7 +226,9 @@ context window and output limit from that metadata's `context_window` and
 `output`; a settings update changes the reasoning level, but not, as Zig does,
 the window or the output limit. An open's `compaction_policy` and a settings
 update set when the loop compacts between turns, from the next run, and the run
-reports each compaction as `run.compaction.started` and `run.compaction.ended`. The loop works in the
+reports each compaction as `run.compaction.started` and `run.compaction.ended`. A
+`session.compact` request runs a compaction as a run of its own that settles
+`compacted` with the summary. The loop works in the
 server's working directory, runs every call without asking, and may attach the
 document's `tool_sources`, a process inheriting only the variables its entry
 lists.
