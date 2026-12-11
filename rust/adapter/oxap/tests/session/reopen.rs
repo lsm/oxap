@@ -246,7 +246,6 @@ fn a_session_that_never_ran_reopens_with_no_history_and_saves_its_first_turn() {
     let first = adapter(config(Vec::new())).with_session_store(&store);
     let session = open(&first);
     block_on(session.close()).unwrap();
-    assert!(!store.join("session-1.jsonl").exists());
 
     let (config, asked) = recorded(vec![answers("hello")]);
     let second = adapter(config).with_session_store(&store);
@@ -267,4 +266,19 @@ fn a_session_that_never_ran_reopens_with_no_history_and_saves_its_first_turn() {
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     assert!(text.starts_with(r#"{"metadata":"#), "{text}");
     assert_eq!(text.matches(r#""text":"first words""#).count(), 1, "{text}");
+}
+
+#[test]
+fn a_session_that_lost_its_transcript_is_not_reopened_as_one_that_never_ran() {
+    let store = store("reopen-lost-transcript");
+    let first = adapter(config(Vec::new())).with_session_store(&store);
+    let session = open(&first);
+    block_on(session.close()).unwrap();
+    let transcript = store.join("session-1.jsonl");
+    assert_eq!(std::fs::metadata(&transcript).unwrap().len(), 0);
+    std::fs::remove_file(&transcript).unwrap();
+
+    let second = adapter(config(Vec::new())).with_session_store(&store);
+    let refused = block_on(second.open(reopening("session-1"))).err().unwrap();
+    assert_eq!(refused, Error::UnknownSession("session-1".into()));
 }
