@@ -1051,6 +1051,8 @@ pub const Hub = struct {
         var adopted_native = false;
         var directory = request.directory;
         var bound_sources: binding.Sources = .{};
+        var bound_level: ?[]const u8 = null;
+        var bound_policy: ?[]const u8 = null;
         if (request.reopen and request.adopt_native_id.len > 0) {
             native_session_id = request.adopt_native_id;
             adopted_native = true;
@@ -1060,6 +1062,8 @@ pub const Hub = struct {
                 native_session_id = try arena.dupe(u8, record.native_id);
                 bound_model_id = record.model;
                 bound_sources = record.sources;
+                if (record.reasoning_level.len > 0) bound_level = try arena.dupe(u8, record.reasoning_level);
+                if (record.compaction_policy.len > 0) bound_policy = try arena.dupe(u8, record.compaction_policy);
                 adopted_native = record.adopted;
                 if (request.directory.len > 0 and !std.mem.eql(u8, request.directory, record.directory)) return error.DirectoryMismatch;
                 directory = try arena.dupe(u8, record.directory);
@@ -1076,6 +1080,8 @@ pub const Hub = struct {
                 native_session_id = stored.record.native_session_id;
                 bound_model_id = stored.record.model;
                 bound_sources = .{ .ids = stored.record.tool_source_ids, .credential_ids = stored.record.credential_tool_source_ids };
+                if (stored.record.reasoning_level.len > 0) bound_level = stored.record.reasoning_level;
+                if (stored.record.compaction_policy) |policy| bound_policy = try std.json.Stringify.valueAlloc(arena, policy, .{ .emit_null_optional_fields = false });
                 adopted_native = stored.record.adopted;
                 if (request.directory.len > 0 and !std.mem.eql(u8, request.directory, stored.record.directory)) return error.DirectoryMismatch;
                 directory = stored.record.directory;
@@ -1111,6 +1117,8 @@ pub const Hub = struct {
         adapter_request.native_session_id = native_session_id;
         adapter_request.bound_model_id = bound_model_id;
         adapter_request.adopted = adopted_native;
+        if (adapter_request.reasoning_level == null) adapter_request.reasoning_level = bound_level;
+        if (adapter_request.compaction_policy_json == null) adapter_request.compaction_policy_json = bound_policy;
         if (prepared) |attachments| try attachments.claim(&refused.reason);
         var session = placed.adapter.open(arena, adapter_request, &refused.reason) catch |err| {
             if (request.reopen and err == error.UnknownSession) return refused.reason.unsupported(contract.feature_open_reopen, contract.reason_unsatisfiable);
@@ -1120,7 +1128,7 @@ pub const Hub = struct {
         errdefer if (!adopted) session.teardown();
         if (self.findSession(session.id()) != null) return error.SessionExists;
         const opened_state = try session.state(arena, &refused.reason);
-        var record = try self.boundFor(adapter_name, placed.directory, session, descriptor.endpoint.version orelse "", opened_state.current_model_id orelse "", request.reasoning_level orelse "", request.compaction_policy_json orelse "");
+        var record = try self.boundFor(adapter_name, placed.directory, session, descriptor.endpoint.version orelse "", opened_state.current_model_id orelse "", adapter_request.reasoning_level orelse "", adapter_request.compaction_policy_json orelse "");
         record.adopted = adopted_native;
         var kept = false;
         errdefer if (!kept) record.deinit(self.allocator);
@@ -1637,6 +1645,15 @@ pub const Hub = struct {
             },
             else => |failure| return failure,
         };
+        const bound = self.findBound(session_id).?;
+        const level = try self.allocator.dupe(u8, updated.state.reasoning_level orelse "");
+        errdefer self.allocator.free(level);
+        const policy = try self.allocator.dupe(u8, updated.state.compaction_policy_json orelse "");
+        self.allocator.free(bound.reasoning_level);
+        self.allocator.free(bound.compaction_policy);
+        bound.reasoning_level = level;
+        bound.compaction_policy = policy;
+        self.recordBinding(.opened, session_id, updated.state.updated_at_ms orelse @intCast(self.clock() / std.time.ns_per_ms));
         return updated.response;
     }
 
@@ -6151,6 +6168,7 @@ const Flaky = struct {
     waits: [8]u64 = .{ 0, 0, 0, 0, 0, 0, 0, 0 },
     wait_len: usize = 0,
     reported: bool = true,
+    features: []const contract.Feature = &.{},
 
     fn adapter(self: *Flaky) contract.Adapter {
         return .{ .ptr = self, .vtable = &.{ .probe = flakyProbe, .open = flakyOpen } };
@@ -6184,9 +6202,21 @@ fn flakyDescriptor() contract.Descriptor {
 }
 
 fn flakyProbe(ptr: *anyopaque, refusal: *contract.Refusal) contract.Failure!contract.Descriptor {
-    _ = ptr;
+    const self: *Flaky = @ptrCast(@alignCast(ptr));
     _ = refusal;
-    return flakyDescriptor();
+    var described = flakyDescriptor();
+    described.features = self.features;
+    return described;
+}
+
+fn flakyUpdateSettings(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
+    const self: *Flaky = @ptrCast(@alignCast(ptr));
+    if (request.reasoning_level) |level| self.reasoning = try self.keep.allocator().dupe(u8, level);
+    if (request.compaction_policy_json) |policy| self.policy = try self.keep.allocator().dupe(u8, policy);
+    return .{
+        .response = .{ .session_id = request.session_id, .reasoning_level = self.reasoning, .compaction_policy_json = self.policy },
+        .state = try flakyState(ptr, arena, refusal),
+    };
 }
 
 fn flakyOpen(ptr: *anyopaque, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!contract.Session {
@@ -6198,6 +6228,8 @@ fn flakyOpen(ptr: *anyopaque, arena: std.mem.Allocator, request: contract.OpenRe
     self.saw_reopen = request.reopen;
     self.saw_reasoning = request.reasoning_level;
     self.saw_policy = request.compaction_policy_json;
+    self.reasoning = request.reasoning_level;
+    self.policy = request.compaction_policy_json;
     const id = try self.keep.allocator().dupe(u8, if (request.session_id.len > 0) request.session_id else "flaky");
     self.session = .{ .ptr = self, .vtable = &.{
         .id = flakyId,
@@ -6216,6 +6248,7 @@ fn flakyOpen(ptr: *anyopaque, arena: std.mem.Allocator, request: contract.OpenRe
         .stream_failure = flakyStreamFailure,
         .live_work = flakyLiveWork,
         .retained_tasks = flakyRetainedTasks,
+        .update_settings = flakyUpdateSettings,
     } };
     self.owned_id = id;
     return self.session;
@@ -7113,6 +7146,54 @@ test "a session opened by adopting a native id is reopened as adopted, from the 
     try testing.expect((try store.latest(arena, adopted_id)).?.record.adopted);
     _ = try restarted.open(arena, "native", .{ .session_id = own_id, .reopen = true });
     try testing.expect(!native.handed_adopted);
+}
+
+test "a reopen that names no settings runs under those the session last held, from the hub's binding and after a restart from its store" {
+    var flaky = Flaky{ .allocator = testing.allocator, .features = &.{
+        .{ .key = contract.feature_open_reopen, .level = .native },
+        .{ .key = contract.feature_session_reasoning, .level = .native, .modes = &.{contract.mode_session_open} },
+        .{ .key = contract.feature_compaction_policy, .level = .native, .modes = &.{contract.mode_session_open} },
+    } };
+    flaky.keep = std.heap.ArenaAllocator.init(testing.allocator);
+    defer flaky.keep.deinit();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const cwd = try std.process.currentPathAlloc(testing.io, testing.allocator);
+    defer testing.allocator.free(cwd);
+    const path = try std.fs.path.join(testing.allocator, &.{ cwd, ".zig-cache", "tmp", tmp.sub_path[0..], "bindings.jsonl" });
+    defer testing.allocator.free(path);
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const policy = "{\"kind\":\"tokens\",\"tokens\":4096}";
+    {
+        var store = try binding.Store.open(testing.allocator, path);
+        defer store.deinit();
+        var hub = Hub.init(testing.allocator, testClock, .{ .bindings = store.bindings() });
+        defer hub.deinit();
+        try hub.register("flaky", flaky.adapter());
+        _ = try hub.open(arena, "flaky", .{ .session_id = "kept", .reasoning_level = "high", .compaction_policy_json = policy });
+        var refusal = contract.Refusal{};
+        _ = try hub.updateSettings(arena, "kept", &.{ .session_id = "kept", .reasoning_level = "xhigh" }, &refusal);
+        try hub.close(arena, "kept");
+        _ = try hub.open(arena, "flaky", .{ .session_id = "kept", .reopen = true });
+        try testing.expectEqualStrings("xhigh", flaky.saw_reasoning.?);
+        try testing.expectEqualStrings(policy, flaky.saw_policy.?);
+        try hub.close(arena, "kept");
+    }
+    flaky.saw_reasoning = null;
+    flaky.saw_policy = null;
+    var store = try binding.Store.open(testing.allocator, path);
+    defer store.deinit();
+    var restarted = Hub.init(testing.allocator, testClock, .{ .bindings = store.bindings() });
+    defer restarted.deinit();
+    try restarted.register("flaky", flaky.adapter());
+    _ = try restarted.open(arena, "flaky", .{ .session_id = "kept", .reopen = true });
+    try testing.expectEqualStrings("xhigh", flaky.saw_reasoning.?);
+    try testing.expectEqualStrings(policy, flaky.saw_policy.?);
+    _ = try restarted.open(arena, "flaky", .{ .session_id = "other", .reasoning_level = "low" });
+    try testing.expectEqualStrings("low", flaky.saw_reasoning.?);
+    try testing.expect(flaky.saw_policy == null);
 }
 
 test "a binding recorded before a hub restart is read after it, and a torn store is not read" {

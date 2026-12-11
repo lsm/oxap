@@ -129,6 +129,7 @@ pub const TranscriptStore = struct {
 pub const Recorder = struct {
     ctx: *anyopaque,
     record: *const fn (ctx: *anyopaque, session_id: []const u8, model: ?ai_types.Model, event: *const session_events.SessionEvent) void,
+    opened: ?*const fn (ctx: *anyopaque, session_id: []const u8, model: ?ai_types.Model) void = null,
 };
 
 pub const Adapter = struct {
@@ -279,7 +280,7 @@ pub const Adapter = struct {
                 };
             };
             session.recovered = true;
-        }
+        } else if (self.recorder) |recorder| if (recorder.opened) |opened| opened(recorder.ctx, session.id, session.runtime.currentModel());
         return session.handle();
     }
 
