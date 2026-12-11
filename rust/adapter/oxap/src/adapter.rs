@@ -13,8 +13,9 @@ use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
     FEATURE_DELIVERY_QUEUE, FEATURE_MODELS_LIST, FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN,
-    FEATURE_SESSION_MODEL_SWITCH, FEATURE_TOOLS_LIST, FEATURE_TOOL_SELECTION,
-    FEATURE_TOOL_SOURCES_ATTACH, PROFILE, VERSION,
+    FEATURE_SESSION_MODEL_SWITCH, FEATURE_SESSION_REASONING, FEATURE_TOOLS_LIST,
+    FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_LIVE, MODE_SESSION_OPEN,
+    PROFILE, VERSION,
 };
 use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
@@ -22,6 +23,7 @@ use oxap_tools::mcp::ServerConfig;
 use crate::cwd::carried;
 use crate::permission::{gate, FEATURE_PERMISSIONS};
 use crate::session::{model_ref, Session};
+use crate::settings::Settings;
 use crate::tools::{attach_support, native_source, Reach, SessionTools};
 use crate::{PermissionMode, CAPABILITY_REVISION, ENDPOINT_ID};
 
@@ -160,6 +162,7 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             admit(&request)?;
+            let settings = Settings::opened(&self.agent, &request)?;
             let model = match named(&request, "model").filter(|wanted| !wanted.is_empty()) {
                 Some(wanted) => chosen(&self.catalog(), wanted)?,
                 None => self.agent.model.clone(),
@@ -190,7 +193,8 @@ impl AdapterContract for Adapter {
                 "" => self.runtime.new_id("session").into(),
                 _ => request.session_id,
             };
-            let session = Session::new(id, request.participant.id, agent, tools, asked, self);
+            let responder = request.participant.id;
+            let session = Session::new(id, responder, agent, settings, tools, asked, self);
             Ok(Box::new(session) as Box<dyn SessionContract>)
         })
     }
@@ -241,7 +245,16 @@ fn run_scoped() -> FeatureSupport {
     }
 }
 
-fn descriptor() -> Descriptor {
+fn reasoning() -> FeatureSupport {
+    FeatureSupport {
+        level: SupportLevel::NATIVE,
+        reason: "the agent loop's reasoning level, at open and between runs; minimal, which the loop would run as low, is refused".into(),
+        modes: vec![MODE_SESSION_OPEN.into(), MODE_SESSION_LIVE.into()],
+        ..FeatureSupport::default()
+    }
+}
+
+pub(crate) fn descriptor() -> Descriptor {
     let features = NATIVE
         .map(|key| (key, SupportLevel::NATIVE, ""))
         .into_iter()
@@ -258,6 +271,7 @@ fn descriptor() -> Descriptor {
         .chain([(FEATURE_TOOL_SOURCES_ATTACH.to_owned(), attach_support())])
         .chain([(FEATURE_TOOL_SELECTION.to_owned(), run_scoped())])
         .chain([(FEATURE_MODEL_SELECTION.to_owned(), run_scoped())])
+        .chain([(FEATURE_SESSION_REASONING.to_owned(), reasoning())])
         .collect();
     Descriptor {
         capabilities: CapabilityDescriptor {

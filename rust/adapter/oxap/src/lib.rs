@@ -8,6 +8,7 @@ mod projection;
 #[cfg(test)]
 mod projection_race;
 mod session;
+mod settings;
 mod tools;
 
 pub use adapter::Adapter;
