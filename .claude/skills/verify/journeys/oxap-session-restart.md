@@ -58,7 +58,9 @@ the hub without submitting anything. A fresh hub must reopen it with a request
 naming neither setting, and its state (`idle-state.json`) must report `xhigh`
 and the opening policy. Before #2481 the reopen was refused
 `unsupported_feature` because no session file existed, and a session that had
-run reopened at the default level with no policy.
+run reopened at the default level with no policy. The opened session must leave an
+empty transcript and index in `~/.oxap/sessions`; the storage-recovery
+invocation removes that empty transcript before obstructing its path.
 
 After changing the served-session writer, also run:
 
