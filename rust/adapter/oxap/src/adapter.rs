@@ -115,8 +115,8 @@ impl Adapter {
                  Pass the default workspace root as `workspace_root` to work in the session's \
                  current working directory, or name another directory inside the root to work \
                  there instead; an absolute path is used as written. A `cd` in a `Shell` call \
-                 changes the working directory, and its result reports the directory as a \
-                 `cwd:` line."
+                 that exits changes the working directory, and its result reports the \
+                 directory as a `cwd:` line; a command killed or timed out changes nothing."
             )),
         };
         let parts: Vec<String> = self
