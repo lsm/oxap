@@ -601,3 +601,89 @@ fn a_served_native_session_lists_the_served_catalog_and_opens_on_the_model_it_na
     assert_eq!(refused["ok"], false, "{refused}");
     assert!(refused.to_string().contains("elsewhere"), "{refused}");
 }
+
+fn provider() -> (String, Receiver<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (sender, seen) = channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut head, mut line) = (String::new(), String::new());
+            while reader.read_line(&mut line).unwrap() > 2 {
+                head.push_str(&line.to_ascii_lowercase());
+                line.clear();
+            }
+            let delta = json!({"choices": [{"delta": {"content": "done"}}]});
+            let stop = json!({"choices": [{"delta": {}, "finish_reason": "stop"}]});
+            let reply = format!("data: {delta}\n\ndata: {stop}\n\ndata: [DONE]\n\n");
+            sender.send(head).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\
+                 content-length: {}\r\n\r\n{reply}",
+                reply.len()
+            )
+            .unwrap();
+        }
+    });
+    (base, seen)
+}
+
+fn custom_turn(provider: Value, environment: &[(&str, &str)]) -> (String, Value, String) {
+    let home = tempfile::tempdir().unwrap();
+    let (base, seen) = self::provider();
+    let mut provider = provider;
+    provider["base_url"] = json!(format!("{base}/v1/"));
+    provider["models"] = json!([{"id": "local", "name": "Local Model"}]);
+    std::fs::create_dir(home.path().join(".oxap")).unwrap();
+    let file = home.path().join(".oxap/providers.json");
+    std::fs::write(file, json!({"providers": [provider]}).to_string()).unwrap();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "gateway/openai-completions@local"}},
+    }});
+    let mut command = server(home.path(), &config, &[]);
+    command.envs(environment.iter().copied());
+    let mut served = Served::start(command);
+    let opening = envelope("session.open.request", json!({"session_id": "s"}));
+    served.ask("open", json!({"adapter": "native", "request": opening}));
+    let opted = json!({"session_id": "s", "allow_degraded_features": ["models.list"]});
+    let listed = served.ask("models", opted)["payload"].clone();
+
+    served.ask("events", json!({"session_id": "s"}));
+    let message = json!({"role": "user", "content": [{"type": "text", "text": "go"}]});
+    let submit = envelope(
+        "session.message.submit.request",
+        json!({"session_id": "s", "delivery": "auto", "messages": [message]}),
+    );
+    served.send("submit", json!({"session_id": "s", "request": submit}));
+    let events = served.until(|line| line["envelope"]["type"] == "run.completed");
+    let head = seen.recv_timeout(WAIT).unwrap();
+    (head, listed, serde_json::to_string(&events).unwrap())
+}
+
+#[test]
+fn a_served_native_session_runs_on_a_custom_provider_from_the_home_provider_file() {
+    let declared = json!({"id": "gateway", "auth": {"env": "GATEWAY_KEY"},
+                          "headers": {"X-Tenant": {"env": "TENANT"}}});
+    let environment = [("GATEWAY_KEY", "fixture-gateway-key"), ("TENANT", "acme")];
+    let (head, listed, said) = custom_turn(declared, &environment);
+    let mut models = listed["models"].as_array().unwrap().iter();
+    let local = models.find(|model| model["id"] == "gateway/openai-completions@local");
+    assert_eq!(local.unwrap()["display_name"], "Local Model", "{listed}");
+    assert!(head.starts_with("post /v1/chat/completions "), "{head}");
+    assert!(head.contains("authorization: bearer fixture-gateway-key\r\n"));
+    assert!(head.contains("x-tenant: acme\r\n"), "{head}");
+    assert!(!said.contains("fixture-gateway-key"));
+}
+
+#[test]
+fn a_custom_provider_without_auth_sends_only_the_authorization_it_declares() {
+    let declared = json!({"id": "gateway", "auth": "none",
+                          "headers": {"Authorization": "Basic fixture"}});
+    let (head, _, _) = custom_turn(declared, &[]);
+    assert_eq!(head.matches("authorization:").count(), 1, "{head}");
+    assert!(head.contains("authorization: basic fixture\r\n"), "{head}");
+}
