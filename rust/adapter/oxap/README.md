@@ -128,7 +128,8 @@ as the reasoning effort, and so does `thinking_level` in its `oxap` metadata whe
 the field is absent. `context_window` in the metadata replaces the model's window
 for the session, and `output`, `auto`, `max` or a token count, sets each
 request's output limit: `auto` is 32768 and `max` the model's limit, and the
-model's limit caps both and any count. Without them a session reasons `low`, on
+model's limit caps both and any count. Under `auto` a reply cut off at the limit is
+retried once with the model's limit, as in Zig. Without them a session reasons `low`, on
 the model's window, with `auto`. Malformed metadata is ignored and metadata
 `minimal` runs as `low`, while a `reasoning_level` the loop does not run,
 `minimal` or `ultra`, refuses the open. The state reports the level.

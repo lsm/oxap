@@ -67,6 +67,7 @@ impl Settings {
         };
         let ceiling = (model.max_tokens > 0).then_some(model.max_tokens);
         config.options.max_tokens = Some(ceiling.map_or(asked, |most| asked.min(most)));
+        config.raise_max_tokens_on_cut_off = matches!(self.output, Output::Auto);
         config.options.reasoning_effort = Some(self.reasoning.as_str().to_owned());
     }
 }
