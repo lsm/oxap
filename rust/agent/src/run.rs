@@ -4,8 +4,8 @@ use crate::retry_delay::retry_delay;
 use crate::summarizer::{context_tokens, text_tokens};
 use crate::watchdog::{or_default, Watchdog};
 use crate::{
-    retryable, turn_outcome, Compaction, Compactor, Event, Gate, Outcome, RunResult, Termination,
-    ToolUsage, COMPACTED_REQUEST, REJECTED,
+    classify, retryable, turn_outcome, Compaction, Compactor, ErrorClass, Event, Gate, Outcome,
+    RunResult, Termination, ToolUsage, COMPACTED_REQUEST, REJECTED,
 };
 use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_provider::{
@@ -24,6 +24,10 @@ const CLOSED_WITHOUT_TERMINAL: &str = "the provider stream closed without a term
 const MAX_TURN_RETRIES: u32 = 2;
 const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
 pub(crate) const DEFAULT_MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
+const WITHHELD_RESULT: &str =
+    "[This tool result was too large for the model's context window and was withheld.]";
+const MIN_WITHHELD_RESULT_BYTES: usize = 4096;
+const MAX_WITHHELD_RESULTS: usize = 4;
 pub const SKIPPED_FOR_STEERING: &str = "Skipped due to queued user message.";
 pub const CONTINUE_REQUEST: &str =
     "Your last reply was cut off at the output limit. Continue from exactly where it stopped.";
@@ -340,6 +344,7 @@ impl Looper {
         let mut usage = Usage::default();
         let mut cut_off_tool_turns = 0;
         let mut ended = false;
+        let mut withheld = Vec::new();
         while self.config.max_iterations == 0 || turns < self.config.max_iterations {
             if self.cancel.is_cancelled() {
                 ended = true;
@@ -361,7 +366,7 @@ impl Looper {
                 closed_without,
                 usage: spent,
                 ..
-            } = self.stream_turn(&history);
+            } = self.stream_turn(&history, &mut withheld);
             turns += 1;
             add_usage(&mut usage, &spent);
             history.push(Message::Assistant(assistant.clone()));
@@ -503,8 +508,18 @@ impl Looper {
         true
     }
 
-    fn request(&self, history: &[Message]) -> Vec<Message> {
+    fn request(&self, history: &[Message], withheld: &[String]) -> Vec<Message> {
         let mut messages = history.to_vec();
+        for message in &mut messages {
+            if let Message::ToolResult(result) = message {
+                if withheld.contains(&result.tool_call_id) {
+                    result.parts = vec![ContentPart::Text(TextPart {
+                        text: WITHHELD_RESULT.to_string(),
+                    })];
+                    result.details = None;
+                }
+            }
+        }
         for rewrite in [&self.config.transform_context, &self.config.convert_to_llm]
             .into_iter()
             .flatten()
@@ -711,10 +726,18 @@ impl Looper {
         }
     }
 
-    fn stream_turn(&self, history: &[Message]) -> Attempt {
+    fn stream_turn(&self, history: &[Message], withheld: &mut Vec<String>) -> Attempt {
         let mut attempt = 0;
         loop {
-            let outcome = self.stream_once(history);
+            let outcome = self.stream_once(history, withheld);
+            let refused = outcome.refusal.as_deref().filter(|_| !outcome.shown);
+            if refused.is_some_and(|reason| classify(reason) == ErrorClass::ContextOverflow) {
+                if !withhold_largest(history, withheld) {
+                    return outcome;
+                }
+                attempt += 1;
+                continue;
+            }
             let retry = outcome.refusal.as_deref().is_some_and(retryable)
                 && !outcome.shown
                 && attempt < MAX_TURN_RETRIES;
@@ -745,7 +768,7 @@ impl Looper {
             .or_else(|| self.config.api_key.clone())
     }
 
-    fn stream_once(&self, history: &[Message]) -> Attempt {
+    fn stream_once(&self, history: &[Message], withheld: &[String]) -> Attempt {
         let mut watch = Watchdog::start(
             self.cancel.child(),
             self.config.first_byte_timeout,
@@ -754,7 +777,7 @@ impl Looper {
         let request = TurnRequest {
             model: self.config.model.clone(),
             system_prompt: self.config.system_prompt.clone(),
-            messages: self.request(history),
+            messages: self.request(history, withheld),
             tools: self.config.tools.clone(),
             options: self.config.options.clone(),
             api_key: self.api_key(),
@@ -836,6 +859,37 @@ fn add_usage(total: &mut Usage, spent: &Usage) {
     ] {
         *sum += part;
     }
+}
+
+fn withhold_largest(history: &[Message], withheld: &mut Vec<String>) -> bool {
+    if withheld.len() == MAX_WITHHELD_RESULTS {
+        return false;
+    }
+    let largest = history
+        .iter()
+        .filter_map(|message| match message {
+            Message::ToolResult(result) if !withheld.contains(&result.tool_call_id) => {
+                Some((result_bytes(result), result))
+            }
+            _ => None,
+        })
+        .filter(|(bytes, _)| *bytes >= MIN_WITHHELD_RESULT_BYTES)
+        .rev()
+        .max_by_key(|(bytes, _)| *bytes);
+    let Some((_, result)) = largest else {
+        return false;
+    };
+    withheld.push(result.tool_call_id.clone());
+    true
+}
+
+fn result_bytes(result: &ToolResult) -> usize {
+    let part_bytes = |part: &ContentPart| match part {
+        ContentPart::Text(text) => text.text.len(),
+        ContentPart::Image(image) => image.data.len(),
+        _ => 0,
+    };
+    result.parts.iter().map(part_bytes).sum()
 }
 
 fn cancelled_reason(call: &ToolCall) -> String {
