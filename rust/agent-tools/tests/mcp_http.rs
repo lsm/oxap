@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -557,6 +557,10 @@ fn a_cancelled_stream_answers_nothing_more_and_closes() {
     assert!(matches!(failure, Error::Cancelled), "{failure:?}");
     let seen = canceller.join().unwrap();
     go.send(()).unwrap();
-    assert_eq!(writes.recv_timeout(WAIT * 2).unwrap(), Ok(0));
+    let closed = writes.recv_timeout(WAIT * 2).unwrap();
+    assert!(
+        matches!(closed, Ok(0) | Err(ErrorKind::ConnectionReset)),
+        "{closed:?}"
+    );
     assert!(seen.recv_timeout(Duration::from_millis(300)).is_err());
 }

@@ -21,7 +21,10 @@ Check that both answers arrive by POST with the session and configured headers,
 that an unrelated response is skipped, and that the matching response returns
 while the stream is still open. The fixture also checks premature stream
 closure, cancellation without a late answer, and a notification sent without
-waiting for the server's HTTP response.
+waiting for the server's HTTP response. After a cancel the fixture writes a
+ping the client never reads, so the client's close reaches the server as a
+clean end of stream or as a connection reset, depending on timing; both mean
+the connection closed, and a read that times out instead fails the test.
 
 To see a test can fail, drop the `MCP-Protocol-Version` header in `send`: the
 first test then fails. Restore it after.
