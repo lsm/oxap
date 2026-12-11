@@ -12,6 +12,8 @@ mod jobs;
 mod mcp;
 #[path = "session/models.rs"]
 mod models;
+#[path = "session/provided.rs"]
+mod provided;
 #[path = "session/settings.rs"]
 mod settings;
 #[path = "session/shell.rs"]
@@ -660,7 +662,7 @@ fn a_session_refuses_what_it_does_not_offer_and_every_submit_once_closed() {
 }
 
 #[test]
-fn an_open_is_refused_without_a_participant_or_with_a_feature_it_does_not_offer() {
+fn an_open_is_refused_without_a_participant_or_with_a_reopen_it_does_not_offer() {
     let adapter = adapter(config(Vec::new()));
     let refusal = |request| block_on(adapter.open(request)).err().unwrap();
     let nobody = OpenRequest {
@@ -673,11 +675,6 @@ fn an_open_is_refused_without_a_participant_or_with_a_feature_it_does_not_offer(
         ..opening()
     };
     assert_eq!(refused_feature(refusal(reopen)), "session.open.reopen");
-    let provides = OpenRequest {
-        tools: vec![ToolDefinition::default()],
-        ..opening()
-    };
-    assert_eq!(refused_feature(refusal(provides)), "action.tools.provide");
 }
 
 #[test]

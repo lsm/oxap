@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use oxap_adapter::gojson::reject_duplicate_keys;
 use oxap_adapter::runtime::Runtime;
+use oxap_adapter::CallResolution;
 use oxap_agent::{Compaction, Event, Queue, RunResult, Termination, ToolUsage};
 use oxap_protocol::*;
 use oxap_provider::Message as LoopMessage;
@@ -17,6 +18,7 @@ use serde_json::{json, Value};
 
 use crate::input::Prompt;
 use crate::permission::{choices, grants};
+use crate::provided;
 use crate::{CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
 
 pub(crate) struct Steer {
@@ -25,14 +27,25 @@ pub(crate) struct Steer {
     pub(crate) message_ids: Vec<MessageId>,
 }
 
+type Refusal = (ResolveReason, Option<EnvelopeId>);
+
+struct Provided {
+    call: ToolCall,
+    interaction_id: InteractionId,
+    acknowledged: bool,
+    settlement: Option<EnvelopeId>,
+}
+
 pub struct RunEvents {
     runtime: Runtime,
     session_id: SessionId,
     run_id: RunId,
     model_id: String,
     catalog: Arc<[ToolDefinition]>,
+    provided_tools: Arc<[ToolDefinition]>,
     message_id: Option<MessageId>,
     open_call: Option<ToolCall>,
+    provided: Vec<Provided>,
     cancelling: bool,
     open_request: Option<PermissionRequestedPayload>,
     open_input: Option<UserInputRequestedPayload>,
@@ -54,8 +67,10 @@ impl RunEvents {
             run_id,
             model_id,
             catalog: Arc::default(),
+            provided_tools: Arc::default(),
             message_id: None,
             open_call: None,
+            provided: Vec::new(),
             cancelling: false,
             open_request: None,
             open_input: None,
@@ -72,6 +87,11 @@ impl RunEvents {
 
     pub fn with_catalog(mut self, catalog: Arc<[ToolDefinition]>) -> Self {
         self.catalog = catalog;
+        self
+    }
+
+    pub(crate) fn with_provided(mut self, provided: Arc<[ToolDefinition]>) -> Self {
+        self.provided_tools = provided;
         self
     }
 
@@ -148,6 +168,8 @@ impl RunEvents {
                 Vec::new()
             }
             Event::ToolCallGated(_) | Event::ToolCallRequested(_) if self.cancelling => Vec::new(),
+            Event::ToolCallGated(call) if self.provides(&call) => Vec::new(),
+            Event::ToolCallRequested(call) if self.provides(&call) => self.provided_requested(call),
             Event::ToolCallRequested(call) if self.is_open(&call) => Vec::new(),
             Event::ToolCallGated(call) | Event::ToolCallRequested(call) => self.call_started(call),
             Event::ToolCallResolved { result, usage, .. } => match self.open_call.take() {
@@ -225,12 +247,24 @@ impl RunEvents {
         self.open_input.as_ref()
     }
 
-    pub(crate) fn pending_interaction(&self) -> Option<&InteractionId> {
-        let permission = self
-            .open_request
-            .as_ref()
-            .map(|asked| &asked.interaction_id);
-        permission.or(self.open_input.as_ref().map(|asked| &asked.interaction_id))
+    pub(crate) fn pending_interactions(&self) -> Vec<InteractionId> {
+        let permission = self.open_request.iter().map(|asked| &asked.interaction_id);
+        let input = self.open_input.iter().map(|asked| &asked.interaction_id);
+        let open = self.open_provided().map(|call| &call.interaction_id);
+        permission.chain(input).chain(open).cloned().collect()
+    }
+
+    pub(crate) fn acknowledged_interactions(&self) -> Vec<InteractionId> {
+        let acknowledged = self.open_provided().filter(|call| call.acknowledged);
+        acknowledged
+            .map(|call| call.interaction_id.clone())
+            .collect()
+    }
+
+    fn open_provided(&self) -> impl Iterator<Item = &Provided> {
+        self.provided
+            .iter()
+            .filter(|call| call.settlement.is_none())
     }
 
     pub(crate) fn input_requested(
@@ -440,7 +474,9 @@ impl RunEvents {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
             tool_call_id: call.id.as_str().into(),
-            execution_owner: ENDPOINT_ID.into(),
+            execution_owner: listed
+                .map_or(ENDPOINT_ID, |tool| tool.execution_owner.as_str())
+                .into(),
             source: listed.map_or(NATIVE_SOURCE, |tool| &tool.source).into(),
             name: call.name.clone(),
             ..ActionCallPayload::default()
@@ -475,12 +511,127 @@ impl RunEvents {
     }
 
     fn cancel_open_call(&mut self) -> Vec<Envelope> {
-        match self.open_call.take() {
+        let mut events = match self.open_call.take() {
             Some(call) => {
                 vec![self.call_event(EnvelopeType::ACTION_CALL_CANCELLED, self.call(&call))]
             }
             None => Vec::new(),
+        };
+        let open = self
+            .provided
+            .iter()
+            .position(|call| call.settlement.is_none());
+        if let Some(index) = open {
+            let cancelled = self.provided_payload(index, None);
+            let event = self.call_event(EnvelopeType::ACTION_CALL_CANCELLED, cancelled);
+            self.provided[index].settlement = Some(event.id.clone());
+            events.push(event);
         }
+        events
+    }
+
+    fn provides(&self, call: &ToolCall) -> bool {
+        self.provided_tools
+            .iter()
+            .any(|tool| tool.name == call.name)
+    }
+
+    fn provided_payload(&self, index: usize, request_id: Option<EnvelopeId>) -> ActionCallPayload {
+        let provided = &self.provided[index];
+        let call = self.call(&provided.call);
+        ActionCallPayload {
+            interaction_id: Some(provided.interaction_id.clone()),
+            requested_by: Some(ENDPOINT_ID.into()),
+            responded_by: Some(call.execution_owner.clone()),
+            request_id,
+            ..call
+        }
+    }
+
+    fn provided_requested(&mut self, call: ToolCall) -> Vec<Envelope> {
+        let arguments_json = Some(json_or_string(&call.arguments));
+        self.provided.push(Provided {
+            call,
+            interaction_id: self.runtime.new_id("interaction").into(),
+            acknowledged: false,
+            settlement: None,
+        });
+        let requested = ActionCallPayload {
+            arguments_json,
+            ..self.provided_payload(self.provided.len() - 1, None)
+        };
+        vec![self.call_event(EnvelopeType::ACTION_CALL_REQUESTED, requested)]
+    }
+
+    fn admit_call(&self, request: &ActionCallResolveRequest) -> Result<usize, Refusal> {
+        let named = |call: &Provided| call.interaction_id == request.interaction_id;
+        let found = self.provided.iter().position(named);
+        let index = found
+            .filter(|_| request.session_id == self.session_id && request.arm().is_some())
+            .ok_or((ResolveReason::UNKNOWN_INTERACTION, None))?;
+        let asked = self.provided_payload(index, None);
+        if Some(&request.responded_by) != asked.responded_by.as_ref()
+            || request.requested_by.as_str() != ENDPOINT_ID
+            || request.tool_call_id != asked.tool_call_id
+        {
+            return Err((ResolveReason::WRONG_RESPONDER, None));
+        }
+        let call = &self.provided[index];
+        if let Some(settlement) = &call.settlement {
+            return Err((ResolveReason::ALREADY_RESOLVED, Some(settlement.clone())));
+        }
+        if request.started.is_some() && call.acknowledged {
+            return Err((ResolveReason::REPEATED_ACKNOWLEDGEMENT, None));
+        }
+        Ok(index)
+    }
+
+    pub(crate) fn resolve_call(
+        &mut self,
+        resolution: CallResolution,
+    ) -> (ActionCallResolveResponse, Vec<Envelope>, Option<ToolResult>) {
+        let request = resolution.request;
+        let mut answer = ActionCallResolveResponse {
+            interaction_id: request.interaction_id.clone(),
+            session_id: request.session_id.clone(),
+            run_id: request.run_id.clone(),
+            tool_call_id: request.tool_call_id.clone(),
+            ..ActionCallResolveResponse::default()
+        };
+        let index = match self.admit_call(&request) {
+            Ok(index) => index,
+            Err((reason, settlement_id)) => {
+                answer.reason = reason;
+                answer.details = settlement_id.map(|settlement_id| ActionCallResolveDetails {
+                    settlement_id: Some(settlement_id),
+                });
+                return (answer, Vec::new(), None);
+            }
+        };
+        answer.accepted = true;
+        let request_id = Some(resolution.request_id);
+        let mut events = Vec::new();
+        if !std::mem::replace(&mut self.provided[index].acknowledged, true) {
+            let started = self.provided_payload(index, request_id.clone());
+            events.push(self.call_event(EnvelopeType::ACTION_CALL_STARTED, started));
+        }
+        if request.started.is_some() {
+            return (answer, events, None);
+        }
+        let result = provided::outcome(request.result.as_deref(), request.error.as_ref());
+        let kind = match request.error {
+            Some(_) => EnvelopeType::ACTION_CALL_FAILED,
+            None => EnvelopeType::ACTION_CALL_COMPLETED,
+        };
+        let terminal = ActionCallPayload {
+            result: request.result,
+            error: request.error,
+            ..self.provided_payload(index, request_id)
+        };
+        let event = self.call_event(kind, terminal);
+        self.provided[index].settlement = Some(event.id.clone());
+        events.push(event);
+        (answer, events, Some(result))
     }
 
     fn refused(
@@ -489,7 +640,7 @@ impl RunEvents {
         result: ToolResult,
         usage: ToolUsage,
     ) -> Vec<Envelope> {
-        if call.name.is_empty() {
+        if call.name.is_empty() || self.provides(&call) {
             return Vec::new();
         }
         if call.id.is_empty() {

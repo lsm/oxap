@@ -87,6 +87,32 @@ endpoints an open may attach, by name and URL, with the headers to send. A
 source that cannot be attached, or whose tool has the name of a host tool,
 refuses the open with its id; one that does not answer fails it.
 
+An open may also provide tools the opening participant executes itself,
+`action.tools.provide`. Each must name that participant as `execution_owner`
+and a source in the session's catalog, and use a name no other tool has; any
+other refuses the open naming the tool. Zig also discloses and enforces at most
+64 tools, names matching `^[a-zA-Z0-9_-]{1,64}$` and only the 2020-12 schema
+dialect; this adapter does not yet. The model
+is offered them beside the rest, with no permission policy consulted. A call
+reports `action.call.requested` with an interaction for the opener and waits
+for `action.call.resolve`: `started` acknowledges it, and `result` or `error`
+settles it as `action.call.completed` or `action.call.failed` and reaches the
+model: a result that is a list of text and image content parts (Decision 0060),
+each image carrying its `data` inline, reaches it as those parts in order, and
+any other result as text, including a list with an image given only by `url`,
+since the loop's image part holds bytes and this adapter fetches nothing. Zig gives the
+model every result as text, images included, which Decision 0060 does not
+allow. A tool counts as provided because the open provided it, not because of
+its owner, so an opener that shares this endpoint's id still owns its tools.
+A resolution that does not match is refused with the highest reason it
+satisfies, and cancelling the run settles a pending call
+`action.call.cancelled`. While a call is pending the session state lists its
+interaction, and its acknowledgement once accepted, and reports the session
+`waiting_for_input`, as Zig does. A call the run refuses before it reaches the
+opener, such as one `tool_choice` excludes, reports no call events, as in Zig.
+Zig also reports the run itself `waiting_for_input` in the state without any
+`run.status.updated` saying so; this one leaves the run `running`.
+
 The tool list and the session state name the source of every tool, `oxap` for
 the host's own. Zig also gives its own tools a title; the Rust loop's `Tool` has
 none, so only attached tools carry one here.
@@ -198,9 +224,9 @@ character is refused, and a running job's split character waits for its last
 byte. `session.task.cancel` ends a running job and what it started, answering
 `requested`, or `already_ended` for a job that had ended.
 
-Not connected yet, and not advertised: provided tools, session task events
-and tasks in session state, a run a finished job starts (a `ShellJob`
-`wake_on` rule is kept but wakes nothing), and reopening a saved session.
+Not connected yet, and not advertised: session task events and tasks in
+session state, a run a finished job starts (a `ShellJob` `wake_on` rule is
+kept but wakes nothing), and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:
