@@ -107,7 +107,14 @@ fn provider(
     if base_url.is_empty() {
         return Err(ConfigError::MissingBaseUrl);
     }
-    reqwest::Url::parse(base_url).map_err(|_| ConfigError::InvalidBaseUrl)?;
+    let parsed = reqwest::Url::parse(base_url).map_err(|_| ConfigError::InvalidBaseUrl)?;
+    if !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return Err(ConfigError::InvalidBaseUrl);
+    }
     let api = text("api").unwrap_or("openai-completions");
     if !SUPPORTED_APIS.contains(&api) {
         return Err(ConfigError::UnsupportedApi);

@@ -18,7 +18,8 @@ Require four passing tests. They must show that:
 
 - every refusal Zig's loader makes is made, with the same reason, and refuses
   the whole file: a missing or malformed id, a catalogued id or credential
-  group, a duplicate, a missing or unparsable base URL, an api outside
+  group, a duplicate, a missing or unparsable base URL or one
+  carrying a user, password, query or fragment, an api outside
   `openai-completions`, `openai-responses` and `anthropic-messages`, an auth
   that is neither `"none"` nor `{"env": name}`, a header that is neither a
   string nor `{"env": name}` or whose variable is unset, a model without an id;
