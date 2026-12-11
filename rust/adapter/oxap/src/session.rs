@@ -8,9 +8,9 @@ use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
     refuse_unadvertised_controls, refuse_unadvertised_live_settings, BoxFuture, Catalog, Error,
     EventStream, InteractionResolution, ModelLister, ModelSwitcher, Recovery, ResumeRequest,
-    Session as SessionContract, SettingsUpdater, SubmitRequest, ToolCatalog, ToolLister,
-    UnsupportedControl, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE, STEER_NO_ACTIVE_RUN,
-    STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
+    Session as SessionContract, SettingsUpdater, SubmitRequest, TaskCanceller, TaskOutputReader,
+    ToolCatalog, ToolLister, UnsupportedControl, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE,
+    STEER_NO_ACTIVE_RUN, STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
 };
 use oxap_agent::{
     Cancel, Compaction, Compactor, Config, Event, Gate, Run as LoopRun, Summarizer, Termination,
@@ -20,7 +20,7 @@ use oxap_provider::{
     ContentPart as LoopPart, Message as LoopMessage, Model, TextPart, ToolCall, ToolResult,
     UserContent,
 };
-use oxap_tools::jobs::Jobs;
+use oxap_tools::jobs::{Error as JobError, Jobs};
 use oxap_tools::permission::{Approval, Operation};
 use oxap_tools::tool::execute_job;
 
@@ -781,6 +781,28 @@ impl Shared {
         Ok(())
     }
 
+    fn task_output(&self, task_id: &str, from: u64) -> Result<SessionTaskOutputResponse, Error> {
+        let output = self.jobs.output_task(task_id, from).map_err(task_error)?;
+        Ok(SessionTaskOutputResponse {
+            output: output.text,
+            next: output.next,
+            truncated: false,
+            ended: output.ended,
+        })
+    }
+
+    fn cancel_task(&self, task_id: &str) -> Result<SessionTaskCancelResponse, Error> {
+        let requested = self.jobs.cancel_task(task_id).map_err(task_error)?;
+        let outcome = if requested {
+            "requested"
+        } else {
+            "already_ended"
+        };
+        Ok(SessionTaskCancelResponse {
+            outcome: outcome.into(),
+        })
+    }
+
     fn switch_model(
         &self,
         request: SessionModelSwitchRequest,
@@ -952,6 +974,30 @@ impl SessionContract for Session {
     fn settings_updater(&self) -> Option<&dyn SettingsUpdater> {
         Some(self)
     }
+
+    fn task_output_reader(&self) -> Option<&dyn TaskOutputReader> {
+        Some(self)
+    }
+
+    fn task_canceller(&self) -> Option<&dyn TaskCanceller> {
+        Some(self)
+    }
+}
+
+impl TaskOutputReader for Session {
+    fn task_output(
+        &self,
+        task_id: String,
+        from: Option<u64>,
+    ) -> BoxFuture<'_, SessionTaskOutputResponse> {
+        Box::pin(async move { self.0.task_output(&task_id, from.unwrap_or(0)) })
+    }
+}
+
+impl TaskCanceller for Session {
+    fn cancel_task(&self, task_id: String) -> BoxFuture<'_, SessionTaskCancelResponse> {
+        Box::pin(async move { self.0.cancel_task(&task_id) })
+    }
 }
 
 impl SettingsUpdater for Session {
@@ -1038,6 +1084,14 @@ fn summarizer(config: &Config, at: u64) -> Arc<dyn Compactor> {
         transcripts: Mutex::default(),
         focus: Mutex::default(),
     })
+}
+
+fn task_error(error: JobError) -> Error {
+    match error {
+        JobError::UnknownJob => Error::InvalidSubmissionDetail("the task does not exist"),
+        JobError::InvalidOffset => Error::InvalidRequest,
+        _ => Error::harness("the task output could not be read"),
+    }
 }
 
 fn unsatisfiable(detail: String) -> Error {

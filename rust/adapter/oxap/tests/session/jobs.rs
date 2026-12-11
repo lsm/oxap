@@ -82,3 +82,26 @@ fn a_session_offering_shell_lists_shell_job_beside_it() {
     assert!(names.contains(&"ShellJob"), "{names:?}");
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn the_host_reads_a_background_task_output_and_cancels_it_once() {
+    let (root, session, child, answer) = started_job("jobs-host");
+    let task = answer["started background job ".len()..].split(';').next();
+    let task = task.unwrap().to_owned();
+    let reader = session.task_output_reader().unwrap();
+    let read = block_on(reader.task_output(task.clone(), None)).unwrap();
+    assert_eq!(
+        (read.output.as_str(), read.next, read.ended),
+        ("", 0, false)
+    );
+    let canceller = session.task_canceller().unwrap();
+    let first = block_on(canceller.cancel_task(task.clone())).unwrap();
+    assert_eq!(first.outcome, "requested");
+    assert!(ends(&child), "the cancelled job kept running");
+    let again = block_on(canceller.cancel_task(task.clone())).unwrap();
+    assert_eq!(again.outcome, "already_ended");
+    assert!(block_on(reader.task_output(task, None)).unwrap().ended);
+    let unknown = block_on(canceller.cancel_task("job-9-000000000000".into()));
+    assert!(matches!(unknown, Err(Error::InvalidSubmissionDetail(_))));
+    fs::remove_dir_all(&root).unwrap();
+}

@@ -640,6 +640,30 @@ fn a_served_native_session_keeps_a_background_shell_job_past_its_run_and_ends_it
 }
 
 #[test]
+fn a_served_native_session_reads_and_cancels_a_background_job_the_host_names() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut served, _seen) = shelled(home.path(), "background shell");
+    let ran = served.until(|line| line["envelope"]["type"] == "run.completed");
+    let pid = started_child(home.path());
+    let answer = ran.iter().map(|line| line.to_string()).collect::<String>();
+    let task = answer.split("started background job ").nth(1).unwrap();
+    let task = task.split(';').next().unwrap();
+    let asked = json!({"session_id": "s", "task_id": task});
+    let output = envelope("session.task.output.request", asked.clone());
+    let read = served.ask("task_output", json!({"session_id": "s", "request": output}));
+    assert_eq!(read["type"], "session.task.output.response", "{read}");
+    assert_eq!(read["payload"]["ended"], false, "{read}");
+    let cancel = envelope("session.task.cancel.request", asked);
+    let cancelled = served.ask("cancel", json!({"session_id": "s", "request": cancel}));
+    assert_eq!(cancelled["payload"]["outcome"], "requested", "{cancelled}");
+    let deadline = Instant::now() + WAIT;
+    while alive(&pid) {
+        assert!(Instant::now() < deadline, "the cancelled job kept running");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
 fn a_served_native_session_lists_the_served_catalog_and_opens_on_the_model_it_names() {
     let home = tempfile::tempdir().unwrap();
     let (base, _seen) = peers();
