@@ -4,6 +4,8 @@
 mod mcp;
 #[path = "session/models.rs"]
 mod models;
+#[path = "session/settings.rs"]
+mod settings;
 #[path = "session/shell.rs"]
 mod shell;
 mod support;
@@ -658,11 +660,14 @@ fn an_open_is_refused_without_a_participant_or_with_a_feature_it_does_not_offer(
         ..opening()
     };
     assert_eq!(refused_feature(refusal(provides)), "action.tools.provide");
-    let reasons = OpenRequest {
-        reasoning_level: "high".into(),
+    let compacts = OpenRequest {
+        compaction_policy: Some(Default::default()),
         ..opening()
     };
-    assert_eq!(refused_feature(refusal(reasons)), "session.reasoning");
+    assert_eq!(
+        refused_feature(refusal(compacts)),
+        "session.compaction.policy"
+    );
 }
 
 #[test]

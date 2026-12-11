@@ -1,0 +1,241 @@
+use oxap_protocol::{
+    CompactionKind, CompactionPolicy, ReasoningLevel, SessionSettingsUpdateRequest,
+    SessionSettingsUpdateResponse, SessionState, SupportLevel, FEATURE_SESSION_REASONING,
+    MODE_SESSION_LIVE, MODE_SESSION_OPEN,
+};
+use oxap_provider::Model;
+
+use super::*;
+
+#[derive(Debug, PartialEq)]
+struct Sent {
+    reasoning: Option<String>,
+    window: u32,
+    output: Option<u32>,
+}
+
+struct Heard(Sender<Sent>);
+
+impl Streamer for Heard {
+    fn stream(&self, request: TurnRequest, _: Receiver<()>) -> Receiver<Event> {
+        self.0
+            .send(Sent {
+                reasoning: request.options.reasoning_effort.clone(),
+                window: request.model.context_window,
+                output: request.options.max_tokens,
+            })
+            .unwrap();
+        let (out, events) = unbounded();
+        out.send(done(StopReason::Stop, "ok")).unwrap();
+        events
+    }
+}
+
+fn heard() -> (Adapter, Receiver<Sent>) {
+    let (heard, sent) = unbounded();
+    let base = config(Vec::new());
+    let config = Config {
+        streamer: Arc::new(Heard(heard)),
+        model: Model {
+            context_window: 200_000,
+            max_tokens: 64_000,
+            ..base.model.clone()
+        },
+        ..base
+    };
+    (adapter(config), sent)
+}
+
+fn sent(session: &dyn Session, heard: &Receiver<Sent>) -> Sent {
+    let (_, mut stream) = submit(session, prompt("hi"), "submit-1").unwrap();
+    drain(&mut stream, WAIT);
+    heard.recv_timeout(WAIT).unwrap()
+}
+
+fn with(settings: Value) -> OpenRequest {
+    OpenRequest {
+        metadata: json!({ "oxap": settings }).as_object().unwrap().clone(),
+        ..opening()
+    }
+}
+
+fn reasoning_of(session: &dyn Session) -> String {
+    let state = block_on(session.state()).unwrap();
+    state.reasoning_level.as_str().to_owned()
+}
+
+fn update(
+    session: &dyn Session,
+    request: SessionSettingsUpdateRequest,
+) -> Result<(SessionSettingsUpdateResponse, SessionState), Error> {
+    let updater = session
+        .settings_updater()
+        .expect("the session takes settings");
+    block_on(updater.update_settings(request))
+}
+
+fn to_level(level: &str) -> SessionSettingsUpdateRequest {
+    SessionSettingsUpdateRequest {
+        session_id: "session-1".into(),
+        reasoning_level: level.into(),
+        ..SessionSettingsUpdateRequest::default()
+    }
+}
+
+fn refused_field(error: Error) -> (String, String) {
+    match error {
+        Error::UnsupportedControl(control) => (control.feature, control.field),
+        other => panic!("{other}, want an unsupported control"),
+    }
+}
+
+#[test]
+fn the_reasoning_level_is_offered_at_open_and_between_runs() {
+    let (adapter, _) = heard();
+    let descriptor = block_on(adapter.probe()).unwrap();
+    let support = &descriptor.capabilities.features[FEATURE_SESSION_REASONING];
+    assert_eq!(support.level, SupportLevel::NATIVE);
+    assert_eq!(support.modes, [MODE_SESSION_OPEN, MODE_SESSION_LIVE]);
+}
+
+#[test]
+fn a_session_reasons_low_with_the_models_window_and_a_bounded_output_unless_its_open_says_otherwise(
+) {
+    let (adapter, heard) = heard();
+    let plain = open(&adapter);
+    assert_eq!(reasoning_of(plain.as_ref()), "low");
+    let expected = Sent {
+        reasoning: Some("low".into()),
+        window: 200_000,
+        output: Some(32_768),
+    };
+    assert_eq!(sent(plain.as_ref(), &heard), expected);
+
+    let chosen = |request| {
+        let session = block_on(adapter.open(request)).unwrap();
+        let level = reasoning_of(session.as_ref());
+        (level, sent(session.as_ref(), &heard))
+    };
+    let named =
+        with(json!({ "thinking_level": "high", "context_window": 1_000_000, "output": 4_000 }));
+    let expected = Sent {
+        reasoning: Some("high".into()),
+        window: 1_000_000,
+        output: Some(4_000),
+    };
+    assert_eq!(chosen(named), ("high".into(), expected));
+    let most = chosen(with(json!({ "output": "max" }))).1;
+    assert_eq!(most.output, Some(64_000));
+    let capped = chosen(with(json!({ "output": 100_000 }))).1;
+    assert_eq!(capped.output, Some(64_000));
+    let rounded = chosen(with(json!({ "thinking_level": "minimal" })));
+    assert_eq!(rounded.0, "low");
+
+    let field = OpenRequest {
+        reasoning_level: ReasoningLevel::XHIGH,
+        ..with(json!({ "thinking_level": "high" }))
+    };
+    let (level, sent_with) = chosen(field);
+    assert_eq!(level, "xhigh");
+    assert_eq!(sent_with.reasoning, Some("xhigh".into()));
+}
+
+#[test]
+fn an_opens_malformed_settings_are_ignored() {
+    let (adapter, heard) = heard();
+    let wrong = with(json!({ "thinking_level": "loud", "context_window": -1, "output": "lots" }));
+    let session = block_on(adapter.open(wrong)).unwrap();
+    assert_eq!(reasoning_of(session.as_ref()), "low");
+    let expected = Sent {
+        reasoning: Some("low".into()),
+        window: 200_000,
+        output: Some(32_768),
+    };
+    assert_eq!(sent(session.as_ref(), &heard), expected);
+}
+
+#[test]
+fn an_open_asking_for_a_level_the_loop_does_not_run_is_refused() {
+    let (adapter, _) = heard();
+    for level in ["minimal", "ultra", "loud"] {
+        let asked = OpenRequest {
+            reasoning_level: level.into(),
+            ..opening()
+        };
+        let refusal = block_on(adapter.open(asked)).err().unwrap();
+        let expected = (FEATURE_SESSION_REASONING.into(), "reasoning_level".into());
+        assert_eq!(refused_field(refusal), expected, "{level}");
+    }
+}
+
+#[test]
+fn a_live_update_sets_the_level_for_the_runs_after_it() {
+    let (adapter, heard) = heard();
+    let session = open(&adapter);
+    let (response, state) = update(session.as_ref(), to_level("max")).unwrap();
+    assert_eq!(response.session_id.as_str(), "session-1");
+    assert_eq!(response.reasoning_level, ReasoningLevel::MAX);
+    assert_eq!(response.previous_reasoning_level, ReasoningLevel::LOW);
+    assert_eq!(state.reasoning_level, ReasoningLevel::MAX);
+    assert_eq!(reasoning_of(session.as_ref()), "max");
+    let turn = sent(session.as_ref(), &heard);
+    assert_eq!(turn.reasoning, Some("max".into()));
+
+    let (response, _) = update(session.as_ref(), to_level("off")).unwrap();
+    assert_eq!(response.previous_reasoning_level, ReasoningLevel::MAX);
+    assert_eq!(reasoning_of(session.as_ref()), "off");
+}
+
+#[test]
+fn a_live_update_is_refused_without_changing_the_level() {
+    let (adapter, _) = heard();
+    let session = open(&adapter);
+    for level in ["minimal", "ultra"] {
+        let refusal = update(session.as_ref(), to_level(level)).err().unwrap();
+        let expected = (FEATURE_SESSION_REASONING.into(), "reasoning_level".into());
+        assert_eq!(refused_field(refusal), expected, "{level}");
+    }
+    let policy = SessionSettingsUpdateRequest {
+        compaction_policy: Some(CompactionPolicy {
+            kind: CompactionKind::OFF,
+            ..CompactionPolicy::default()
+        }),
+        ..to_level("high")
+    };
+    let refusal = update(session.as_ref(), policy).err().unwrap();
+    assert_eq!(refused_feature(refusal), "session.compaction.policy");
+    let nothing = to_level("");
+    assert_eq!(
+        update(session.as_ref(), nothing).err(),
+        Some(Error::InvalidSubmission)
+    );
+    let elsewhere = SessionSettingsUpdateRequest {
+        session_id: "session-2".into(),
+        ..to_level("high")
+    };
+    assert_eq!(
+        update(session.as_ref(), elsewhere).err(),
+        Some(Error::InvalidSubmission)
+    );
+    assert_eq!(reasoning_of(session.as_ref()), "low");
+    block_on(session.close()).unwrap();
+    assert_eq!(
+        update(session.as_ref(), to_level("high")).err(),
+        Some(Error::SessionClosed)
+    );
+}
+
+#[test]
+fn a_live_update_waits_for_the_sessions_runs_to_end() {
+    let (adapter, release) = waiting_tool(config(vec![calls("{}"), answers("done")]));
+    let session = open(&adapter);
+    let (_, mut stream) = submit(session.as_ref(), prompt("go"), "submit-1").unwrap();
+    assert_eq!(
+        update(session.as_ref(), to_level("high")).err(),
+        Some(Error::RunActive)
+    );
+    release.send(()).unwrap();
+    drain(&mut stream, WAIT);
+    let (response, _) = update(session.as_ref(), to_level("high")).unwrap();
+    assert_eq!(response.reasoning_level, ReasoningLevel::HIGH);
+}
