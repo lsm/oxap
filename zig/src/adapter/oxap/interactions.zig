@@ -33,9 +33,15 @@ const Signal = struct {
     }
 };
 
+pub const Ready = struct {
+    ctx: *anyopaque,
+    notify: *const fn (ctx: *anyopaque) void,
+};
+
 pub const Gate = struct {
     mutex: std.atomic.Mutex = .unlocked,
     request: ?*Request = null,
+    ready: ?Ready = null,
     cancelled: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     signal: Signal = .{},
 
@@ -52,6 +58,12 @@ pub const Gate = struct {
         while (!self.mutex.tryLock()) std.atomic.spinLoopHint();
     }
 
+    pub fn setReady(self: *Gate, ready: ?Ready) void {
+        self.lock();
+        defer self.mutex.unlock();
+        self.ready = ready;
+    }
+
     pub fn wait(self: *Gate, allocator: std.mem.Allocator, kind: Kind, tool_call_id: []const u8, tool_name: []const u8, arguments: []const u8, cancel_token: ?ai_types.CancelToken) ![]const u8 {
         const owned_call_id = try allocator.dupe(u8, tool_call_id);
         defer allocator.free(owned_call_id);
@@ -66,7 +78,9 @@ pub const Gate = struct {
             return error.InteractionAlreadyPending;
         }
         self.request = &request;
+        const ready = self.ready;
         self.mutex.unlock();
+        if (ready) |held| held.notify(held.ctx);
         defer {
             self.lock();
             self.request = null;
