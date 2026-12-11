@@ -732,6 +732,11 @@ fn a_served_native_session_opens_with_a_reasoning_level_and_output_limit_and_cha
     );
     let opened = served.ask("open", json!({"adapter": "native", "request": opening}));
     assert_eq!(opened["payload"]["reasoning_level"], "high", "{opened}");
+    served.ask("events", json!({"session_id": "s"}));
+    assert_eq!(
+        output_limits_of_a_run(&mut served, &seen, "submit-1"),
+        [4000]
+    );
 
     let mut update = envelope(
         "session.settings.update.request",
@@ -741,21 +746,29 @@ fn a_served_native_session_opens_with_a_reasoning_level_and_output_limit_and_cha
     let updated = served.ask("settings", json!({"session_id": "s", "request": update}));
     assert_eq!(updated["payload"]["reasoning_level"], "max", "{updated}");
     assert_eq!(updated["payload"]["previous_reasoning_level"], "high");
+    assert_eq!(
+        output_limits_of_a_run(&mut served, &seen, "submit-2"),
+        [3000]
+    );
+}
 
-    served.ask("events", json!({"session_id": "s"}));
+fn output_limits_of_a_run(
+    served: &mut Served,
+    seen: &Receiver<(String, Value)>,
+    id: &str,
+) -> Vec<Value> {
     let message = json!({"role": "user", "content": [{"type": "text", "text": "go"}]});
     let asked = json!({"session_id": "s", "delivery": "auto", "messages": [message]});
-    let submit = envelope("session.message.submit.request", asked);
+    let mut submit = envelope("session.message.submit.request", asked);
+    submit["id"] = json!(id);
     served.send("submit", json!({"session_id": "s", "request": submit}));
     served.until(|line| line["envelope"]["type"] == "run.completed");
     let turns = seen
         .try_iter()
         .filter(|(asked, _)| asked == "POST /v1/chat/completions");
-    let limits: Vec<_> = turns.map(|(_, body)| body["max_tokens"].clone()).collect();
-    assert!(
-        !limits.is_empty() && limits.iter().all(|limit| limit == 3000),
-        "{limits:?}"
-    );
+    let mut limits: Vec<_> = turns.map(|(_, body)| body["max_tokens"].clone()).collect();
+    limits.dedup();
+    limits
 }
 
 fn provider() -> (String, Receiver<String>) {
