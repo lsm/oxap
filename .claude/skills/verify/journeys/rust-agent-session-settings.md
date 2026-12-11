@@ -1,7 +1,7 @@
 # Rust agent session reasoning level, context window and output limit
 
 A native Rust agent session takes its reasoning level, context window and output
-limit at open and its reasoning level between runs. This journey drives the
+limit at open, and all three between runs. This journey drives the
 adapter through its contract with a scripted loop that records the reasoning
 effort, the model's window and the output limit each turn was sent with;
 `rust-served-native-session.md` covers the same settings through the served
@@ -13,7 +13,7 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-adapter-oxap --test session settings::)
 ```
 
-Require nine passing tests. They must show that:
+Require eleven passing tests. They must show that:
 
 - the probe advertises `session.reasoning` as native with the modes
   `session_open` and `session_live`;
@@ -36,7 +36,12 @@ Require nine passing tests. They must show that:
 - an update to `minimal` or `ultra`, one carrying a compaction policy, one with
   no level, and one naming another session are refused and leave the level as it
   was; a closed session refuses it with `SessionClosed`, and a live run with
-  `RunActive` until it ends.
+  `RunActive` until it ends;
+- an update whose `oxap` extensions carry `context_window` and `output` sends
+  them on the next turn, and a `null` window sends the model's own again;
+- an update carrying a window or output limit that is zero, negative, not a
+  count, or above the model's window or limit is refused with
+  `InvalidSubmissionDetail` and leaves the level, window and limit as they were.
 
 To see these bite, delete `state.settings.apply(&mut config);` in `prepare` in
 `rust/adapter/oxap/src/session.rs`: the default, metadata and live-update tests

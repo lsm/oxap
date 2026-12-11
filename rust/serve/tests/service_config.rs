@@ -714,8 +714,7 @@ fn a_served_native_session_switches_its_model_and_runs_one_run_on_another() {
 }
 
 #[test]
-fn a_served_native_session_opens_with_a_reasoning_level_and_output_limit_and_changes_the_level_live(
-) {
+fn a_served_native_session_opens_with_a_reasoning_level_and_output_limit_and_changes_both_live() {
     let home = tempfile::tempdir().unwrap();
     let (base, seen) = peers();
     let config = json!({"agent": {
@@ -734,10 +733,11 @@ fn a_served_native_session_opens_with_a_reasoning_level_and_output_limit_and_cha
     let opened = served.ask("open", json!({"adapter": "native", "request": opening}));
     assert_eq!(opened["payload"]["reasoning_level"], "high", "{opened}");
 
-    let update = envelope(
+    let mut update = envelope(
         "session.settings.update.request",
         json!({"session_id": "s", "reasoning_level": "max"}),
     );
+    update["extensions"] = json!({"oxap": {"output": 3000}});
     let updated = served.ask("settings", json!({"session_id": "s", "request": update}));
     assert_eq!(updated["payload"]["reasoning_level"], "max", "{updated}");
     assert_eq!(updated["payload"]["previous_reasoning_level"], "high");
@@ -753,7 +753,7 @@ fn a_served_native_session_opens_with_a_reasoning_level_and_output_limit_and_cha
         .filter(|(asked, _)| asked == "POST /v1/chat/completions");
     let limits: Vec<_> = turns.map(|(_, body)| body["max_tokens"].clone()).collect();
     assert!(
-        !limits.is_empty() && limits.iter().all(|limit| limit == 4000),
+        !limits.is_empty() && limits.iter().all(|limit| limit == 3000),
         "{limits:?}"
     );
 }

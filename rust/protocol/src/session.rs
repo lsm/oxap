@@ -260,6 +260,8 @@ pub struct SessionSettingsUpdateRequest {
     pub compaction_policy: Option<CompactionPolicy>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub allow_degraded_features: Vec<String>,
+    #[serde(skip)]
+    pub extensions: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

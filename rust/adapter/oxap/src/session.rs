@@ -758,7 +758,10 @@ impl Shared {
         if state.busy() {
             return Err(Error::RunActive);
         }
-        let previous = std::mem::replace(&mut state.settings.reasoning, reasoning.clone());
+        let updated = state
+            .settings
+            .live(reasoning.clone(), &state.model, &request.extensions)?;
+        let previous = std::mem::replace(&mut state.settings, updated).reasoning;
         state.updated_at_ms = self.runtime.now_ms();
         let response = SessionSettingsUpdateResponse {
             session_id: self.id.clone(),
