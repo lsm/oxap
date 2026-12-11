@@ -304,7 +304,7 @@ fn peers() -> (String, Receiver<(String, Value)>) {
             let (kind, reply) = match asked.as_str() {
                 "GET /v1/models" => (
                     "application/json",
-                    json!({"data": [{"id": "fixture"}]}).to_string(),
+                    json!({"data": [{"id": "fixture"}, {"id": "other"}]}).to_string(),
                 ),
                 "POST /v1/chat/completions" => ("text/event-stream", turn(&body)),
                 _ => ("application/json", mcp(&body).to_string()),
@@ -536,4 +536,66 @@ fn a_served_native_session_lists_the_served_catalog_and_opens_on_the_model_it_na
     let refused = refused.last().unwrap();
     assert_eq!(refused["ok"], false, "{refused}");
     assert!(refused.to_string().contains("elsewhere"), "{refused}");
+}
+
+#[test]
+fn a_served_native_session_switches_its_model_and_runs_one_run_on_another() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, seen) = peers();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}},
+    }});
+    let mut command = server(home.path(), &config, &[]);
+    command
+        .env("OPENAI_API_KEY", "fixture")
+        .env("OPENAI_BASE_URL", &base);
+    let mut served = Served::start(command);
+    let opening = envelope("session.open.request", json!({"session_id": "s"}));
+    served.ask("open", json!({"adapter": "native", "request": opening}));
+
+    let other = "openai/openai-completions@other";
+    let switch = envelope(
+        "session.model.switch.request",
+        json!({"session_id": "s", "model_id": other}),
+    );
+    let switched = served.ask(
+        "session.model.switch",
+        json!({"session_id": "s", "request": switch}),
+    );
+    assert_eq!(switched["payload"]["model_id"], other, "{switched}");
+    assert_eq!(
+        switched["payload"]["previous_model_id"],
+        "openai/openai-completions@fixture"
+    );
+
+    served.ask("events", json!({"session_id": "s"}));
+    let mut sent_to = |model_id: Option<&str>| {
+        let message = json!({"role": "user", "content": [{"type": "text", "text": "go"}]});
+        let mut asked = json!({"session_id": "s", "delivery": "auto", "messages": [message]});
+        if let Some(model_id) = model_id {
+            asked["model_id"] = json!(model_id);
+        }
+        let submit = envelope("session.message.submit.request", asked);
+        served.send("submit", json!({"session_id": "s", "request": submit}));
+        let events = served.until(|line| line["envelope"]["type"] == "run.completed");
+        let completed = &events.last().unwrap()["envelope"]["payload"];
+        let turns = seen
+            .try_iter()
+            .filter(|(asked, _)| asked == "POST /v1/chat/completions");
+        let models: Vec<_> = turns.map(|(_, body)| body["model"].clone()).collect();
+        (completed["model_id"].clone(), models)
+    };
+    let (named, models) = sent_to(Some("openai/openai-completions@fixture"));
+    assert_eq!(named, "openai/openai-completions@fixture");
+    assert!(
+        !models.is_empty() && models.iter().all(|model| model == "fixture"),
+        "{models:?}"
+    );
+    let (named, models) = sent_to(None);
+    assert_eq!(named, other);
+    assert!(
+        !models.is_empty() && models.iter().all(|model| model == "other"),
+        "{models:?}"
+    );
 }

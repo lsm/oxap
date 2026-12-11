@@ -218,6 +218,10 @@ fn valid_with(
         cancelled: kinds(events).last() == Some(&"run.cancelled"),
         opened: Some(opening_with(sources)),
         catalog: Some((request, listed(session, Some("session-1")).unwrap())),
+        submitted: Some(MessageSubmitRequest {
+            delivery: admission.requested_delivery.clone(),
+            ..prompt("go")
+        }),
         ..RunTrace::new(admission, descriptor, events.to_vec())
     }
     .assert_valid();

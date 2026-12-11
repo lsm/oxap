@@ -130,8 +130,22 @@ fn submit(
 }
 
 fn valid(adapter: &Adapter, admission: MessageSubmitResponse, events: Vec<Envelope>) {
+    let submitted = MessageSubmitRequest {
+        delivery: admission.requested_delivery.clone(),
+        ..prompt("hi")
+    };
+    valid_on(adapter, submitted, admission, events);
+}
+
+fn valid_on(
+    adapter: &Adapter,
+    submitted: MessageSubmitRequest,
+    admission: MessageSubmitResponse,
+    events: Vec<Envelope>,
+) {
     let descriptor = block_on(adapter.probe()).unwrap();
     RunTrace {
+        submitted: Some(submitted),
         cancelled: kinds(&events).last() == Some(&"run.cancelled"),
         opened: Some(opening()),
         ..RunTrace::new(admission, descriptor, events)

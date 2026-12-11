@@ -12,8 +12,9 @@ use oxap_adapter::{
 use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
-    FEATURE_DELIVERY_QUEUE, FEATURE_MODELS_LIST, FEATURE_OPEN_REOPEN, FEATURE_TOOLS_LIST,
-    FEATURE_TOOL_SOURCES_ATTACH, PROFILE, VERSION,
+    FEATURE_DELIVERY_QUEUE, FEATURE_MODELS_LIST, FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN,
+    FEATURE_SESSION_MODEL_SWITCH, FEATURE_TOOLS_LIST, FEATURE_TOOL_SOURCES_ATTACH, PROFILE,
+    VERSION,
 };
 use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
@@ -26,7 +27,7 @@ use crate::{PermissionMode, CAPABILITY_REVISION, ENDPOINT_ID};
 pub(crate) const JOURNAL_CAPACITY: usize = 1 << 16;
 pub(crate) const QUEUE_CAPACITY: usize = 8;
 
-const NATIVE: [&str; 12] = [
+const NATIVE: [&str; 13] = [
     "protocol.initialize",
     "capabilities",
     "session.open",
@@ -39,6 +40,7 @@ const NATIVE: [&str; 12] = [
     "action.tools",
     "action.tools.execute",
     FEATURE_TOOLS_LIST,
+    FEATURE_SESSION_MODEL_SWITCH,
 ];
 
 const EXPLAINED: [(&str, &str); 2] = [
@@ -57,7 +59,7 @@ pub(crate) type Execute = Arc<dyn Fn(&ToolCall, &Cancel) -> ToolResult + Send + 
 
 #[derive(Clone)]
 pub struct Adapter {
-    agent: Config,
+    pub(crate) agent: Config,
     pub(crate) execute: Execute,
     pub(crate) runtime: Runtime,
     models: Vec<Model>,
@@ -160,8 +162,6 @@ impl AdapterContract for Adapter {
                 Some(wanted) => chosen(&self.catalog(), wanted)?,
                 None => self.agent.model.clone(),
             };
-            let own_provider = model.provider == self.agent.model.provider;
-            let api_key = self.agent.api_key.clone().filter(|_| own_provider);
             let tools =
                 SessionTools::attach(&self.agent.tools, &request.tool_sources, &self.reach)?;
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
@@ -182,7 +182,6 @@ impl AdapterContract for Adapter {
             };
             let agent = Config {
                 model,
-                api_key,
                 system_prompt,
                 gate: Some(gate),
                 ..self.agent.clone()
@@ -193,7 +192,7 @@ impl AdapterContract for Adapter {
     }
 }
 
-fn chosen(models: &[Model], wanted: &str) -> Result<Model, Error> {
+pub(crate) fn chosen(models: &[Model], wanted: &str) -> Result<Model, Error> {
     let by_ref = models.iter().find(|model| model_ref(model) == wanted);
     let found = by_ref.or_else(|| on_wire(models, wanted));
     found
@@ -230,6 +229,15 @@ fn admit(request: &OpenRequest) -> Result<(), Error> {
     refuse_unadvertised_settings(request, &descriptor().capabilities)
 }
 
+fn run_model() -> FeatureSupport {
+    FeatureSupport {
+        level: SupportLevel::NATIVE,
+        scope: "run".into(),
+        reason: "a submit's model_id runs that run on the model and leaves the session's model as it was".into(),
+        ..FeatureSupport::default()
+    }
+}
+
 fn descriptor() -> Descriptor {
     let features = NATIVE
         .map(|key| (key, SupportLevel::NATIVE, ""))
@@ -244,7 +252,10 @@ fn descriptor() -> Descriptor {
             };
             (key.to_owned(), support)
         })
-        .chain([(FEATURE_TOOL_SOURCES_ATTACH.to_owned(), attach_support())])
+        .chain([
+            (FEATURE_TOOL_SOURCES_ATTACH.to_owned(), attach_support()),
+            (FEATURE_MODEL_SELECTION.to_owned(), run_model()),
+        ])
         .collect();
     Descriptor {
         capabilities: CapabilityDescriptor {
