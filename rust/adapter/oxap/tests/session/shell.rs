@@ -9,7 +9,7 @@ use oxap_tools::tool::execute_cancellable;
 
 use super::*;
 
-fn workspace(name: &str) -> PathBuf {
+pub(super) fn workspace(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("oxap-shell-{name}-{}", std::process::id()));
     let _fresh = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("sub")).unwrap();
@@ -27,7 +27,7 @@ fn shell(id: &str, root: &std::path::Path, command: &str) -> Turn {
     Turn::Reply(vec![Event::Done { message }])
 }
 
-fn tooled(config: Config, root: &std::path::Path) -> Adapter {
+pub(super) fn tooled(config: Config, root: &std::path::Path) -> Adapter {
     let store = ArtifactStore::open(root.join(".artifacts")).unwrap();
     Adapter::new(config, move |call, cancel| {
         execute_cancellable(call, Some(&store), &|| cancel.is_cancelled()).unwrap()
@@ -36,12 +36,12 @@ fn tooled(config: Config, root: &std::path::Path) -> Adapter {
     .with_workspace_root(root.to_str().unwrap())
 }
 
-fn alive(pid: &str) -> bool {
+pub(super) fn alive(pid: &str) -> bool {
     let probe = Command::new("kill").args(["-0", pid]).output().unwrap();
     probe.status.success()
 }
 
-fn tool_texts(messages: &[LoopMessage]) -> Vec<String> {
+pub(super) fn tool_texts(messages: &[LoopMessage]) -> Vec<String> {
     let results = messages.iter().filter_map(|message| match message {
         LoopMessage::ToolResult(result) => Some(&result.parts),
         _ => None,

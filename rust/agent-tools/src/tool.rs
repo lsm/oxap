@@ -111,6 +111,14 @@ fn execute_builtin(
     })
 }
 
+pub fn execute_job(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
+    match call.name.as_str() {
+        "Shell" if in_background(&call.arguments) => execute_in(jobs, call),
+        "ShellJob" => execute_in(jobs, call),
+        _ => None,
+    }
+}
+
 pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
     execute_in_cancellable(jobs, call, &|| false)
 }

@@ -4,6 +4,8 @@
 mod compaction;
 #[path = "session/input.rs"]
 mod input;
+#[path = "session/jobs.rs"]
+mod jobs;
 #[path = "session/mcp.rs"]
 mod mcp;
 #[path = "session/models.rs"]
