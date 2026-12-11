@@ -972,7 +972,7 @@ impl Shared {
             if origins.iter().any(|origin| origin.task_id == task.task_id) {
                 continue;
             }
-            let row = task_row(&task, Some(run_id.clone()));
+            let row = started_row(&task, run_id.clone());
             self.emit(
                 EnvelopeType::SESSION_TASK_STARTED,
                 &SessionTaskStarted { task: row },
@@ -1480,6 +1480,14 @@ fn placed(placement: &Placement) -> (EffectiveDeliveryMode, Admission, RunStatus
             RunStatus::RUNNING,
             resolution,
         ),
+    }
+}
+
+pub(crate) fn started_row(task: &Task, run_id: RunId) -> SessionTask {
+    SessionTask {
+        status: "running".into(),
+        cause: String::new(),
+        ..task_row(task, Some(run_id))
     }
 }
 

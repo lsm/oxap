@@ -12,6 +12,8 @@ mod provided;
 mod saved;
 mod session;
 mod settings;
+#[cfg(test)]
+mod task_race;
 mod tools;
 
 pub use adapter::Adapter;
