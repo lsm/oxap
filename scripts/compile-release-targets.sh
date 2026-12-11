@@ -16,5 +16,5 @@ for target in "$@"; do
   suffix=""
   [[ "$target" != *-windows ]] || suffix=.exe
   test -f "$RUNNER_TEMP/oxap-$target/bin/oxap$suffix"
-  test ! -e "$RUNNER_TEMP/oxap-$target/bin/oapx$suffix"
+  test -z "$(find "$RUNNER_TEMP/oxap-$target/bin" -type f ! -name 'oxap*')"
 done
