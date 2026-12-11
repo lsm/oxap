@@ -250,8 +250,8 @@ when a context overflow refuses a turn whose newest message is user input;
 the session drops that input and the failed reply from its live history too, as
 Zig's agent does, so the next run does not resend it. As in Zig, a record whose text exceeds
 Zig's 4 MiB budget is left out. Unlike Zig, which opens such a session and
-saves nothing, an open naming a session id that is not a plain file name is
-refused `InvalidRequest` when a store is set, because the session could not
+saves nothing, an open naming a session id that is not a plain file name, or
+that holds a newline or NUL, is refused `InvalidRequest` when a store is set, because the session could not
 carry the transcript cursor its advertisement promises. The server does not
 wire it yet.
 

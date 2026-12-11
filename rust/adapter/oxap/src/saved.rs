@@ -27,7 +27,7 @@ pub(crate) struct Recorder {
 }
 
 pub(crate) fn storable(id: &str) -> bool {
-    !id.contains(['/', '\\']) && !id.contains("..")
+    !id.contains(['/', '\\', '\n', '\0']) && !id.contains("..")
 }
 
 impl Recorder {

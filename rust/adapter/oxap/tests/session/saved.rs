@@ -163,14 +163,16 @@ fn a_record_over_zigs_budget_is_left_out_and_later_ones_are_saved() {
 fn a_session_id_that_is_not_a_file_name_is_refused_where_sessions_are_saved_and_saves_nothing() {
     let store = store("saved-unsafe");
     std::fs::create_dir_all(store.join("nested")).unwrap();
-    let opening = OpenRequest {
-        session_id: "../escaped".into(),
-        ..opening()
-    };
     let saving = adapter(config(Vec::new())).with_session_store(store.join("nested"));
-    let refused = block_on(saving.open(opening.clone())).map(|_| ());
-    assert_eq!(refused, Err(Error::InvalidRequest));
-    assert!(block_on(adapter(config(Vec::new())).open(opening)).is_ok());
+    for id in ["../escaped", "a\nb", "a\0b"] {
+        let opening = OpenRequest {
+            session_id: id.into(),
+            ..opening()
+        };
+        let refused = block_on(saving.open(opening.clone())).map(|_| ());
+        assert_eq!(refused, Err(Error::InvalidRequest), "{id:?}");
+        assert!(block_on(adapter(config(Vec::new())).open(opening)).is_ok());
+    }
     assert!(!store.join("escaped.jsonl").exists());
     assert_eq!(std::fs::read_dir(store.join("nested")).unwrap().count(), 0);
 }
