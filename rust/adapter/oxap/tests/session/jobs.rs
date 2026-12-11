@@ -102,6 +102,6 @@ fn the_host_reads_a_background_task_output_and_cancels_it_once() {
     assert_eq!(again.outcome, "already_ended");
     assert!(block_on(reader.task_output(task, None)).unwrap().ended);
     let unknown = block_on(canceller.cancel_task("job-9-000000000000".into()));
-    assert!(matches!(unknown, Err(Error::InvalidSubmissionDetail(_))));
+    assert!(matches!(unknown, Err(Error::InvalidSubmission)));
     fs::remove_dir_all(&root).unwrap();
 }

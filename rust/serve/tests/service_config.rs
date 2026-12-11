@@ -661,6 +661,14 @@ fn a_served_native_session_reads_and_cancels_a_background_job_the_host_names() {
         assert!(Instant::now() < deadline, "the cancelled job kept running");
         std::thread::sleep(Duration::from_millis(10));
     }
+    let unknown = json!({"session_id": "s", "task_id": "job-9-000000000000"});
+    for (op, kind) in [("task_output", "output"), ("cancel", "cancel")] {
+        let asked = envelope(&format!("session.task.{kind}.request"), unknown.clone());
+        served.send(op, json!({"session_id": "s", "request": asked}));
+        let seen = served.until(|line| line["id"] == served.asked && line.get("ok").is_some());
+        let refused = seen.last().unwrap();
+        assert_eq!(refused["error"]["code"], "invalid_submission", "{refused}");
+    }
 }
 
 #[test]
