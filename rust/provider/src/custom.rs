@@ -6,7 +6,7 @@ use oxap_provider_catalog::{
 };
 use serde_json::{Map, Value};
 
-use crate::{CompatOptions, ListedModel, Model, ThinkingFormat};
+use crate::{CompatOptions, DiscoveredModel, ListedModel, Model, ThinkingFormat};
 
 pub const MAX_CONFIG_BYTES: u64 = 2 * 1024 * 1024;
 const SUPPORTED_APIS: [&str; 3] = [
@@ -34,7 +34,70 @@ pub enum ConfigError {
 
 pub struct CustomProvider {
     pub row: Provider,
-    pub models: Vec<ListedModel>,
+    template: Model,
+    limits: Limits,
+    specs: Vec<(String, String, Limits)>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Limits {
+    context_window: Option<u32>,
+    max_tokens: Option<u32>,
+}
+
+impl CustomProvider {
+    pub fn models(&self, found: Option<&[DiscoveredModel]>) -> Vec<ListedModel> {
+        let spec = |id: &str| self.specs.iter().find(|spec| spec.0 == id);
+        let Some(found) = found else {
+            let specs = self.specs.iter();
+            return specs
+                .map(|(id, name, limits)| self.listed(id, name, *limits, None))
+                .collect();
+        };
+        let allowed = found
+            .iter()
+            .filter(|found| self.specs.is_empty() || spec(&found.id).is_some());
+        allowed
+            .map(|found| match spec(&found.id) {
+                Some((_, name, limits)) => self.listed(&found.id, name, *limits, Some(found)),
+                None => self.listed(&found.id, &found.id, Limits::default(), Some(found)),
+            })
+            .collect()
+    }
+
+    fn listed(
+        &self,
+        id: &str,
+        name: &str,
+        declared: Limits,
+        found: Option<&DiscoveredModel>,
+    ) -> ListedModel {
+        let reported = |value: u32| (value != 0).then_some(value);
+        let context_window = declared
+            .context_window
+            .or_else(|| found.and_then(|found| reported(found.context_window)))
+            .or(self.limits.context_window)
+            .unwrap_or(CONTEXT_WINDOW);
+        let max_tokens = declared
+            .max_tokens
+            .or_else(|| found.and_then(|found| reported(found.max_tokens)))
+            .or(self.limits.max_tokens)
+            .unwrap_or(MAX_TOKENS);
+        ListedModel {
+            model: Model {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                context_window,
+                max_tokens,
+                ..self.template.clone()
+            },
+            name: name.to_owned(),
+            context_window,
+            image_input: found.is_some_and(|found| found.image_input == Some(true)),
+            discovered: found.is_some(),
+            published: Map::new(),
+        }
+    }
 }
 
 pub fn load(catalog: &Catalog, environment: &[EnvironmentValue]) -> Vec<CustomProvider> {
@@ -80,10 +143,16 @@ fn provider(
     environment: &[EnvironmentValue],
 ) -> Result<CustomProvider, ConfigError> {
     let text = |key: &str| item.get(key).and_then(Value::as_str);
-    let figure = |held: &Map<String, Value>, key: &str| {
-        held.get(key)
-            .and_then(Value::as_u64)
-            .and_then(|value| u32::try_from(value).ok())
+    let limits = |held: &Map<String, Value>| {
+        let figure = |key: &str| {
+            held.get(key)
+                .and_then(Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok())
+        };
+        Limits {
+            context_window: figure("context_window"),
+            max_tokens: figure("max_tokens"),
+        }
     };
     let id = text("id").filter(|id| !id.is_empty());
     let id = id.ok_or(ConfigError::MissingProviderId)?;
@@ -157,53 +226,34 @@ fn provider(
     for spec in listed {
         let (id, name, held) = match spec {
             Value::String(id) if id.is_empty() => continue,
-            Value::String(id) => (id.as_str(), id.as_str(), None),
+            Value::String(id) => (id.as_str(), id.as_str(), Limits::default()),
             Value::Object(held) => {
                 let id = held.get("id").and_then(Value::as_str);
                 let id = id.filter(|id| !id.is_empty());
                 let id = id.ok_or(ConfigError::InvalidConfig)?;
                 let name = held.get("name").and_then(Value::as_str).unwrap_or(id);
-                (id, name, Some(held))
+                (id, name, limits(held))
             }
             _ => return Err(ConfigError::InvalidConfig),
         };
-        specs.push((id, name, held));
+        specs.push((id.to_owned(), name.to_owned(), held));
     }
-    let wide = |key| figure(item, key);
     let compat = item
         .get("capabilities")
         .and_then(Value::as_object)
         .and_then(capabilities);
-    let models = specs.into_iter().map(|(model_id, name, held)| {
-        let limit = |key, fallback| {
-            held.and_then(|held| figure(held, key))
-                .or_else(|| wide(key))
-                .unwrap_or(fallback)
-        };
-        let context_window = limit("context_window", CONTEXT_WINDOW);
-        ListedModel {
-            model: Model {
-                id: model_id.to_owned(),
-                name: name.to_owned(),
-                api: api.to_owned(),
-                provider: id.to_owned(),
-                base_url: Some(base_url.to_owned()),
-                compat: compat.clone(),
-                allows_anonymous: auth == "none",
-                reasoning: item.get("reasoning").and_then(Value::as_bool) == Some(true),
-                context_window,
-                max_tokens: limit("max_tokens", MAX_TOKENS),
-                ..Model::default()
-            },
-            name: name.to_owned(),
-            context_window,
-            image_input: false,
-            discovered: false,
-            published: Map::new(),
-        }
-    });
     Ok(CustomProvider {
-        models: models.collect(),
+        template: Model {
+            api: api.to_owned(),
+            provider: id.to_owned(),
+            base_url: Some(base_url.to_owned()),
+            compat,
+            allows_anonymous: auth == "none",
+            reasoning: item.get("reasoning").and_then(Value::as_bool) == Some(true),
+            ..Model::default()
+        },
+        limits: limits(item),
+        specs,
         row: Provider {
             id: id.to_owned(),
             display_name: text("name").unwrap_or(id).to_owned(),

@@ -167,6 +167,35 @@ impl Discoverer<'_> {
         }
     }
 
+    pub fn custom_listing(&self, id: &str) -> Option<Vec<DiscoveredModel>> {
+        let endpoint = self.catalog.endpoints(id).first()?;
+        let stored = (self.stored)(id);
+        let credential = self
+            .catalog
+            .lookup_credential(self.environment, stored.as_ref(), id);
+        let target = ListingTarget {
+            id: id.to_owned(),
+            wire: endpoint.wire.clone(),
+            base_url: endpoint.base_url.clone(),
+            models_url: models_url_for_base(
+                &endpoint.base_url,
+                "/v1/models",
+                endpoint.carries_version,
+                false,
+            ),
+            region: String::new(),
+            headers: self.catalog.resolve_headers(self.environment, id).ok()?,
+        };
+        let client = Client::builder().timeout(LISTING_FETCH_TIMEOUT).build();
+        let token = credential
+            .map(|credential| credential.key)
+            .unwrap_or_default();
+        let body = fetch_listing(client.ok().as_ref(), &target, &token).ok()?;
+        parse_model_listing(&body)
+            .ok()
+            .filter(|models| !models.is_empty())
+    }
+
     pub fn catalog_model(&self, id: &str, wire: &str, model_id: &str) -> Option<ListedModel> {
         if !self
             .catalog
