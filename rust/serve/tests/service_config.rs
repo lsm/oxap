@@ -265,17 +265,66 @@ fn each_agent_binding_serves_the_documents_adapters() {
 fn an_oxap_entry_needs_a_service_document_and_a_listed_model() {
     let registry = json!({"adapters": {"oxap": {"model": "a/b@c"}}});
     assert!(refused(&registry, &["--stdio"], 1).contains("service document"));
-    for (entry, why) in [
-        (json!({}), "unavailable: name a model"),
-        (
-            json!({"model": "nobody/openai-completions@none"}),
-            "does not list",
-        ),
-    ] {
-        let config = json!({"agent": {"stdio": "multi_session", "session_history": "h",
-                                      "adapters": {"oxap": entry}}});
-        let said = refused(&config, &[], 1);
-        assert!(said.contains(why), "{said}");
+    let config = json!({"agent": {"stdio": "multi_session", "session_history": "h",
+                                  "adapters": {"oxap": {"model": "nobody/openai-completions@none"}}}});
+    assert!(refused(&config, &[], 1).contains("does not list"));
+}
+
+fn opened_on(home: &Path, saved: Option<Value>) -> Vec<Value> {
+    if let Some(saved) = saved {
+        std::fs::create_dir(home.join(".oxap")).unwrap();
+        std::fs::write(home.join(".oxap/config.json"), saved.to_string()).unwrap();
+    }
+    let (base, _seen) = peers();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {
+            "saved": {"type": "oxap"},
+            "named": {"type": "oxap", "model": "openai/openai-completions@fixture"},
+        },
+    }});
+    let mut command = server(home, &config, &[]);
+    command
+        .env("OPENAI_API_KEY", "fixture")
+        .env("OPENAI_BASE_URL", &base);
+    let mut served = Served::start(command);
+    ["saved", "named"]
+        .iter()
+        .map(|adapter| {
+            let opening = envelope("session.open.request", json!({"session_id": adapter}));
+            served.ask("open", json!({"adapter": adapter, "request": opening}));
+            let opted = json!({"session_id": adapter, "allow_degraded_features": ["models.list"]});
+            served.ask("models", opted)["payload"]["current_model_id"].clone()
+        })
+        .collect()
+}
+
+#[test]
+fn a_served_native_session_with_no_model_opens_on_the_saved_default_under_the_one_its_entry_names()
+{
+    let home = tempfile::tempdir().unwrap();
+    let saved = json!({"model": "other", "provider": "openai", "api": "openai-completions"});
+    assert_eq!(
+        opened_on(home.path(), Some(saved)),
+        [
+            "openai/openai-completions@other",
+            "openai/openai-completions@fixture"
+        ]
+    );
+
+    let home = tempfile::tempdir().unwrap();
+    let moved = json!({"model": "other", "provider": "openai", "api": "openai-responses"});
+    assert_eq!(
+        opened_on(home.path(), Some(moved))[0],
+        "openai/openai-completions@other"
+    );
+
+    for saved in [None, Some(json!({"model": "gone", "provider": "openai"}))] {
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(
+            opened_on(home.path(), saved)[0],
+            "openai/openai-completions@fixture"
+        );
     }
 }
 
