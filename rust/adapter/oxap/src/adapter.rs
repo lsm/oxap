@@ -13,7 +13,7 @@ use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
     FEATURE_DELIVERY_QUEUE, FEATURE_MODELS_LIST, FEATURE_OPEN_REOPEN, FEATURE_TOOLS_LIST,
-    FEATURE_TOOL_SOURCES_ATTACH, PROFILE, VERSION,
+    FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, PROFILE, VERSION,
 };
 use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
@@ -230,6 +230,14 @@ fn admit(request: &OpenRequest) -> Result<(), Error> {
     refuse_unadvertised_settings(request, &descriptor().capabilities)
 }
 
+fn run_scoped() -> FeatureSupport {
+    FeatureSupport {
+        level: SupportLevel::NATIVE,
+        scope: "run".into(),
+        ..FeatureSupport::default()
+    }
+}
+
 fn descriptor() -> Descriptor {
     let features = NATIVE
         .map(|key| (key, SupportLevel::NATIVE, ""))
@@ -245,6 +253,7 @@ fn descriptor() -> Descriptor {
             (key.to_owned(), support)
         })
         .chain([(FEATURE_TOOL_SOURCES_ATTACH.to_owned(), attach_support())])
+        .chain([(FEATURE_TOOL_SELECTION.to_owned(), run_scoped())])
         .collect();
     Descriptor {
         capabilities: CapabilityDescriptor {

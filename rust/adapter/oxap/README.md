@@ -85,9 +85,16 @@ runs on `Config::model`. Zig does the same. A fixed `Config::api_key` belongs to
 the provider of `Config::model`, so a session on another provider's model does
 not send it and relies on `Config::get_api_key`.
 
+A submit's `tool_choice` limits the tools offered to the model for that run
+alone, attached ones included. A choice that is not the typed policy refuses the
+submit. A name outside the tool list is admitted and offers nothing, because the
+descriptor publishes no catalog and the validator then holds every name
+satisfiable; Zig refuses it. A call to a tool the run left out fails with
+`refused_by_policy` and does not run.
+
 Not connected yet, and not advertised: input requests, provided tools, steering,
-compaction on request, model switching, model and tool selection for one run,
-live settings, background tasks and reopening a saved session.
+compaction on request, model switching, model selection for one run, live
+settings, background tasks and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

@@ -28,6 +28,7 @@ pub struct RunEvents {
     sequence: u64,
     spent: LoopUsage,
     context_tokens: u64,
+    choice: Option<ToolChoice>,
 }
 
 impl RunEvents {
@@ -44,11 +45,17 @@ impl RunEvents {
             sequence: 0,
             spent: LoopUsage::default(),
             context_tokens: 0,
+            choice: None,
         }
     }
 
     pub fn with_catalog(mut self, catalog: Arc<[ToolDefinition]>) -> Self {
         self.catalog = catalog;
+        self
+    }
+
+    pub(crate) fn with_choice(mut self, choice: Option<ToolChoice>) -> Self {
+        self.choice = choice;
         self
     }
 
@@ -341,7 +348,11 @@ impl RunEvents {
     ) -> Envelope {
         if result.is_error {
             let error = ProtocolError {
-                code: "tool_failed".into(),
+                code: match self.choice.as_ref() {
+                    Some(choice) if !choice.permits(&call.name, &[], false) => "refused_by_policy",
+                    _ => "tool_failed",
+                }
+                .into(),
                 message: text.unwrap_or_else(|| "the tool failed".into()),
                 details: match result.details {
                     Some(Value::Object(details)) => details.into_iter().collect(),
