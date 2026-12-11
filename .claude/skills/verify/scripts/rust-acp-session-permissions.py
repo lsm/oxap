@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from rust_workspace import TARGET
 
 ROOT=Path(__file__).resolve().parents[4]
 spec=importlib.util.spec_from_file_location('outbound',Path(__file__).with_name('rust-acp-outbound.py'))
@@ -54,7 +55,7 @@ def main():
         for mode in ['resolve-cancel','resolve-close','pending-close','drop']:
             case=output/mode
             case.mkdir()
-            child=subprocess.Popen([str(ROOT/'rust/target/debug/examples/session_permission_ownership'),mode,sys.executable,'-u',str(agent),mode,str(case)],cwd=ROOT,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)
+            child=subprocess.Popen([str(TARGET/'debug/examples/session_permission_ownership'),mode,sys.executable,'-u',str(agent),mode,str(case)],cwd=ROOT,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)
             observations=[]
             communicated=False
             try:

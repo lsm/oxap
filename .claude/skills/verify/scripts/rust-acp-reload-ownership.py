@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import time
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('owner', Path(__file__).with_name('rust-acp-session-bridge.py'))
@@ -28,7 +29,7 @@ def main():
         case = output / mode
         case.mkdir()
         (case / 'native.json').write_text(json.dumps(dict(capabilities=dict(loadSession=True), result={}, quiet=True, history=320 if mode == 'cancel' else 0, blocked_reply=mode != 'cancel')))
-        consumer = subprocess.Popen([str(ROOT / 'rust/target/debug/examples/reload_owner'), mode, sys.executable, str(agent), str(case)], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        consumer = subprocess.Popen([str(TARGET / 'debug/examples/reload_owner'), mode, sys.executable, str(agent), str(case)], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         phases, counts = [], {}
         completed = False
 

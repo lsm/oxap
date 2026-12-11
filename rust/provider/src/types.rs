@@ -1,6 +1,9 @@
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::azure::AZURE_OPENAI_RESPONSES_API;
+use crate::responses::{OPENAI_CODEX_RESPONSES_API, OPENAI_RESPONSES_API};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     System,
@@ -227,4 +230,20 @@ pub struct Model {
     pub context_window: u32,
     pub max_tokens: u32,
     pub cost: Cost,
+}
+
+impl Model {
+    pub fn wire(&self) -> Option<&'static str> {
+        match self.api.as_str() {
+            "openai-completions" => Some("openai-chat-completions"),
+            "anthropic-messages" => Some("anthropic-messages"),
+            OPENAI_RESPONSES_API | AZURE_OPENAI_RESPONSES_API | OPENAI_CODEX_RESPONSES_API => {
+                Some(OPENAI_RESPONSES_API)
+            }
+            "google-generative-ai" => Some("other:google-generative-ai"),
+            "google-gemini-cli" => Some("other:google-gemini-cli"),
+            "ollama" => Some("other:ollama-chat"),
+            _ => None,
+        }
+    }
 }

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('ownership', Path(__file__).with_name('rust-acp-session-bridge.py'))
@@ -71,7 +72,7 @@ def main():
         for mode in ['complete', 'overflow', 'drop', 'abort-close', 'cancel-close', 'cancel-admission', 'close-admission', 'default-close-admission']:
             case = output/mode
             case.mkdir()
-            child = subprocess.Popen([str(ROOT/'rust/target/debug/examples/submit_owner'), mode, sys.executable, '-u', str(agent), mode, str(case)],
+            child = subprocess.Popen([str(TARGET/'debug/examples/submit_owner'), mode, sys.executable, '-u', str(agent), mode, str(case)],
                                      cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
             phases, counts = [], {}
             def phase(name):
@@ -158,7 +159,7 @@ def main():
     run(['go','build','-o',str(output/'goxap'),'./go/cmd/goxap'], output/'goxap-build.log')
     run(['cargo','build','--manifest-path','rust/Cargo.toml','-p','oxap-validation','--example','validate'], output/'validator-build.log')
     trace = str(output/'complete/trace.json')
-    for name, command in [('go',[str(output/'goxap'),'validate']), ('rust',[str(ROOT/'rust/target/debug/examples/validate')]), ('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
+    for name, command in [('go',[str(output/'goxap'),'validate']), ('rust',[str(TARGET/'debug/examples/validate')]), ('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
         run(command+[trace], output/f'validate-{name}.log')
     print(f'PASS normal Rust submit trace accepted by all three validators. Evidence: {output}', flush=True)
 

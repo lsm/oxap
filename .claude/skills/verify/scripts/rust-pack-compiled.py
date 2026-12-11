@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import runpy
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 RESOURCES = runpy.run_path(str(Path(__file__).with_name("rust-pack-resources.py")))
@@ -51,12 +52,13 @@ def main():
         '[package]\nname="pack-compiled-consumer"\nversion="0.0.0"\nedition="2021"\n'
         f'[dependencies]\noxap-validation={{path={json.dumps(str(ROOT / "rust/validation"))}}}\nserde_json="1"\n')
     (project / "src/main.rs").write_text(CONSUMER)
-    build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(ROOT / "rust/target")], "consumer-build")
+    pin(project)
+    build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(TARGET)], "consumer-build")
     assert build.returncode == 0, build.stderr
     goxap = output / "goxap"
     build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], "go-build")
     assert build.returncode == 0, build.stderr
-    consumer = ROOT / "rust/target/debug/pack-compiled-consumer"
+    consumer = TARGET / "debug/pack-compiled-consumer"
     manifest = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
     core = ROOT / "fixtures/valid/core-completed.json"
     cases = []

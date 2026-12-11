@@ -2,6 +2,8 @@
 
 #[path = "session/mcp.rs"]
 mod mcp;
+#[path = "session/models.rs"]
+mod models;
 #[path = "session/shell.rs"]
 mod shell;
 mod support;

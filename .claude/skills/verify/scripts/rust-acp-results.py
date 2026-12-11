@@ -7,6 +7,7 @@ from pathlib import Path
 import signal
 import sys
 import tempfile
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('peer', Path(__file__).with_name('rust-acp-text.py'))
@@ -309,7 +310,8 @@ def main():
     dependencies='\n'.join(f'{name}={{path={json.dumps(str(ROOT/path))}}}' for name,path in [
         ('oxap-adapter-acp','rust/adapter/acp'),('oxap-adapter','rust/adapter'),('oxap-protocol','rust/protocol')])
     (source/'Cargo.toml').write_text('[package]\nname="acp-result-consumer"\nversion="0.0.0"\nedition="2021"\n[dependencies]\nfutures="0.3"\nserde_json="1"\n'+dependencies+'\n')
-    peer.run(['cargo','build','--offline','--manifest-path',str(source/'Cargo.toml'),'--target-dir',str(ROOT/'rust/target')],output/'rust-build.log')
+    pin(source)
+    peer.run(['cargo','build','--offline','--manifest-path',str(source/'Cargo.toml'),'--target-dir',str(TARGET)],output/'rust-build.log')
     (output/'reference.go').write_text(GO)
     peer.run(['gofmt','-w',str(output/'reference.go')],output/'gofmt.log')
     peer.run(['go','build','-o',str(output/'reference'),str(output/'reference.go')],output/'go-build.log')
@@ -343,7 +345,7 @@ def main():
             case=output/name
             case.mkdir()
             results,wires={},{}
-            for language,binary in [('rust',ROOT/'rust/target/debug/acp-result-consumer'),('go',output/'reference')]:
+            for language,binary in [('rust',TARGET/'debug/acp-result-consumer'),('go',output/'reference')]:
                 directory=case/language
                 directory.mkdir()
                 (directory/'scenario.json').write_text(json.dumps(scenario))
@@ -380,7 +382,7 @@ def main():
                 trace.extend(prefix+turn['events'])
             path=case/'trace.json'
             path.write_text(json.dumps(trace,ensure_ascii=False,indent=2))
-            for language,command in [('go',[str(output/'goxap'),'validate']),('rust',[str(ROOT/'rust/target/debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
+            for language,command in [('go',[str(output/'goxap'),'validate']),('rust',[str(TARGET/'debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
                 peer.run(command+[str(path)],case/f'validate-{language}.log')
             print(f'PASS {name}: public Go/Rust results and native frames agree, three validators accept Rust trace, children reaped',flush=True)
     print(f'PASS public {arguments.suite} mapping. Comparison normalizes wall-clock timestamps and the declared staged capability revision. Raw outputs retained at {output}',flush=True)

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import signal
 import sys
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('settings', Path(__file__).with_name('rust-acp-opening-config.py'))
@@ -230,7 +231,7 @@ def main():
     for name,(request,native,expected) in scenarios().items():
         case=output/name;case.mkdir()
         observed,wires={},{}
-        for language,binary in [('rust',ROOT/'rust/target/debug/examples/attachments'),('go',output/'reference')]:
+        for language,binary in [('rust',TARGET/'debug/examples/attachments'),('go',output/'reference')]:
             directory=case/language;directory.mkdir()
             (directory/'native.json').write_text(json.dumps(native))
             data=dict(environment=[],python=sys.executable,agent=str(agent),case=str(directory));data.update(copy.deepcopy(request))
@@ -260,7 +261,7 @@ def main():
         for index,frames in traces(observed['rust'],request):
             validated += 1
             path=case/f'trace-{index}.json';path.write_text(json.dumps(frames,ensure_ascii=False,indent=2))
-            for language,command in [('go',[str(output/'goxap'),'validate']),('rust',[str(ROOT/'rust/target/debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
+            for language,command in [('go',[str(output/'goxap'),'validate']),('rust',[str(TARGET/'debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
                 peer.run(command+[str(path)],case/f'validate-{index}-{language}.log')
         if name=='captured':
             host=[item['frame'] for item in wires['rust'] if item['from']=='host']

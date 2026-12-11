@@ -5,6 +5,7 @@ import copy
 import importlib.util
 import json
 from pathlib import Path
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location("validator_builds", Path(__file__).with_name("rust-tool-catalog.py"))
@@ -84,7 +85,7 @@ def replay(language, output, name, case):
     path.write_text(json.dumps(trace, ensure_ascii=False, indent=2) + "\n")
     command = {
         "go": [str(output / "goxap"), "validate", "--format", "json"],
-        "rust": [str(ROOT / "rust/target/debug/examples/validate")],
+        "rust": [str(TARGET / "debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],
     }[language]
     result = common.run(command + [str(path)], output, name)

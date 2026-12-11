@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import signal
 import sys
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('results', Path(__file__).with_name('rust-acp-results.py'))
@@ -160,7 +161,7 @@ def main():
         case = output / name
         case.mkdir()
         observed, wires = {}, {}
-        for language, binary in [('rust', ROOT / 'rust/target/debug/examples/live_config'), ('go', output / 'reference')]:
+        for language, binary in [('rust', TARGET / 'debug/examples/live_config'), ('go', output / 'reference')]:
             directory = case / language
             directory.mkdir()
             (directory / 'opened.json').write_text(json.dumps([model('old', 'sol')]))
@@ -182,7 +183,7 @@ def main():
         trace_path = case / 'trace.json'
         trace_path.write_text(json.dumps(trace(observed['rust'])))
         for validator, command in [('go', [str(output / 'goxap'), 'validate']),
-                                   ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]),
+                                   ('rust', [str(TARGET / 'debug/examples/validate')]),
                                    ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate'])]:
             peer.run(command + [str(trace_path)], case / f'{validator}-validation.log')
         print(f'PASS {name}: public Go/Rust snapshots, events and parsed native wire agree; children reaped; three validators accept trace', flush=True)

@@ -6,8 +6,9 @@ use crossbeam_channel::{select, Receiver, Sender};
 use oxap_adapter::journal::Journal;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
-    refuse_unadvertised_controls, BoxFuture, Error, EventStream, InteractionResolution, Recovery,
-    ResumeRequest, Session as SessionContract, SubmitRequest, ToolCatalog, ToolLister,
+    refuse_unadvertised_controls, BoxFuture, Catalog, Error, EventStream, InteractionResolution,
+    ModelLister, Recovery, ResumeRequest, Session as SessionContract, SubmitRequest, ToolCatalog,
+    ToolLister,
 };
 use oxap_agent::{Cancel, Compaction, Config, Event, Run as LoopRun, Termination};
 use oxap_protocol::*;
@@ -17,7 +18,7 @@ use oxap_provider::{
 };
 use oxap_tools::permission::Approval;
 
-use crate::adapter::{unadvertised, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
+use crate::adapter::{unadvertised, Adapter, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
 use crate::permission::{decide, Ask};
 use crate::tools::SessionTools;
 use crate::{RunEvents, CAPABILITY_REVISION};
@@ -154,6 +155,7 @@ struct Shared {
     responder: ParticipantId,
     asked: Receiver<Ask>,
     model_id: String,
+    models: Vec<Model>,
     agent: Config,
     tools: SessionTools,
     execute: Execute,
@@ -172,11 +174,12 @@ impl Session {
         agent: Config,
         tools: SessionTools,
         asked: Receiver<Ask>,
-        execute: Execute,
-        runtime: Runtime,
+        host: &Adapter,
     ) -> Self {
+        let runtime = host.runtime.clone();
         Self(Arc::new(Shared {
             model_id: model_ref(&agent.model),
+            models: host.catalog(),
             agent: Config {
                 session_id: Some(id.as_str().to_owned()),
                 ..agent
@@ -185,7 +188,7 @@ impl Session {
             responder,
             tools,
             asked,
-            execute,
+            execute: host.execute.clone(),
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             state: Mutex::new(State {
@@ -555,6 +558,38 @@ impl Shared {
         Ok(())
     }
 
+    fn list_models(&self, request: ModelsRequest) -> Result<Catalog, Error> {
+        if self.lock().closed {
+            return Err(Error::SessionClosed);
+        }
+        if !request.session_id.as_str().is_empty() && request.session_id != self.id {
+            return Err(Error::InvalidSubmission);
+        }
+        if !request.allows_degraded(FEATURE_MODELS_LIST) {
+            return Err(Error::DegradedControl(FEATURE_MODELS_LIST.into()));
+        }
+        let listed = self.models.iter().filter_map(|model| {
+            let id = model_ref(model);
+            (!id.is_empty()).then(|| ModelDescriptor {
+                default: id == self.model_id,
+                id,
+                display_name: model.name.clone(),
+                provider_id: model.provider.clone(),
+                context_window: model.context_window.into(),
+                ..ModelDescriptor::default()
+            })
+        });
+        Ok(Catalog {
+            revision: CAPABILITY_REVISION.into(),
+            models: ModelsResponse {
+                session_id: self.id.clone(),
+                current_model_id: self.model_id.clone(),
+                models: listed.collect(),
+                ..ModelsResponse::default()
+            },
+        })
+    }
+
     fn list_tools(&self, request: ToolsListRequest) -> Result<ToolCatalog, Error> {
         if self.lock().closed {
             return Err(Error::SessionClosed);
@@ -604,6 +639,16 @@ impl SessionContract for Session {
 
     fn tool_lister(&self) -> Option<&dyn ToolLister> {
         Some(self)
+    }
+
+    fn model_lister(&self) -> Option<&dyn ModelLister> {
+        Some(self)
+    }
+}
+
+impl ModelLister for Session {
+    fn models(&self, request: ModelsRequest) -> BoxFuture<'_, Catalog> {
+        Box::pin(async move { self.0.list_models(request) })
     }
 }
 
@@ -704,7 +749,7 @@ fn user_text(messages: &[Message]) -> String {
     texts.join("\n\n")
 }
 
-fn model_ref(model: &Model) -> String {
+pub fn model_ref(model: &Model) -> String {
     let refused = |part: &str| part.is_empty() || part.contains(['/', '@', '%']);
     if refused(&model.provider) || refused(&model.api) || model.id.is_empty() {
         return String::new();

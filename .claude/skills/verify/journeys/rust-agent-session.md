@@ -1,8 +1,9 @@
 # Rust agent session
 
 `oxap_adapter_oxap::Adapter` opens sessions over the native Rust agent loop and
-runs their submits in order, the Rust counterpart of `zig/src/adapter/oxap`. No
-endpoint serves it yet, so this journey drives it through the adapter contract.
+runs their submits in order, the Rust counterpart of `zig/src/adapter/oxap`.
+This journey drives it through the adapter contract;
+`rust-served-native-session.md` drives it through the Rust server.
 
 Run from the repository root:
 

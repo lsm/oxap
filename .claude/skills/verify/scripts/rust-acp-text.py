@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 RUST = r'''use std::io::Read;
@@ -348,7 +349,8 @@ def main():
     dependencies = '\n'.join(f'{name}={{path={json.dumps(str(ROOT/path))}}}' for name,path in [
         ('oxap-adapter-acp','rust/adapter/acp'),('oxap-adapter','rust/adapter'),('oxap-protocol','rust/protocol')])
     (consumer/'Cargo.toml').write_text('[package]\nname="text-engine-consumer"\nversion="0.0.0"\nedition="2021"\n[dependencies]\nfutures="0.3"\nserde_json="1"\ncrossbeam-channel="0.5"\n'+dependencies+'\n')
-    run(['cargo','build','--offline','--manifest-path',str(consumer/'Cargo.toml'),'--target-dir',str(ROOT/'rust/target')], output/'rust-build.log')
+    pin(consumer)
+    run(['cargo','build','--offline','--manifest-path',str(consumer/'Cargo.toml'),'--target-dir',str(TARGET)], output/'rust-build.log')
     (output/'reference.go').write_text(GO)
     run(['go','build','-o',str(output/'go-reference'),str(output/'reference.go')], output/'go-build.log')
     run(['go','build','-o',str(output/'goxap'),'./go/cmd/goxap'], output/'goxap-build.log')
@@ -363,7 +365,7 @@ def main():
             request={'path':sys.executable,'args':['-u',str(fake),mode,str(case)],'mode':mode,'case':str(case)}
             (case/'input.json').write_text(json.dumps(request))
             results, wires = {}, {}
-            for name, binary in [('rust',ROOT/'rust/target/debug/text-engine-consumer'),('go',output/'go-reference')]:
+            for name, binary in [('rust',TARGET/'debug/text-engine-consumer'),('go',output/'go-reference')]:
                 wire=case/'wire.jsonl'
                 if wire.exists(): wire.unlink()
                 try:

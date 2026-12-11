@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import time
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('owner', Path(__file__).with_name('rust-acp-session-bridge.py'))
@@ -31,7 +32,7 @@ def main():
         if mode == 'request-partial':
             data['options'] = [dict(id='blob', type='select', options=[dict(value='x' * (2 * 1024 * 1024))])]
         (case / 'native.json').write_text(json.dumps(data))
-        consumer = subprocess.Popen([str(ROOT / 'rust/target/debug/examples/opening_config_owner'), mode, sys.executable, str(agent), str(case)], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        consumer = subprocess.Popen([str(TARGET / 'debug/examples/opening_config_owner'), mode, sys.executable, str(agent), str(case)], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         phases, counts = [], {}
         completed = False
 

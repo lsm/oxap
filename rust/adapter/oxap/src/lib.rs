@@ -11,6 +11,7 @@ mod tools;
 pub use adapter::Adapter;
 pub use permission::PermissionMode;
 pub use projection::RunEvents;
+pub use session::model_ref;
 
 pub const ENDPOINT_ID: &str = "oxap.agent";
 pub const CAPABILITY_REVISION: &str = "oxap-agent-rust-v1";

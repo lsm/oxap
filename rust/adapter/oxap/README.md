@@ -1,7 +1,9 @@
 # oxap-adapter-oxap
 
 The OXAP adapter over the native Rust agent loop in `oxap-agent`, the Rust
-counterpart of `zig/src/adapter/oxap`. No endpoint serves it yet.
+counterpart of `zig/src/adapter/oxap`. `oxap-rust-hub serve --config F` serves
+it for a service document's type `oxap` entry; see
+[Service configuration](../../../drafts/cli.md#service-configuration-for-02).
 
 `Adapter::new` takes the loop's `Config` and a function that runs a tool call.
 That function also gets the run's `Cancel`, so a long call can stop early.
@@ -75,9 +77,21 @@ The tool list and the session state name the source of every tool, `oxap` for
 the host's own. Zig also gives its own tools a title; the Rust loop's `Tool` has
 none, so only attached tools carry one here.
 
-Not connected yet, and not advertised: input requests, provided tools, the model
-list, steering, compaction on request, model and tool selection, live settings,
-background tasks and reopening a saved session.
+`Adapter::with_models` gives the catalog a session lists, `models.list`, which is
+degraded because it never changes while the process runs, so a request must opt
+in. Each model is listed by its reference, `provider/api@id`, and the session's
+own is the default. `Config::model` belongs to the catalog even when
+`with_models` omits it: it is listed first and an open may name it. The `model` in the `oxap` metadata of an open names the
+model the session runs on, by that reference or by its provider wire as the
+provider profile names it, such as `local/openai-chat-completions@m`; a model
+outside the catalog refuses the open with `ModelNotFound`. Without it the session
+runs on `Config::model`. Zig does the same. A fixed `Config::api_key` belongs to
+the provider of `Config::model`, so a session on another provider's model does
+not send it and relies on `Config::get_api_key`.
+
+Not connected yet, and not advertised: input requests, provided tools, steering,
+compaction on request, model switching, model and tool selection for one run,
+live settings, background tasks and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = r'''use futures::StreamExt;
@@ -121,9 +122,10 @@ def main():
         + f'oxap-sdk={{path={json.dumps(str(ROOT / "rust/sdk"))}}}\n')
     run(["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-sdk",
          "--bin", "oxap-protocol-fake"], output, "fixture-build")
+    pin(consumer)
     run(["cargo", "build", "--offline", "--manifest-path", str(consumer / "Cargo.toml"),
-         "--target-dir", str(ROOT / "rust/target")], output, "consumer-build")
-    fixture = ROOT / "rust/target/debug/oxap-protocol-fake"
+         "--target-dir", str(TARGET)], output, "consumer-build")
+    fixture = TARGET / "debug/oxap-protocol-fake"
     delayed_fixture = output / "delayed-fixture"
     delayed_fixture.write_text(f"#!{sys.executable}\nimport os, sys, time\n"
                                "time.sleep(2)\n"
@@ -140,7 +142,7 @@ def main():
         (output / f"{index}.input").write_text(raw)
         command = delayed_fixture if index == 0 else fixture
         began = time.monotonic()
-        values = json.loads(run([str(ROOT / "rust/target/debug/usage-consumer"),
+        values = json.loads(run([str(TARGET / "debug/usage-consumer"),
                                  str(command), raw],
                                 output, str(index)))
         if index == 0:
@@ -154,8 +156,8 @@ def main():
         print(f"public Rust consumer {raw}: {values}", flush=True)
     for index, raw in enumerate(["null", '{"input_tokens":null}', '{"input_tokens":-1}', '{"total_tokens":"3"}',
                                  '{"output_tokens":18446744073709551616}', "[]"]):
-        values = json.loads(run([str(ROOT / "rust/target/debug/usage-consumer"),
-                                 str(ROOT / "rust/target/debug/oxap-protocol-fake"), raw],
+        values = json.loads(run([str(TARGET / "debug/usage-consumer"),
+                                 str(TARGET / "debug/oxap-protocol-fake"), raw],
                                 output, f"invalid-{index}"))
         assert len(values) == 4 and all(value.get("error") == "malformed_response" for value in values), values
         print(f"public Rust consumer rejects {raw}: {values}", flush=True)

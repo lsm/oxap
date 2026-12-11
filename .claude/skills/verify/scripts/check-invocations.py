@@ -32,3 +32,17 @@ with tempfile.TemporaryDirectory(prefix="oap-check-invocations-") as temporary:
         assert len(logs) == 1 and "runner-reached-go" in logs[0].read_text(), (invocation, logs)
         assert "EXIT: 73" in logs[0].read_text(), invocation
         print(f"PASS: {invocation}: first check reached, exit 73 preserved and logged")
+    old = root / "old-python"
+    old.mkdir()
+    for name in ["python3", "python3.11", "python3.12", "python3.13", "python3.14"]:
+        stub = old / name
+        stub.write_text("#!/bin/bash\nexit 1\n")
+        stub.chmod(0o755)
+    environment = dict(os.environ, PATH=os.pathsep.join([str(old), str(binary), os.environ["PATH"]]),
+                       TMPDIR=str(old))
+    environment.pop("OXAP_VERIFY_ARTIFACTS", None)
+    result = subprocess.run(["bash", str(scripts / "check.sh")], cwd=root, env=environment,
+                            capture_output=True, text=True, timeout=15)
+    assert result.returncode != 0 and "Python 3.11 or newer" in result.stdout + result.stderr, result
+    assert "runner-reached-go" not in result.stdout, result.stdout
+    print("PASS: no Python 3.11 or newer on PATH stops the runner before its first check")

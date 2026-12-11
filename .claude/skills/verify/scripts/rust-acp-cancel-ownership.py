@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('permissions', Path(__file__).with_name('rust-acp-session-permissions.py'))
@@ -31,7 +32,7 @@ def main():
             case = output/mode
             case.mkdir()
             gate = mode.startswith('cancel-gate')
-            command = [str(ROOT/'rust/target/debug/examples/session_permission_ownership'), mode, sys.executable, '-u', str(agent), 'gate' if gate else 'resolve-cancel', str(case)]
+            command = [str(TARGET/'debug/examples/session_permission_ownership'), mode, sys.executable, '-u', str(agent), 'gate' if gate else 'resolve-cancel', str(case)]
             child = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
             observations = []
             communicated = False
