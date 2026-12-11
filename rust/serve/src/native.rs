@@ -31,7 +31,7 @@ pub(crate) fn adapter(
     use oxap_provider::{ContentPart, TextPart, ToolResult};
     use oxap_tools::{mcp::ServerConfig, permission, tool};
 
-    served.wait(0, std::time::Duration::from_secs(30));
+    while served.wait(0, std::time::Duration::from_secs(30)) == 0 {}
     let runner = served.runner();
     let listed: Vec<_> = runner.models.iter().map(|listed| &listed.model).collect();
     let model = if model.is_empty() {
