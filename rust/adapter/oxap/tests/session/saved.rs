@@ -341,3 +341,54 @@ fn a_requested_compaction_is_saved_as_zig_saves_one_outside_a_run() {
         [r#"user: "and now""#, r#"assistant: "again""#, ended]
     );
 }
+
+#[test]
+fn an_input_the_model_never_fit_is_left_out_and_any_other_failure_keeps_it() {
+    let not_kept = "the new input did not fit the model's context window and was not kept";
+    let cases = [
+        ("saved-dropped", "prompt is too long".to_string(), false),
+        ("saved-quoted", format!("provider said: {not_kept}"), true),
+        ("saved-refused", "invalid api key".to_string(), true),
+    ];
+    for (name, reason, kept) in cases {
+        let store = store(name);
+        let refused = Turn::Reply(vec![Event::Error { reason }]);
+        let adapter = adapter(config(vec![refused, answers("small")]));
+        let adapter = adapter.with_session_store(&store);
+        let session = open(&adapter);
+        run(&adapter, session.as_ref(), "oversized", "submit-1");
+        run(&adapter, session.as_ref(), "short", "submit-2");
+
+        let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+        let said: Vec<String> = text
+            .lines()
+            .map(|line| said(&serde_json::from_str(line).unwrap()))
+            .collect();
+        assert_eq!(
+            said.contains(&r#"user: "oversized""#.to_string()),
+            kept,
+            "{name}: {said:?}"
+        );
+        let last_input = said.iter().rfind(|line| line.starts_with("user:"));
+        assert_eq!(last_input.unwrap(), r#"user: "short""#);
+    }
+}
+
+#[test]
+fn a_reply_without_output_is_saved_when_the_index_cannot_be_read() {
+    let store = store("saved-unreadable-quiet");
+    std::fs::create_dir_all(&store).unwrap();
+    std::fs::write(store.join("session-1.meta.json"), "{\"title\":").unwrap();
+    let quiet = Turn::Reply(vec![done(StopReason::Stop, "done")]);
+    let adapter = adapter(config(vec![quiet])).with_session_store(&store);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "hi", "submit-1");
+
+    let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+    let said: Vec<String> = text
+        .lines()
+        .map(|line| said(&serde_json::from_str(line).unwrap()))
+        .collect();
+    let ended = r#"agent_end: "completed""#;
+    assert_eq!(said, [r#"user: "hi""#, r#"assistant: "done""#, ended]);
+}
