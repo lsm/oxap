@@ -40,6 +40,18 @@ fn a_provider_file_the_zig_loader_refuses_is_refused_whole() {
             ConfigError::InvalidBaseUrl,
         ),
         (
+            json!([{"id": "a", "base_url": "http://user:secret@127.0.0.1:1"}]),
+            ConfigError::InvalidBaseUrl,
+        ),
+        (
+            json!([{"id": "a", "base_url": "http://127.0.0.1:1/api?token=secret"}]),
+            ConfigError::InvalidBaseUrl,
+        ),
+        (
+            json!([{"id": "a", "base_url": "http://127.0.0.1:1/api#secret"}]),
+            ConfigError::InvalidBaseUrl,
+        ),
+        (
             json!([{"id": "a", "base_url": base, "api": "ollama"}]),
             ConfigError::UnsupportedApi,
         ),
