@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{bounded, SendError, Sender};
+use crossbeam_channel::{bounded, SendError, SendTimeoutError, Sender};
 
 use oxap_adapter::{NativeTurn, TranscriptItem};
 use oxap_agent::{compacted_history, Compaction, Event, Termination, INPUT_DROPPED};
@@ -46,14 +46,16 @@ impl Store {
         }
     }
 
-    pub(crate) fn flush(&self) {
+    pub(crate) fn flush(&self) -> bool {
         let by = Instant::now() + FLUSH_WAIT;
         let (done, written) = bounded(1);
         let barrier: Queued = Box::new(move || {
             let _or_the_flusher_gave_up = done.send(());
         });
-        if self.writes.send_deadline(barrier, by).is_ok() {
-            let _or_the_records_land_later = written.recv_deadline(by);
+        match self.writes.send_deadline(barrier, by) {
+            Ok(()) => written.recv_deadline(by).is_ok(),
+            Err(SendTimeoutError::Disconnected(_)) => true,
+            Err(SendTimeoutError::Timeout(_)) => false,
         }
     }
 }
@@ -412,6 +414,10 @@ pub(crate) fn entries(dir: &Path, id: &str) -> io::Result<Vec<TranscriptItem>> {
         replay.apply(offset, &record);
     }
     Ok(replay.items)
+}
+
+pub(crate) fn conversation(dir: &Path, id: &str) -> bool {
+    matches!(load(dir, id), Ok(Some(history)) if !history.is_empty())
 }
 
 pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {

@@ -182,6 +182,9 @@ impl Adapter {
     }
 }
 
+const WRITES_BEHIND: &str =
+    "the session store has not written what was queued before this reopen; retry once it has";
+
 impl AdapterContract for Adapter {
     fn probe(&self) -> BoxFuture<'_, Descriptor> {
         Box::pin(async { Ok(descriptor(self.session_store.is_some())) })
@@ -204,11 +207,16 @@ impl AdapterContract for Adapter {
             }
             let saved = match (&self.session_store, request.reopen) {
                 (Some(store), true) => {
-                    store.flush();
+                    if !store.flush() {
+                        return Err(Error::Harness(WRITES_BEHIND.into()));
+                    }
                     match saved::load(&store.dir, id.as_str()) {
                         Ok(Some(history)) => Some(history),
                         _ => return Err(Error::UnknownSession(id)),
                     }
+                }
+                (Some(store), false) if saved::conversation(&store.dir, id.as_str()) => {
+                    return Err(Error::InvalidRequest);
                 }
                 _ => None,
             };

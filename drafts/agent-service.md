@@ -879,7 +879,12 @@ read indefinitely. Two more differences follow Decision 0040 where Zig does not:
 reopen runs on the model the binding recorded, and is refused `model_not_found`
 when the catalog no longer lists it; and `work.start` adopting a saved session by
 its native id opens it under that id, where Zig refuses a reopen naming no session.
-A reopen naming neither is refused `unknown_session`, as in Zig. A dropped
+A reopen naming neither is refused `unknown_session`, as in Zig. A reopen
+whose wait for earlier queued records runs out is refused rather than loaded
+from a transcript that may be missing them, and a fresh open under the id of a
+saved conversation is refused `invalid_request` instead of appending to it;
+Zig waits without a bound and appends. Restoring a reopened session's settings
+and reopening a session that never ran are open in both trees (#2481). A dropped
 session that was closed first does not wait again, and a streamed delta is
 queued to the writer only while a user message waits for the run to keep it,
 so a long reply cannot fill the queue while a session file is held.
@@ -892,6 +897,8 @@ Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`,
 `a_reopen_runs_on_the_model_its_binding_recorded_and_is_refused_when_it_is_gone`,
 `an_adopted_native_session_loads_and_keeps_saving_under_its_native_id`,
 `a_reopen_naming_no_session_is_refused_and_opens_no_saved_one`,
+`a_reopen_is_refused_while_earlier_writes_wait_on_a_held_file_and_loads_once_they_land`,
+`a_fresh_open_under_the_id_of_a_saved_session_is_refused`,
 `a_long_streamed_reply_ends_while_the_session_file_is_held`,
 `a_closed_session_drops_without_waiting_on_a_held_file_again`,
 `a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved`,
