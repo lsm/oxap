@@ -165,8 +165,15 @@ policy the session's model cannot measure is refused naming
 threshold, the loop summarizes it with the run's model, key and session id and
 goes on from the summary. A session opened without a policy does not compact.
 
+A session owns its background `Shell` jobs: a `Shell` call with
+`run_in_background` starts a job that outlives the call, `ShellJob` reports or
+kills it, and closing or dropping the session ends every job and what it
+started. A foreground `Shell` call still goes to the host's executor.
+
 Not connected yet, and not advertised: provided tools, compaction on request,
-background tasks and reopening a saved session.
+session task events, task output and cancel, a run a finished job starts (a
+`ShellJob` `wake_on` rule is kept but wakes nothing), and reopening a saved
+session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

@@ -686,8 +686,10 @@ impl Shared {
     }
 
     fn run_tool(&self, call: &ToolCall, cancel: &Cancel) -> ToolResult {
-        let execute =
-            || execute_job(&self.jobs, call).unwrap_or_else(|| (self.execute)(call, cancel));
+        let execute = || {
+            execute_job(&self.jobs, call, &|| cancel.is_cancelled())
+                .unwrap_or_else(|| (self.execute)(call, cancel))
+        };
         catch_unwind(AssertUnwindSafe(execute)).unwrap_or_else(|_| ToolResult {
             parts: vec![LoopPart::Text(TextPart {
                 text: format!("the tool {:?} panicked", call.name),
