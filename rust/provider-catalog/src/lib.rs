@@ -103,6 +103,10 @@ pub struct Provider {
     pub oauth_origin: Option<OAuthOrigin>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub docs: String,
+    #[serde(skip)]
+    pub withholds_stored: bool,
+    #[serde(skip)]
+    pub forwards_stored: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,6 +134,8 @@ pub struct Endpoint {
     pub carries_version: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session_header: String,
+    #[serde(skip)]
+    pub catalogued_carries_version: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

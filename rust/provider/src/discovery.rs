@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use oxap_provider_catalog::{
     global_base_url, models_url_for_base, normalize_versioned_base_url, overridden_wire,
-    uses_versioned_route, Catalog, EnvironmentValue, Source, StoredCredential, LOADER_WIRES,
+    uses_versioned_route, Catalog, Credential, EnvironmentValue, Source, StoredCredential,
+    LOADER_WIRES,
 };
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_ENCODING};
@@ -109,10 +110,20 @@ impl Discoverer<'_> {
             return;
         };
         let stored = (self.stored)(self.catalog.credential_key(id)).or_else(|| (self.stored)(id));
-        let Some(credential) =
-            self.catalog
-                .lookup_credential(self.environment, stored.as_ref(), id)
-        else {
+        let withheld = self
+            .catalog
+            .provider(id)
+            .is_some_and(|row| row.withholds_stored);
+        let found = self
+            .catalog
+            .lookup_credential(self.environment, stored.as_ref(), id);
+        let Some(credential) = found.or_else(|| {
+            withheld.then(|| Credential {
+                key: String::new(),
+                source: Source::None,
+                name: id.into(),
+            })
+        }) else {
             return;
         };
         if id == "anthropic"
@@ -229,12 +240,16 @@ impl Discoverer<'_> {
 
     fn target(&self, id: &str) -> Option<ListingTarget> {
         let region = self.catalog.resolve_region(self.environment, id);
-        let mut target = catalog_target(self.catalog, id, &region, "")?;
+        let moved = overridden_wire(id);
+        let overridden = self.catalog.endpoints(id).iter().any(|endpoint| {
+            endpoint.wire == moved && endpoint.catalogued_carries_version.is_some()
+        });
+        let wanted = if overridden { moved } else { "" };
+        let mut target = catalog_target(self.catalog, id, &region, wanted)?;
         let mut base = self.base_override(id, &target.wire);
         if base.is_empty() || base == target.base_url {
             return Some(target);
         }
-        let moved = overridden_wire(id);
         if !moved.is_empty() && moved != target.wire {
             if let Some(retargeted) = catalog_target(self.catalog, id, &region, moved) {
                 target = retargeted;

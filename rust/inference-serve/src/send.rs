@@ -206,13 +206,22 @@ impl Runner {
         };
         let stored_copilot = stored_oauth && model.provider == COPILOT;
         let stored_codex = stored_oauth && model.provider == CODEX;
-        let credential_url = if stored_copilot { &url } else { base_url };
+        let forwarded = self
+            .catalog
+            .oauth_origin(&model.provider)
+            .and_then(|origin| origin.exact.first())
+            .filter(|_| self.catalog.forwards_login_to(&model.provider, base_url));
+        let credential_url = match forwarded {
+            Some(catalogued) => catalogued.as_str(),
+            None if stored_copilot => &url,
+            None => base_url,
+        };
         let mut account = self.codex_account_id.clone();
         let resolve_login = |rejected: Option<&str>| match model.provider.as_str() {
             CODEX if stored_codex => self
                 .codex_credential
                 .as_ref()
-                .map(|renew| renew(base_url, rejected)),
+                .map(|renew| renew(credential_url, rejected)),
             COPILOT if stored_copilot => self
                 .copilot_credential
                 .as_ref()

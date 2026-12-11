@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use oxap_provider_catalog::{
-    normalize_versioned_base_url, Catalog, Endpoint, EnvironmentValue, HeaderValue, Provider,
+    global_base_url, normalize_versioned_base_url, overridden_wire, Catalog, Endpoint,
+    EnvironmentValue, HeaderValue, Provider, CATALOG_LOADER_ROWS,
 };
 use serde_json::{Map, Value};
 
@@ -13,6 +14,14 @@ const SUPPORTED_APIS: [&str; 3] = [
     "openai-completions",
     "openai-responses",
     "anthropic-messages",
+];
+const OVERRIDE_MEMBERS: [&str; 6] = [
+    "base_url",
+    "carries_version",
+    "forwards_credential",
+    "headers",
+    "id",
+    "models",
 ];
 const CONTEXT_WINDOW: u32 = 128_000;
 const MAX_TOKENS: u32 = 32_768;
@@ -30,6 +39,26 @@ pub enum ConfigError {
     InvalidAuthMode,
     InvalidHeaderEnvironment,
     MissingHeaderEnvironment,
+    UnknownProviderId,
+    DuplicateOverride,
+    ForbiddenOverrideMember,
+    WrongTypedOverrideMember,
+    UnsupportedOverrideRow,
+}
+
+#[derive(Default)]
+pub struct Config {
+    pub providers: Vec<CustomProvider>,
+    pub overrides: Vec<Override>,
+}
+
+pub struct Override {
+    pub id: String,
+    base_url: Option<String>,
+    carries_version: bool,
+    forwards_credential: bool,
+    headers: BTreeMap<String, HeaderValue>,
+    specs: Vec<(String, String, Limits)>,
 }
 
 pub struct CustomProvider {
@@ -100,10 +129,10 @@ impl CustomProvider {
     }
 }
 
-pub fn load(catalog: &Catalog, environment: &[EnvironmentValue]) -> Vec<CustomProvider> {
+pub fn load(catalog: &Catalog, environment: &[EnvironmentValue]) -> Config {
     let home = environment.iter().find(|held| held.name == "HOME");
     let Some(home) = home.filter(|home| !home.value.is_empty()) else {
-        return Vec::new();
+        return Config::default();
     };
     let path = Path::new(&home.value).join(".oxap/providers.json");
     let fits = std::fs::metadata(&path).is_ok_and(|held| held.len() <= MAX_CONFIG_BYTES);
@@ -116,17 +145,16 @@ pub fn parse(
     text: &str,
     catalog: &Catalog,
     environment: &[EnvironmentValue],
-) -> Result<Vec<CustomProvider>, ConfigError> {
+) -> Result<Config, ConfigError> {
     let root: Value = serde_json::from_str(text).map_err(|_| ConfigError::InvalidConfig)?;
     let root = root.as_object().ok_or(ConfigError::InvalidConfig)?;
-    if root.get("overrides").is_some_and(|list| !list.is_array()) {
-        return Err(ConfigError::InvalidConfig);
-    }
-    let Some(list) = root.get("providers") else {
-        return Ok(Vec::new());
+    let empty = Vec::new();
+    let list = match root.get("providers") {
+        None => &empty,
+        Some(list) => list.as_array().ok_or(ConfigError::InvalidConfig)?,
     };
     let mut providers: Vec<CustomProvider> = Vec::new();
-    for item in list.as_array().ok_or(ConfigError::InvalidConfig)? {
+    for item in list {
         let item = item.as_object().ok_or(ConfigError::InvalidConfig)?;
         let provider = provider(item, catalog, environment)?;
         if providers.iter().any(|held| held.row.id == provider.row.id) {
@@ -134,7 +162,22 @@ pub fn parse(
         }
         providers.push(provider);
     }
-    Ok(providers)
+    let mut config = Config {
+        providers,
+        overrides: Vec::new(),
+    };
+    let Some(list) = root.get("overrides") else {
+        return Ok(config);
+    };
+    for item in list.as_array().ok_or(ConfigError::InvalidConfig)? {
+        let item = item.as_object().ok_or(ConfigError::InvalidConfig)?;
+        let held = overriding(item, catalog, environment)?;
+        if config.overrides.iter().any(|seen| seen.id == held.id) {
+            return Err(ConfigError::DuplicateOverride);
+        }
+        config.overrides.push(held);
+    }
+    Ok(config)
 }
 
 fn provider(
@@ -143,17 +186,6 @@ fn provider(
     environment: &[EnvironmentValue],
 ) -> Result<CustomProvider, ConfigError> {
     let text = |key: &str| item.get(key).and_then(Value::as_str);
-    let limits = |held: &Map<String, Value>| {
-        let figure = |key: &str| {
-            held.get(key)
-                .and_then(Value::as_u64)
-                .and_then(|value| u32::try_from(value).ok())
-        };
-        Limits {
-            context_window: figure("context_window"),
-            max_tokens: figure("max_tokens"),
-        }
-    };
     let id = text("id").filter(|id| !id.is_empty());
     let id = id.ok_or(ConfigError::MissingProviderId)?;
     let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
@@ -169,21 +201,7 @@ fn provider(
     }
     let raw = text("base_url").ok_or(ConfigError::MissingBaseUrl)?;
     let stated = item.get("carries_version").and_then(Value::as_bool);
-    let base_url = match stated {
-        Some(true) => raw.trim_end_matches('/'),
-        _ => normalize_versioned_base_url(raw),
-    };
-    if base_url.is_empty() {
-        return Err(ConfigError::MissingBaseUrl);
-    }
-    let parsed = reqwest::Url::parse(base_url).map_err(|_| ConfigError::InvalidBaseUrl)?;
-    if !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.query().is_some()
-        || parsed.fragment().is_some()
-    {
-        return Err(ConfigError::InvalidBaseUrl);
-    }
+    let base_url = base_url(raw, stated)?;
     let api = text("api").unwrap_or("openai-completions");
     if !SUPPORTED_APIS.contains(&api) {
         return Err(ConfigError::UnsupportedApi);
@@ -197,47 +215,8 @@ fn provider(
         },
         Some(_) => return Err(ConfigError::InvalidAuthMode),
     };
-    let mut headers = BTreeMap::new();
-    let declared = item.get("headers").and_then(Value::as_object).into_iter();
-    for (name, value) in declared.flatten().filter(|(name, _)| !name.is_empty()) {
-        let value = match value {
-            Value::String(literal) => HeaderValue::Literal(literal.clone()),
-            Value::Object(source) if source.len() == 1 => match source.get("env") {
-                Some(Value::String(env)) if !env.is_empty() => {
-                    let set = environment
-                        .iter()
-                        .any(|held| &held.name == env && !held.value.is_empty());
-                    if !set {
-                        return Err(ConfigError::MissingHeaderEnvironment);
-                    }
-                    HeaderValue::Environment { env: env.clone() }
-                }
-                _ => return Err(ConfigError::InvalidHeaderEnvironment),
-            },
-            _ => return Err(ConfigError::InvalidHeaderEnvironment),
-        };
-        headers.insert(name.clone(), value);
-    }
-    let mut specs = Vec::new();
-    let listed = match item.get("models") {
-        None => &Vec::new(),
-        Some(models) => models.as_array().ok_or(ConfigError::InvalidConfig)?,
-    };
-    for spec in listed {
-        let (id, name, held) = match spec {
-            Value::String(id) if id.is_empty() => continue,
-            Value::String(id) => (id.as_str(), id.as_str(), Limits::default()),
-            Value::Object(held) => {
-                let id = held.get("id").and_then(Value::as_str);
-                let id = id.filter(|id| !id.is_empty());
-                let id = id.ok_or(ConfigError::InvalidConfig)?;
-                let name = held.get("name").and_then(Value::as_str).unwrap_or(id);
-                (id, name, limits(held))
-            }
-            _ => return Err(ConfigError::InvalidConfig),
-        };
-        specs.push((id.to_owned(), name.to_owned(), held));
-    }
+    let headers = headers(item, environment)?;
+    let specs = specs(item)?;
     let compat = item
         .get("capabilities")
         .and_then(Value::as_object)
@@ -270,6 +249,223 @@ fn provider(
             ..Provider::default()
         },
     })
+}
+
+fn overriding(
+    item: &Map<String, Value>,
+    catalog: &Catalog,
+    environment: &[EnvironmentValue],
+) -> Result<Override, ConfigError> {
+    if item
+        .keys()
+        .any(|key| !OVERRIDE_MEMBERS.contains(&key.as_str()))
+    {
+        return Err(ConfigError::ForbiddenOverrideMember);
+    }
+    let typed = |key: &str, kind: fn(&Value) -> bool| match item.get(key) {
+        Some(value) if !kind(value) => Err(ConfigError::WrongTypedOverrideMember),
+        held => Ok(held),
+    };
+    let id = typed("id", Value::is_string)?.and_then(Value::as_str);
+    let id = id.ok_or(ConfigError::MissingProviderId)?;
+    if catalog.provider(id).is_none() {
+        return Err(ConfigError::UnknownProviderId);
+    }
+    if id == "github-copilot" {
+        return Err(ConfigError::UnsupportedOverrideRow);
+    }
+    let stated = typed("carries_version", Value::is_boolean)?.and_then(Value::as_bool);
+    let forwards = typed("forwards_credential", Value::is_boolean)?.and_then(Value::as_bool);
+    let raw = typed("base_url", Value::is_string)?.and_then(Value::as_str);
+    let base_url = raw.map(|raw| base_url(raw, stated)).transpose()?;
+    typed("headers", Value::is_object)?;
+    typed("models", Value::is_array)?;
+    Ok(Override {
+        id: id.to_owned(),
+        base_url: base_url.map(str::to_owned),
+        carries_version: stated == Some(true),
+        forwards_credential: forwards == Some(true),
+        headers: headers(item, environment)?,
+        specs: specs(item)?,
+    })
+}
+
+impl Override {
+    pub fn apply(&self, catalog: &mut Catalog, environment: &[EnvironmentValue]) -> bool {
+        let accepts = CATALOG_LOADER_ROWS.contains(&self.id.as_str())
+            || matches!(self.id.as_str(), "anthropic" | "openai-codex");
+        let given = global_base_url(environment);
+        let named = catalog.first_base_url_env(&self.id).to_owned();
+        let row_given = environment
+            .iter()
+            .find(|held| !named.is_empty() && held.name == named && !held.value.is_empty());
+        let given = match given.is_empty() {
+            true => row_given.map_or("", |held| held.value.as_str()),
+            false => given.as_str(),
+        };
+        let given = given.trim_end_matches('/');
+        let row = catalog.providers.iter_mut().find(|row| row.id == self.id);
+        let Some(row) = row.filter(|_| accepts) else {
+            return false;
+        };
+        if let Some(base_url) = &self.base_url {
+            if !given.is_empty() && normalize_versioned_base_url(given) != base_url.as_str() {
+                return false;
+            }
+            let origin = |url: &str| reqwest::Url::parse(url).ok().map(|url| url.origin());
+            let known = row
+                .endpoints
+                .iter()
+                .any(|endpoint| origin(&endpoint.base_url) == origin(base_url));
+            let wire = match overridden_wire(&self.id) {
+                "" => row.first_implemented_wire().to_owned(),
+                moved => moved.to_owned(),
+            };
+            let moved = row.endpoints.iter_mut().filter(|endpoint| {
+                endpoint.wire == wire && endpoint.base_url.trim_end_matches('/') != base_url
+            });
+            let mut redirected = false;
+            for endpoint in moved {
+                redirected = true;
+                endpoint.catalogued_carries_version = Some(endpoint.carries_version);
+                endpoint.base_url.clone_from(base_url);
+                endpoint.carries_version = self.carries_version;
+            }
+            row.withholds_stored = redirected && !known && !self.forwards_credential;
+            row.forwards_stored = redirected && self.forwards_credential;
+        }
+        if !self.specs.is_empty() {
+            row.models = self
+                .specs
+                .iter()
+                .map(|(id, name, limits)| oxap_provider_catalog::Model {
+                    id: id.clone(),
+                    name: name.clone(),
+                    context_window: limits.context_window.map_or(0, i64::from),
+                    max_tokens: limits.max_tokens.map_or(0, i64::from),
+                    ..oxap_provider_catalog::Model::default()
+                })
+                .collect();
+        }
+        for (name, value) in &self.headers {
+            row.headers
+                .retain(|held, _| !held.eq_ignore_ascii_case(name));
+            row.headers.insert(name.clone(), value.clone());
+        }
+        true
+    }
+
+    pub fn model_ids(&self) -> impl Iterator<Item = &str> {
+        self.specs.iter().map(|spec| spec.0.as_str())
+    }
+
+    pub fn narrow(&self, models: &mut Vec<ListedModel>) {
+        if self.specs.is_empty() {
+            return;
+        }
+        let spec = |id: &str| self.specs.iter().find(|spec| spec.0 == id);
+        let own = |listed: &ListedModel| listed.model.provider == self.id;
+        models.retain(|listed| !own(listed) || spec(&listed.model.id).is_some());
+        for listed in models.iter_mut().filter(|listed| own(listed)) {
+            let Some((id, name, limits)) = spec(&listed.model.id) else {
+                continue;
+            };
+            if name != id {
+                listed.name.clone_from(name);
+                listed.model.name.clone_from(name);
+            }
+            if let Some(window) = limits.context_window {
+                listed.context_window = window;
+                listed.model.context_window = window;
+            }
+            if let Some(tokens) = limits.max_tokens {
+                listed.model.max_tokens = tokens;
+            }
+        }
+    }
+}
+
+fn base_url(raw: &str, stated: Option<bool>) -> Result<&str, ConfigError> {
+    let base_url = match stated {
+        Some(true) => raw.trim_end_matches('/'),
+        _ => normalize_versioned_base_url(raw),
+    };
+    if base_url.is_empty() {
+        return Err(ConfigError::MissingBaseUrl);
+    }
+    let parsed = reqwest::Url::parse(base_url).map_err(|_| ConfigError::InvalidBaseUrl)?;
+    if !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return Err(ConfigError::InvalidBaseUrl);
+    }
+    Ok(base_url)
+}
+
+fn limits(held: &Map<String, Value>) -> Limits {
+    let figure = |key: &str| {
+        held.get(key)
+            .and_then(Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+    };
+    Limits {
+        context_window: figure("context_window"),
+        max_tokens: figure("max_tokens"),
+    }
+}
+
+fn headers(
+    item: &Map<String, Value>,
+    environment: &[EnvironmentValue],
+) -> Result<BTreeMap<String, HeaderValue>, ConfigError> {
+    let mut headers = BTreeMap::new();
+    let declared = item.get("headers").and_then(Value::as_object).into_iter();
+    for (name, value) in declared.flatten().filter(|(name, _)| !name.is_empty()) {
+        let value = match value {
+            Value::String(literal) => HeaderValue::Literal(literal.clone()),
+            Value::Object(source) if source.len() == 1 => match source.get("env") {
+                Some(Value::String(env)) if !env.is_empty() => {
+                    let set = environment
+                        .iter()
+                        .any(|held| &held.name == env && !held.value.is_empty());
+                    if !set {
+                        return Err(ConfigError::MissingHeaderEnvironment);
+                    }
+                    HeaderValue::Environment { env: env.clone() }
+                }
+                _ => return Err(ConfigError::InvalidHeaderEnvironment),
+            },
+            _ => return Err(ConfigError::InvalidHeaderEnvironment),
+        };
+        headers.insert(name.clone(), value);
+    }
+    Ok(headers)
+}
+
+fn specs(item: &Map<String, Value>) -> Result<Vec<(String, String, Limits)>, ConfigError> {
+    let mut specs = Vec::new();
+    let listed = match item.get("models") {
+        None => &Vec::new(),
+        Some(models) => models.as_array().ok_or(ConfigError::InvalidConfig)?,
+    };
+    for spec in listed {
+        let (id, name, held) = match spec {
+            Value::String(id) if id.is_empty() => continue,
+            Value::String(id) => (id.as_str(), id.as_str(), Limits::default()),
+            Value::Object(held) => {
+                let id = held.get("id").and_then(Value::as_str);
+                let id = id.filter(|id| !id.is_empty());
+                let id = id.ok_or(ConfigError::InvalidConfig)?;
+                let name = held.get("name").and_then(Value::as_str).unwrap_or(id);
+                (id, name, limits(held))
+            }
+            _ => return Err(ConfigError::InvalidConfig),
+        };
+        specs.push((id.to_owned(), name.to_owned(), held));
+    }
+    Ok(specs)
 }
 
 fn capabilities(held: &Map<String, Value>) -> Option<CompatOptions> {

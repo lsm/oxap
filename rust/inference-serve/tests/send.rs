@@ -850,3 +850,50 @@ fn a_turn_is_sent_with_its_own_session_and_reports_provider_events() {
     let unserved = "this endpoint does not serve the carrier-pigeon wire".to_owned();
     assert_eq!(sent("carrier-pigeon"), (Err(unserved), Vec::new()));
 }
+
+#[test]
+fn a_stored_anthropic_login_reaches_an_overridden_address_only_when_the_override_forwards_it() {
+    for forwards in [false, true] {
+        let (base, seen) = serve(reply(400, r#"{"error":{"message":"fixture"}}"#));
+        let file = serde_json::json!({"overrides": [{"id": "anthropic", "base_url": base,
+                                                      "forwards_credential": forwards}]});
+        let config =
+            oxap_provider::custom::parse(&file.to_string(), Catalog::embedded(), &[]).unwrap();
+        let mut runner = runner_at(&base, "anthropic-messages");
+        runner.catalog = Catalog::embedded().clone();
+        assert!(config.overrides[0].apply(&mut runner.catalog, &[]));
+        runner.environment.clear();
+        runner.models[0].model.provider = "anthropic".into();
+        runner.stored = Some(Box::new(|_| {
+            Some(StoredCredential {
+                api_key: None,
+                oauth_access: Some("login-fixture".into()),
+            })
+        }));
+        runner.anthropic_credential = Some(std::sync::Arc::new(|url, _| match Catalog::embedded()
+            .matches_oauth_base_url("anthropic", url)
+        {
+            true => Ok("login-fixture".into()),
+            false => Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "origin",
+            )),
+        }));
+        let asked = hello("anthropic-messages").replace("deepseek/", "anthropic/");
+        let request: CreateRequest = serde_json::from_str(&asked).unwrap();
+        let mut out = Vec::new();
+        if let Some(launch) = runner.create("c0", &request, &mut |envelope| out.push(envelope)) {
+            runner.stream(launch, &|| false, &mut |envelope| out.push(envelope));
+        }
+        assert_ne!(settled(&out).0, "inference.completed");
+        let requests: Vec<_> = seen.try_iter().collect();
+        let sent = requests
+            .iter()
+            .filter(|seen| seen.head.contains("login-fixture"));
+        let sent = sent.count();
+        match forwards {
+            true => assert_eq!((requests.len(), sent), (1, 1), "forwarded"),
+            false => assert!(requests.is_empty(), "withheld"),
+        }
+    }
+}

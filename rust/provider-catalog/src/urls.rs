@@ -95,6 +95,18 @@ impl Catalog {
     pub fn matches_oauth_base_url(&self, id: &str, base_url: &str) -> bool {
         self.oauth_origin(id)
             .is_some_and(|origin| origin.exact.iter().any(|allowed| allowed == base_url))
+            || self.forwards_login_to(id, base_url)
+    }
+
+    pub fn forwards_login_to(&self, id: &str, base_url: &str) -> bool {
+        let wanted = base_url.trim_end_matches('/');
+        self.provider(id).is_some_and(|row| {
+            row.forwards_stored
+                && row.endpoints.iter().any(|endpoint| {
+                    endpoint.catalogued_carries_version.is_some()
+                        && endpoint.base_url.trim_end_matches('/') == wanted
+                })
+        })
     }
 
     pub fn carries_version(&self, id: &str, base_url: &str) -> bool {
@@ -114,7 +126,12 @@ impl Catalog {
             .endpoints(id)
             .iter()
             .find(|endpoint| endpoint.region == region)?;
-        Some(join(&endpoint.base_url, path, endpoint.carries_version))
+        Some(match endpoint.catalogued_carries_version {
+            Some(catalogued) if !endpoint.carries_version => {
+                models_url_for_base(&endpoint.base_url, path, catalogued, true)
+            }
+            _ => join(&endpoint.base_url, path, endpoint.carries_version),
+        })
     }
 
     pub fn request_url(&self, id: &str, wire: &str, region: &str) -> Option<String> {

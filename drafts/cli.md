@@ -201,7 +201,21 @@ no provider; a `base_url` carrying a user, password, query or fragment is
 refused too, so no credential reaches a published endpoint. A custom provider
 lists what its `/v1/models` answers, with its declared key and headers, narrowed
 to the models it declares when it declares any; when the listing fails or is
-empty it lists the declared models. The file's `overrides` are not applied. An
+empty it lists the declared models. An `overrides` row moves a catalogued row
+the catalog loader serves, or `anthropic` or `openai-codex`, to its `base_url`
+on the row's first implemented wire, or `deepseek`'s completions wire, adds its
+headers over the catalogued ones,
+and narrows the row's listing to the `models` it names, listing them as named
+when the row's listing returns nothing, as Zig does; an address
+set by `OXAP_BASE_URL` or the row's variable wins, and the row then keeps its
+catalogued headers and models. A moved row lists through its catalogued models
+path, with the `/v1` the catalogued address carried. A row moved to an origin
+none of its catalogued addresses has gets the key its variable holds and never
+the stored one, unless the row says
+`forwards_credential: true`, which also lets a stored `anthropic` or
+`openai-codex` login reach the new address; with no key it is still listed,
+through a request carrying none. An `openai-codex` override lists the models it
+names. An
 entry naming no `model` opens on the default `oxap tui` saves in
 `~/.oxap/config.json`, as Zig does: the listed model with that `model` id,
 `provider` and `api`, then the same id and provider on any API, and otherwise

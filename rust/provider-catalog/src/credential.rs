@@ -79,7 +79,8 @@ impl Catalog {
     }
 
     fn stored_credential(&self, stored: Option<&StoredCredential>, id: &str) -> Option<Credential> {
-        let stored = stored?;
+        let stored =
+            stored.filter(|_| !self.provider(id).is_some_and(|row| row.withholds_stored))?;
         let (key, kind, source) = match (&stored.api_key, &stored.oauth_access) {
             (Some(key), _) => (key, "api_key", Source::Stored),
             (None, Some(access)) => (access, "oauth", Source::OAuth),
