@@ -165,3 +165,34 @@ fn an_open_that_declines_user_input_is_not_offered_the_question_tool() {
     let features = descriptor.capabilities.features;
     assert_eq!(features["user_input"].level, "native");
 }
+
+#[test]
+fn a_host_tool_named_request_user_input_is_the_one_offered_and_called() {
+    let (mut config, heard) = recorded(vec![asks(QUESTIONS), answers("ok")]);
+    config.tools = vec![oxap_provider::Tool {
+        name: "request_user_input".into(),
+        description: "the host's own".into(),
+        parameters: json!({"type": "object"}),
+    }];
+    let adapter = adapter(config);
+    let session = open(&adapter);
+    let listed = block_on(session.tool_lister().unwrap().tools(Default::default()));
+    let tools = listed.unwrap().tools.tools;
+    let described: Vec<_> = tools.iter().map(|tool| tool.description.as_str()).collect();
+    assert_eq!(described, ["the host's own"]);
+    let events = run(&adapter, session.as_ref(), "ship", "submit-1");
+    assert!(!kinds(&events).contains(&"user.input.requested"));
+    let told = said(&heard.try_iter().last().unwrap());
+    assert_eq!(told.last().unwrap(), "tool: request_user_input ran");
+
+    let (mut config, _heard) = recorded(vec![asks(QUESTIONS)]);
+    config.tools = vec![oxap_provider::Tool {
+        name: "request_user_input".into(),
+        description: "the host's own".into(),
+        parameters: json!({"type": "object"}),
+    }];
+    let asking = super::adapter(config).with_permission_mode(PermissionMode::Ask);
+    let session = open(&asking);
+    let (_, mut stream) = submit(session.as_ref(), prompt("ship"), "submit-2").unwrap();
+    until(&mut stream, "action.permission.requested");
+}

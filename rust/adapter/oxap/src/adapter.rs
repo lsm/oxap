@@ -165,12 +165,13 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             admit(&request)?;
-            let settings = Settings::opened(&self.agent, &request)?;
+            let mut settings = Settings::opened(&self.agent, &request)?;
             let model = match named(&request, "model").filter(|wanted| !wanted.is_empty()) {
                 Some(wanted) => chosen(&self.catalog(), wanted)?,
                 None => self.agent.model.clone(),
             };
             let mut native = self.agent.tools.clone();
+            settings.asks_input &= !native.iter().any(|tool| tool.name == input::TOOL);
             native.extend(settings.asks_input.then(input::tool));
             let tools = SessionTools::attach(&native, &request.tool_sources, &self.reach)?;
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
@@ -183,6 +184,7 @@ impl AdapterContract for Adapter {
                 self.permission_store.as_deref(),
                 self.agent.gate.clone(),
                 asks,
+                settings.asks_input,
             );
             let system_prompt = self.system_prompt(root);
             let foreign = tools.mcp.tools().iter().map(|tool| tool.name.clone());

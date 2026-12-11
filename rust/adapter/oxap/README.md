@@ -63,7 +63,8 @@ answer then lasts only for that session and the decisions a typo or a newer
 format had made unreadable stay in the file. Zig does the same.
 
 Each session also offers the model a `request_user_input` tool, unless the open
-sets `user_input` to `false` in its `oxap` metadata. The tool asks text, single
+sets `user_input` to `false` in its `oxap` metadata or the host's own tools
+already name one, which then runs as any host tool does. The tool asks text, single
 or multi choice questions, each required unless it says otherwise. A call whose
 questions are malformed fails without asking. Otherwise the run reports
 `user.input.requested` and `waiting_for_input` the same way, and no permission
@@ -153,9 +154,8 @@ the same, and also takes a live window, output limit, permission mode and
 workspace from the request envelope's `oxap` extensions; the Rust hub does not
 hand those to the adapter yet.
 
-Not connected yet, and not advertised: input requests, provided tools,
-compaction on request, compaction policy, background tasks and reopening a saved
-session.
+Not connected yet, and not advertised: provided tools, compaction on request,
+compaction policy, background tasks and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

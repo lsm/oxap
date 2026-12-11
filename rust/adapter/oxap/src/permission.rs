@@ -98,13 +98,14 @@ pub(crate) fn decide(
 }
 
 struct SessionGate {
+    asks_input: bool,
     host: Option<Arc<dyn Gate>>,
     session: Permission,
 }
 
 impl Gate for SessionGate {
     fn approves(&self, call: &ToolCall) -> bool {
-        call.name == input::TOOL
+        self.asks_input && call.name == input::TOOL
             || self.host.as_ref().is_none_or(|host| host.approves(call))
                 && self.session.approves(call)
     }
@@ -122,6 +123,7 @@ pub(crate) fn gate(
     store: Option<&Path>,
     host: Option<Arc<dyn Gate>>,
     asks: Sender<Ask>,
+    asks_input: bool,
 ) -> Arc<dyn Gate> {
     let engine = match store {
         Some(store) => Engine::open(workspace_root, store)
@@ -131,5 +133,9 @@ pub(crate) fn gate(
     let mut engine = engine.with_approver(move |call| ask(&asks, call));
     engine.set_bypass_all(mode == PermissionMode::Bypass);
     let session = Permission::new(engine);
-    Arc::new(SessionGate { host, session })
+    Arc::new(SessionGate {
+        asks_input,
+        host,
+        session,
+    })
 }
