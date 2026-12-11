@@ -1132,7 +1132,7 @@ pub const Hub = struct {
         errdefer if (!adopted) session.teardown();
         if (self.findSession(session.id()) != null) return error.SessionExists;
         const opened_state = try session.state(arena, &refused.reason);
-        var record = try self.boundFor(adapter_name, placed.directory, session, descriptor.endpoint.version orelse "", opened_state.current_model_id orelse "", opened_state.reasoning_level orelse "", opened_state.compaction_policy_json orelse "");
+        var record = try self.boundFor(adapter_name, placed.directory, session, descriptor.endpoint.version orelse "", opened_state.current_model_id orelse "", opened_state.reasoning_level orelse adapter_request.reasoning_level orelse "", opened_state.compaction_policy_json orelse adapter_request.compaction_policy_json orelse "");
         record.adopted = adopted_native;
         var kept = false;
         errdefer if (!kept) record.deinit(self.allocator);
@@ -6176,7 +6176,7 @@ const Flaky = struct {
     default_reasoning: ?[]const u8 = null,
 
     fn adapter(self: *Flaky) contract.Adapter {
-        return .{ .ptr = self, .vtable = &.{ .probe = flakyProbe, .open = flakyOpen } };
+        return .{ .ptr = self, .vtable = &.{ .probe = flakyFeaturesProbe, .open = flakyOpen } };
     }
 };
 
@@ -6207,6 +6207,12 @@ fn flakyDescriptor() contract.Descriptor {
 }
 
 fn flakyProbe(ptr: *anyopaque, refusal: *contract.Refusal) contract.Failure!contract.Descriptor {
+    _ = ptr;
+    _ = refusal;
+    return flakyDescriptor();
+}
+
+fn flakyFeaturesProbe(ptr: *anyopaque, refusal: *contract.Refusal) contract.Failure!contract.Descriptor {
     const self: *Flaky = @ptrCast(@alignCast(ptr));
     _ = refusal;
     var described = flakyDescriptor();
