@@ -847,9 +847,11 @@ impl Serving {
             )
         };
         let pump = pump.filter(|pump| self.register(pump));
+        let published = publication(&self.hub, request);
         if let Some(line) = fitted(request.id, answer, self.frame_limit)? {
             emit(&self.writer, &line)?;
         }
+        drop(published);
         drop(held);
         if let Some(pump) = pump {
             self.start(pump);
@@ -1907,7 +1909,8 @@ impl SubmitOperation {
         use oxap_protocol::EnvelopeType;
         match self {
             Self::Message(request) => {
-                let admission = block_on(entry.submit(request)).map_err(submit_refusal)?;
+                let admission =
+                    block_on(entry.submit_until_published(request)).map_err(submit_refusal)?;
                 Ok(SubmitAdmission {
                     kind: EnvelopeType::SESSION_MESSAGE_SUBMIT_RESPONSE,
                     payload: serde_json::to_value(&admission)
@@ -1954,6 +1957,17 @@ impl SubmitAdmission {
         response.capability_revision = request.capability_revision.clone();
         serde_json::to_value(&response).map_err(|err| wire("internal", err))
     }
+}
+
+pub(crate) fn publication(hub: &Hub, request: &Request) -> Option<crate::Held> {
+    if request.op != "submit" {
+        return None;
+    }
+    let raw = request.request.as_deref()?;
+    let named = serde_json::from_str::<Value>(raw.get()).ok()?;
+    let id = named.get("id")?.as_str()?;
+    let entry = hub.session(&request.session_id.as_str().into()).ok()?;
+    Some(crate::Held::published(entry, id.into()))
 }
 
 fn submit(hub: &Hub, request: &Request, ids: &Ids, limit: usize) -> Answer {

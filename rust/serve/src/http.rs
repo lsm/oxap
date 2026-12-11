@@ -865,7 +865,9 @@ impl Served {
                 }
             };
         }
-        match stdio::dispatch(&self.hub, &request, &self.ids, usize::MAX) {
+        let answered = stdio::dispatch(&self.hub, &request, &self.ids, usize::MAX);
+        let published = stdio::publication(&self.hub, &request);
+        let answer = match answered {
             Ok(Value::Null) if op == "close" => Answer {
                 status: 204,
                 content_type: "",
@@ -880,6 +882,10 @@ impl Served {
                 let correlated = (!body.is_empty()).then_some(body.as_slice());
                 self.refused(status, error, session, correlated)
             }
+        };
+        Answer {
+            held: published,
+            ..answer
         }
     }
 

@@ -1,5 +1,5 @@
 use oxap_provider::custom::{parse, ConfigError};
-use oxap_provider::ThinkingFormat;
+use oxap_provider::{DiscoveredModel, ThinkingFormat};
 use oxap_provider_catalog::{Catalog, EnvironmentValue};
 use serde_json::{json, Value};
 
@@ -97,15 +97,15 @@ fn a_declared_provider_lists_its_models_with_the_limits_and_wire_it_states() {
     ]))
     .unwrap();
     let gw = &providers[0];
-    let ids: Vec<_> = gw
-        .models
+    let declared = gw.models(None);
+    let ids: Vec<_> = declared
         .iter()
         .map(|listed| listed.model.id.as_str())
         .collect();
     assert_eq!(ids, ["plain", "big"]);
-    let big = &gw.models[1];
+    let big = &declared[1];
     assert_eq!((big.name.as_str(), big.context_window), ("Big", 200_000));
-    assert_eq!(gw.models[0].context_window, 128_000);
+    assert_eq!(declared[0].context_window, 128_000);
     assert_eq!(big.model.max_tokens, 4000);
     assert_eq!(big.model.base_url.as_deref(), Some("https://gw.test/api"));
     assert!(big.model.allows_anonymous && big.model.reasoning);
@@ -115,8 +115,51 @@ fn a_declared_provider_lists_its_models_with_the_limits_and_wire_it_states() {
     assert_eq!(gw.row.auth, ["none"]);
 
     let kept = &providers[1];
-    assert!(kept.models.is_empty());
+    assert!(kept.models(None).is_empty());
     assert_eq!(kept.row.endpoints[0].base_url, "https://kept.test/v1");
     assert!(kept.row.endpoints[0].carries_version);
     assert_eq!(kept.row.wires, ["anthropic-messages"]);
+}
+
+#[test]
+fn a_listing_is_narrowed_to_the_declared_models_and_fills_the_limits_they_leave_unset() {
+    let providers = parsed(json!([
+        {"id": "gw", "base_url": "https://gw.test", "max_tokens": 4000,
+         "models": [{"id": "big", "name": "Big", "context_window": 200000}]},
+        {"id": "open", "base_url": "https://open.test", "max_tokens": 4000},
+    ]))
+    .unwrap();
+    let found = [
+        DiscoveredModel {
+            id: "big".into(),
+            name: "Listed".into(),
+            context_window: 1000,
+            max_tokens: 2000,
+            image_input: Some(true),
+            ..DiscoveredModel::default()
+        },
+        DiscoveredModel {
+            id: "other".into(),
+            ..DiscoveredModel::default()
+        },
+    ];
+    let narrowed = providers[0].models(Some(&found));
+    assert_eq!(narrowed.len(), 1);
+    let big = &narrowed[0];
+    assert_eq!((big.name.as_str(), big.context_window), ("Big", 200_000));
+    assert_eq!(big.model.max_tokens, 2000);
+    assert!(big.image_input && big.discovered);
+
+    let open = providers[1].models(Some(&found));
+    let shaped: Vec<_> = open
+        .iter()
+        .map(|listed| {
+            (
+                listed.name.as_str(),
+                listed.context_window,
+                listed.model.max_tokens,
+            )
+        })
+        .collect();
+    assert_eq!(shaped, [("big", 1000, 2000), ("other", 128_000, 4000)]);
 }

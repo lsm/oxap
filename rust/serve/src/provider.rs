@@ -459,29 +459,35 @@ fn runner(
             .matches_oauth_base_url("anthropic", &url)
             .then_some((resolve, url))
     });
+    let customs = oxap_provider::custom::load(&catalog, &environment);
+    catalog
+        .providers
+        .extend(customs.iter().map(|custom| custom.row.clone()));
+    let discoverer = Discoverer {
+        catalog: &catalog,
+        environment: &environment,
+        stored: &|id| {
+            let mut credential = stored_credential(&store, id)?;
+            if let Some((resolve, url)) = listing_credential
+                .as_ref()
+                .filter(|_| id == "anthropic" && credential.oauth_access.is_some())
+            {
+                credential.oauth_access = resolve(url, None).ok();
+            }
+            Some(credential)
+        },
+        cache: ListingCache { dir: None },
+    };
     let mut found = match discover {
-        true => Discoverer {
-            catalog: &catalog,
-            environment: &environment,
-            stored: &|id| {
-                let mut credential = stored_credential(&store, id)?;
-                if let Some((resolve, url)) = listing_credential
-                    .as_ref()
-                    .filter(|_| id == "anthropic" && credential.oauth_access.is_some())
-                {
-                    credential.oauth_access = resolve(url, None).ok();
-                }
-                Some(credential)
-            },
-            cache: ListingCache { dir: None },
-        }
-        .discover(DiscoveryMode::ForceFetch),
+        true => discoverer.discover(DiscoveryMode::ForceFetch),
         false => Discovery::default(),
     };
     found.models.extend(copilot_models(&catalog, &store));
-    for custom in oxap_provider::custom::load(&catalog, &environment) {
-        catalog.providers.push(custom.row);
-        found.models.extend(custom.models);
+    for custom in &customs {
+        let listing = discover.then(|| discoverer.custom_listing(&custom.row.id));
+        found
+            .models
+            .extend(custom.models(listing.flatten().as_deref()));
     }
     let codex_account_id = store
         .providers
