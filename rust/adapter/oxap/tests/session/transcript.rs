@@ -1,5 +1,6 @@
-use oxap_adapter::{Adapter as _, TranscriptRequest};
+use oxap_adapter::{Adapter as _, NativeReadRequest, TranscriptRequest};
 use oxap_protocol::TranscriptLoadResponse;
+use oxap_protocol::{ReasoningLevel, SessionSettingsUpdateRequest};
 
 use super::*;
 
@@ -149,6 +150,14 @@ fn the_state_carries_a_cursor_after_the_newest_saved_entry_that_the_load_accepts
     run(&adapter, session.as_ref(), "one", "submit-1");
     let after_one = cursor();
     assert_eq!(cursor(), after_one);
+    let updater = session.settings_updater().unwrap();
+    let (_, updated) = block_on(updater.update_settings(SessionSettingsUpdateRequest {
+        session_id: "session-1".into(),
+        reasoning_level: ReasoningLevel::XHIGH,
+        ..SessionSettingsUpdateRequest::default()
+    }))
+    .unwrap();
+    assert_eq!(updated.transcript_cursor, after_one);
     let first = load(&adapter, "session-1", &before).unwrap();
     assert_eq!((first.entries.len(), &first.next_cursor), (2, &after_one));
 
@@ -213,4 +222,22 @@ fn an_older_saved_session_replays_its_deltas_and_tool_executions_and_skips_an_in
         content(4),
         &json!([{"type": "text", "text": "after the bad line"}])
     );
+
+    let reader = adapter.native_reader().unwrap();
+    let request = NativeReadRequest {
+        native_id: "legacy".into(),
+        max_turns: 10,
+        ..NativeReadRequest::default()
+    };
+    let turns = block_on(reader.native_read(request)).unwrap();
+    let spoken: Vec<(&str, &str)> = turns
+        .iter()
+        .map(|turn| (turn.role.as_str(), turn.text.as_str()))
+        .collect();
+    let expected = [
+        ("user", "old prompt"),
+        ("assistant", "streamed reply"),
+        ("user", "after the bad line"),
+    ];
+    assert_eq!(spoken, expected);
 }

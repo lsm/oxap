@@ -1078,6 +1078,14 @@ impl Shared {
         }
     }
 
+    fn transcript_cursor(&self) -> String {
+        let Some(saved) = &self.saved else {
+            return String::new();
+        };
+        let mut recorder = saved.lock().unwrap_or_else(PoisonError::into_inner);
+        recorder.transcript_cursor().unwrap_or_default()
+    }
+
     fn snapshot(&self, state: &State) -> SessionState {
         let live = || state.runs.iter().filter(|run| run.live());
         let running = live().find(|run| !run.queued());
@@ -1106,6 +1114,7 @@ impl Shared {
             active_run_id: running.map(|run| run.id.clone()),
             active_runs: live().zip(first_place..).map(active_run).collect(),
             current_model_id: model_ref(&state.model),
+            transcript_cursor: self.transcript_cursor(),
             reasoning_level: state.settings.reasoning.clone(),
             compaction_policy: state.settings.policy.clone(),
             updated_at_ms: state.updated_at_ms,
@@ -1314,14 +1323,7 @@ impl SessionContract for Session {
     }
 
     fn state(&self) -> BoxFuture<'_, SessionState> {
-        Box::pin(async {
-            let mut state = self.0.snapshot(&self.0.lock());
-            if let Some(saved) = &self.0.saved {
-                let mut recorder = saved.lock().unwrap_or_else(PoisonError::into_inner);
-                state.transcript_cursor = recorder.transcript_cursor().unwrap_or_default();
-            }
-            Ok(state)
-        })
+        Box::pin(async { Ok(self.0.snapshot(&self.0.lock())) })
     }
 
     fn resolve(&self, resolution: InteractionResolution) -> BoxFuture<'_, ()> {

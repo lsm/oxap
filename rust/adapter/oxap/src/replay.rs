@@ -11,6 +11,7 @@ use crate::transcript;
 #[derive(Default)]
 pub(crate) struct Replay {
     pub(crate) items: Vec<TranscriptItem>,
+    pub(crate) messages: Vec<(i64, Message)>,
     role: String,
     text: String,
     results: Vec<(String, usize, bool)>,
@@ -106,6 +107,7 @@ impl Replay {
     }
 
     fn push(&mut self, offset: u64, at_ms: i64, message: &Message) {
+        self.messages.push((at_ms, message.clone()));
         self.items.push(TranscriptItem {
             offset,
             at_ms,

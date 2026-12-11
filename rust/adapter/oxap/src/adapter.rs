@@ -322,6 +322,9 @@ fn admit(request: &OpenRequest, saves: bool) -> Result<(), Error> {
     if request.reopen && !saves {
         return Err(unadvertised(FEATURE_OPEN_REOPEN));
     }
+    if saves && !saved::storable(request.session_id.as_str()) {
+        return Err(Error::InvalidRequest);
+    }
     refuse_unadvertised_settings(request, &descriptor(saves).capabilities)
 }
 

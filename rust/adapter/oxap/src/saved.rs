@@ -26,10 +26,13 @@ pub(crate) struct Recorder {
     tail: Option<([i64; 6], String)>,
 }
 
+pub(crate) fn storable(id: &str) -> bool {
+    !id.contains(['/', '\\']) && !id.contains("..")
+}
+
 impl Recorder {
     pub(crate) fn new(dir: &Path, id: &str) -> Option<Self> {
-        let unsafe_name = id.is_empty() || id.contains(['/', '\\']) || id.contains("..");
-        (!unsafe_name).then(|| Self {
+        (!id.is_empty() && storable(id)).then(|| Self {
             dir: dir.to_owned(),
             id: id.to_owned(),
             written: None,
@@ -376,12 +379,16 @@ fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<(u64, Value)>>> {
     Ok(Some(parsed))
 }
 
-pub(crate) fn entries(dir: &Path, id: &str) -> io::Result<Vec<TranscriptItem>> {
+fn replayed(dir: &Path, id: &str) -> io::Result<Replay> {
     let mut replay = Replay::default();
     for (offset, record) in records(dir, id)?.unwrap_or_default() {
         replay.apply(offset, &record);
     }
-    Ok(replay.items)
+    Ok(replay)
+}
+
+pub(crate) fn entries(dir: &Path, id: &str) -> io::Result<Vec<TranscriptItem>> {
+    Ok(replayed(dir, id)?.items)
 }
 
 pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
@@ -408,22 +415,19 @@ pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
 }
 
 pub(crate) fn turns(dir: &Path, id: &str, max_turns: usize) -> Vec<NativeTurn> {
-    let Ok(Some(records)) = records(dir, id) else {
+    let Ok(replay) = replayed(dir, id) else {
         return Vec::new();
     };
-    let turn = |role: &str, text: &str, event: &Value| NativeTurn {
+    let turn = |role: &str, text: &str, at_ms: i64| NativeTurn {
         role: role.into(),
         text: text.into(),
-        at_ms: event["at_ms"].as_i64().unwrap_or_default(),
+        at_ms,
     };
     let mut found = Vec::new();
     let mut reply = None;
-    for event in records.iter().map(|(_, record)| &record["event"]) {
-        if event["type"] != "message_end" {
-            continue;
-        }
-        match saved_message(event, &Model::default()) {
-            Ok(Some(Message::User(content))) => {
+    for (at_ms, message) in replay.messages {
+        match message {
+            Message::User(content) => {
                 let text = match &content {
                     UserContent::Text(text) => text.as_str(),
                     UserContent::Parts(parts) => parts.iter().find_map(text_of).unwrap_or_default(),
@@ -431,16 +435,16 @@ pub(crate) fn turns(dir: &Path, id: &str, max_turns: usize) -> Vec<NativeTurn> {
                 let text = text.trim_matches([' ', '\t', '\r', '\n']);
                 if !text.is_empty() {
                     found.extend(reply.take());
-                    found.push(turn("user", text, event));
+                    found.push(turn("user", text, at_ms));
                 }
             }
-            Ok(Some(Message::Assistant(said))) => {
+            Message::Assistant(said) => {
                 let text: String = said.parts.iter().filter_map(text_of).collect();
                 if !text.is_empty() {
-                    reply = Some(turn("assistant", &text, event));
+                    reply = Some(turn("assistant", &text, at_ms));
                 }
             }
-            _ => {}
+            Message::ToolResult(_) => {}
         }
     }
     found.extend(reply);
