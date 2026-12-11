@@ -5498,6 +5498,34 @@ test "a run tool choice filters provider tools and settles refused attempts with
     try wire.validate();
 }
 
+test "a tool choice naming a tool outside the list admits a run offered nothing for it, and one that is not a policy is refused" {
+    var script = Script{};
+    var wire: Wire = undefined;
+    wire.init(&script);
+    defer wire.deinit();
+    const a = wire.arena.allocator();
+    try wire.send("protocol.initialize.request", "", try parseValue(a,
+        \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
+    ));
+    try wire.send("capabilities.request", "", try parseValue(a, "{}"));
+    try wire.send("session.open.request", wire_scope, try parseValue(a, "{\"session_id\":\"wire-session\"}"));
+
+    try wire.send("session.message.submit.request", wire_scope, try parseValue(a,
+        \\{"session_id":"wire-session","delivery":"auto","tool_choice":{"allowed":["no_such_tool"]},"messages":[{"role":"user","content":"hi"}]}
+    ));
+    _ = try wire.wait("run.completed");
+    try testing.expectEqual(@as(?usize, 0), script.first_tool_count);
+
+    try wire.send("session.message.submit.request", wire_scope, try parseValue(a,
+        \\{"session_id":"wire-session","delivery":"auto","tool_choice":{"allowed":[],"disallowed":[]},"messages":[{"role":"user","content":"hi"}]}
+    ));
+    const refused = try wire.wait("error.response");
+    const refusal = refused.object.get("payload").?.object.get("error").?.object.get("details").?.object;
+    try testing.expectEqualStrings(feature_tool_selection, refusal.get("feature").?.string);
+    try testing.expectEqualStrings(contract.reason_unsatisfiable, refusal.get("reason").?.string);
+    try wire.validate();
+}
+
 test "a submit naming a model the catalog lacks is refused before a run is admitted" {
     var script = Script{};
     var harness: Harness = undefined;
