@@ -18,7 +18,7 @@ use oxap_provider::{
 };
 use oxap_tools::permission::{Approval, Operation};
 
-use crate::adapter::{chosen, unadvertised, Adapter, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
+use crate::adapter::{unadvertised, Adapter, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
 use crate::permission::{decide, Ask};
 use crate::tools::SessionTools;
 use crate::{RunEvents, CAPABILITY_REVISION};
@@ -212,7 +212,7 @@ impl Session {
         let mut state = shared.lock();
         let placement = state.place(&submit.request.delivery)?;
         let model = match &submit.request.model_id {
-            Some(wanted) => chosen(&shared.models, wanted)?,
+            Some(wanted) => listed(&shared.models, wanted)?,
             None => state.model.clone(),
         };
         let model_id = submit.request.model_id.clone();
@@ -620,7 +620,7 @@ impl Shared {
         if state.busy() {
             return Err(Error::RunActive);
         }
-        let model = chosen(&self.models, &request.model_id)?;
+        let model = listed(&self.models, &request.model_id)?;
         let previous = std::mem::replace(&mut state.model, model);
         state.updated_at_ms = self.runtime.now_ms();
         let response = SessionModelSwitchResponse {
@@ -881,4 +881,11 @@ pub fn model_ref(model: &Model) -> String {
         })
         .collect();
     format!("{}/{}@{id}", model.provider, model.api)
+}
+
+fn listed(models: &[Model], wanted: &str) -> Result<Model, Error> {
+    let found = models.iter().find(|model| model_ref(model) == wanted);
+    found
+        .cloned()
+        .ok_or_else(|| Error::ModelNotFound(wanted.into()))
 }

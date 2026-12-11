@@ -33,9 +33,8 @@ Require fifteen passing tests. They must show that:
   session opened on another provider's model;
 - the probe advertises `session.model.switch` as native and `run.model_selection`
   as native with scope `run`;
-- a switch answers with the new model as the caller named it, by reference or
-  by wire, and the previous one; the state names it by reference, and the list
-  and the next run follow it;
+- a switch answers with the new model's reference and the previous one, and the
+  state, the list and the next run follow it;
 - a switch is refused with `ModelNotFound` outside the catalog,
   `InvalidSubmission` for another session, `SessionClosed` after a close and
   `RunActive` while a run is live, and succeeds once it ends;
@@ -43,13 +42,13 @@ Require fifteen passing tests. They must show that:
   `run.completed` name it, the trace validates, and the session's model and the
   next run stay as they were; one outside the catalog is refused with
   `ModelNotFound` and leaves the session idle;
-- a submit naming its model by wire is admitted, started and completed under
-  that spelling, the trace validates, and the turn goes to the catalog model;
+- a switch or a submit naming a catalog model by its provider wire is refused
+  with `ModelNotFound`, leaving the session idle on its model;
 - the fixed key follows the model of a switch or of one run.
 
 To see these bite, replace `Some(wanted) => chosen(&self.catalog(), wanted)?,`
 in `open` in `rust/adapter/oxap/src/adapter.rs` with
 `Some(_) => self.agent.model.clone(),`: the open, wire, refusal and key tests
-must fail. Replace `Some(wanted) => chosen(&shared.models, wanted)?,` in `admit`
+must fail. Replace `Some(wanted) => listed(&shared.models, wanted)?,` in `admit`
 in `rust/adapter/oxap/src/session.rs` with `Some(_) => state.model.clone(),`:
 the one-run model tests must fail. Restore both files afterwards.

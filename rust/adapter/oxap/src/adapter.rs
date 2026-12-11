@@ -196,7 +196,7 @@ impl AdapterContract for Adapter {
     }
 }
 
-pub(crate) fn chosen(models: &[Model], wanted: &str) -> Result<Model, Error> {
+fn chosen(models: &[Model], wanted: &str) -> Result<Model, Error> {
     let by_ref = models.iter().find(|model| model_ref(model) == wanted);
     let found = by_ref.or_else(|| on_wire(models, wanted));
     found

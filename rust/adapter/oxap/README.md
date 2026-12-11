@@ -96,14 +96,16 @@ descriptor publishes no catalog and the validator then holds every name
 satisfiable; Zig refuses it. A call to a tool the run left out fails with
 `refused_by_policy` and does not run.
 
-`session.model.switch` moves the session's model to another catalog model, named
-the same two ways, for the runs after it; it is refused with `RunActive` while a
-run is running or queued, and with `ModelNotFound` outside the catalog. A
+`session.model.switch` moves the session's model to another catalog model for
+the runs after it; it is refused with `RunActive` while a run is running or
+queued, and with `ModelNotFound` for an id the model list does not carry. A
 submit's `model_id`, `run.model_selection`, runs that one run on the model it
 names and leaves the session's model as it was; the submit, `run.started` and
-`run.completed` name it. Both echo the name as the caller spelled it, as the
-validator requires and Zig does, while the session state names the model by its
-reference. The fixed key follows the model each turn is sent to.
+`run.completed` name it. Both take only the reference the list carries, because
+the validator holds a switch or a run selection to the session's model list and
+the hub holds a switch response to the state's current model. A provider wire
+name is refused before anything changes, where Zig accepts it and answers in a
+spelling its list does not carry. The fixed key follows the model each turn is sent to.
 
 Not connected yet, and not advertised: input requests, provided tools, steering,
 compaction on request, live settings, background tasks and reopening a saved
