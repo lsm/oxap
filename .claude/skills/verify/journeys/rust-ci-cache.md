@@ -4,7 +4,7 @@ On a pull request with a changed `rust/Cargo.lock`, inspect the Rust SDK job
 in `ci-zig.yml` for the exact PR head:
 
 ```sh
-gh run list --workflow ci-zig.yml --event pull_request --commit <head-sha>
+gh run list --workflow ci.yml --event pull_request --commit <head-sha>
 gh run view <run-id> --json jobs
 gh run view <run-id> --job <rust-sdk-job-id> --log
 gh pr checks <pr-number> --required
