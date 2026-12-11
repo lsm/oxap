@@ -477,7 +477,7 @@ const ServedSessions = struct {
         self.write(meta, event);
     }
 
-    fn opened(ctx: *anyopaque, session_id: []const u8, model: ?ai_types.Model) void {
+    fn opened(ctx: *anyopaque, session_id: []const u8, model: ?ai_types.Model) anyerror!void {
         const self: *ServedSessions = @ptrCast(@alignCast(ctx));
         self.flush();
         self.recorders_mutex.lockUncancelable(hubIo());
@@ -487,13 +487,13 @@ const ServedSessions = struct {
             index.deinit(self.store.allocator);
             return;
         } else |_| {}
-        self.store.beginConversation(session_id) catch return;
-        self.store.saveIndex(.{
+        try self.store.beginConversation(session_id);
+        try self.store.saveIndex(.{
             .session_id = @constCast(session_id),
             .model = @constCast(if (model) |held| held.id else ""),
             .provider = @constCast(if (model) |held| held.provider else ""),
             .last_active = compat.time.nowMillis(),
-        }) catch {};
+        });
     }
 
     fn write(self: *ServedSessions, meta: session_store.SessionMetadata, event: *const tui_app.SessionEvent) void {
@@ -7924,7 +7924,7 @@ test "a served oxap session that never ran loads back empty and unlisted, one th
     try saved.startWriter();
     var live = std.heap.ArenaAllocator.init(allocator);
     defer live.deinit();
-    ServedSessions.opened(&saved, "idle-session", model);
+    try ServedSessions.opened(&saved, "idle-session", model);
     try std.testing.expectEqual(@as(usize, 0), (try ServedSessions.load(&saved, live.allocator(), "idle-session")).?.len);
     try std.testing.expectError(error.FileNotFound, ServedSessions.load(&saved, live.allocator(), "never-opened"));
     var listed = try saved.store.list();
@@ -7934,13 +7934,13 @@ test "a served oxap session that never ran loads back empty and unlisted, one th
     }
     try std.testing.expectEqual(@as(usize, 0), listed.items.len);
     try saved.store.saveIndex(.{ .session_id = @constCast("idle-session"), .model = @constCast("served-model"), .provider = @constCast("served-provider"), .last_active = 1, .compaction_offset = 42, .compactions = 1 });
-    ServedSessions.opened(&saved, "idle-session", model);
+    try ServedSessions.opened(&saved, "idle-session", model);
     var kept = try saved.store.loadIndex("idle-session");
     defer kept.deinit(allocator);
     try std.testing.expectEqual(@as(u64, 42), kept.compaction_offset);
     try tmp.dir.deleteFile(std.testing.io, "idle-session.jsonl");
     try std.testing.expectError(error.FileNotFound, ServedSessions.load(&saved, live.allocator(), "idle-session"));
-    ServedSessions.opened(&saved, "ran-later", model);
+    try ServedSessions.opened(&saved, "ran-later", model);
     try std.testing.expectEqual(@as(usize, 0), (try ServedSessions.load(&saved, live.allocator(), "ran-later")).?.len);
     const OwnedText = @FieldType(@FieldType(tui_app.SessionEvent, "text_delta"), "delta");
     const first_turn = [_]tui_app.SessionEvent{
