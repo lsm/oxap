@@ -51,7 +51,7 @@ crate.
 When the policy asks, the run reports `action.permission.requested`, then
 `run.status.updated` to `waiting_for_input`, and waits for the participant that
 opened the session; an answer is followed by `run.status.updated` back to
-`running`. The participant answers through `resolve` with
+`running`. Zig publishes neither update. The participant answers through `resolve` with
 `approve`, `approve_always`, `deny` or `reject_always`. An answer from anyone
 else, for another request, or with `granted` contradicting its choice is refused
 and leaves the request open; so is one that edits the arguments. An always answer
@@ -97,7 +97,11 @@ turn, and the run reports `run.steer.applied` with that boundary; guidance still
 waiting when the run ends is reported as `run.steer.dropped` before the run's
 last event. A steer to no running run, a queued or finished one, or one being
 cancelled is refused with the reason, and a steer can choose neither tools nor
-a model. Zig does the same.
+a model. Zig does the same, except that its steer response always says
+`running`. A steer to a Zig run waiting on a permission therefore names a status
+the run does not hold, which the validator reports as `illegal_run_transition`,
+as the fixture `steer-status-mismatch` pins;
+here the response names the run's status.
 A `Config::steering_messages` the host gives still reaches the loop, ahead of the
 steers taken at the same boundary, and settles no steer.
 
