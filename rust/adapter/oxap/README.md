@@ -238,7 +238,8 @@ records in Zig's field order: each user, assistant and tool-result message, a
 completed compaction (offset only; no transcript is written, so `compactions`
 stays at zero) and the end of each run. Messages a run re-sends from the
 session's history are not saved again. A user message is held until the run
-shows the model took it, and dropped when the loop ends the turn with "the new
+shows the model took it (output, a tool call, a reply, a completed compaction or
+the run's end; unlike Zig, a failed compaction is not enough), and dropped when the loop ends the turn with "the new
 input did not fit the model's context window and was not kept", which it says
 when a context overflow refuses a turn whose newest message is user input;
 Zig's agent also drops that input from the live history, which this session

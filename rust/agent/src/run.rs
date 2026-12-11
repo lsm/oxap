@@ -367,10 +367,11 @@ impl Looper {
                 assistant,
                 closed_without,
                 refusal,
+                shown,
                 usage: spent,
-                ..
             } = self.stream_turn(&history, &mut withheld);
-            let assistant = match refusal.filter(|reason| dropped_input(reason, &history)) {
+            let refusal = refusal.filter(|reason| !shown && dropped_input(reason, &history));
+            let assistant = match refusal {
                 Some(reason) => {
                     self.content(StopReason::Error, &format!("{reason} ({INPUT_DROPPED})"))
                 }

@@ -49,14 +49,20 @@ impl Recorder {
             self.held.push((model.clone(), at_ms, event.clone()));
             return Ok(());
         }
+        let mut held = Vec::new();
         if drops_input(event) {
             self.held.clear();
         } else if confirms_input(event) {
-            for (model, at_ms, input) in std::mem::take(&mut self.held) {
-                self.write(&model, at_ms, &input, in_run)?;
-            }
+            held = std::mem::take(&mut self.held);
         }
-        self.write(model, at_ms, event, in_run)
+        let held = held
+            .iter()
+            .map(|(model, at_ms, input)| (model, *at_ms, input));
+        let written: Vec<_> = held
+            .chain([(model, at_ms, event)])
+            .map(|(model, at_ms, event)| self.write(model, at_ms, event, in_run))
+            .collect();
+        written.into_iter().collect()
     }
 
     fn write(&mut self, model: &Model, at_ms: i64, event: &Event, in_run: bool) -> io::Result<()> {
@@ -203,7 +209,7 @@ fn confirms_input(event: &Event) -> bool {
             | Event::ToolCallRequested(_)
             | Event::MessageEnd { .. }
             | Event::TurnEnd(_)
-            | Event::CompactionEnd(_)
+            | Event::CompactionEnd(Compaction::Completed { .. })
             | Event::AgentEnd(_)
             | Event::RunFailed(_)
     )

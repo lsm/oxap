@@ -13,13 +13,15 @@ Run from the repository root:
 python3 .claude/skills/verify/scripts/rust-overflow-withhold.py --output-dir "$EVIDENCE/rust-overflow-withhold"
 ```
 
-The test must pass seven cases: the larger of two results is withheld and the
+The test must pass eight cases: the larger of two results is withheld and the
 smaller kept; a result whose id a context transform renames is still withheld;
 withholding continues until the request fits; it stops after four; an
 overflow with no result over the threshold ends the run with the refusal;
 that refusal, when the run's newest message is user input, ends with
 `(the new input did not fit the model's context window and was not kept)`, as
-Zig's `failureNote` does; and after a tool result it is left as it is.
+Zig's `failureNote` does; after a tool result, or after output was shown, it
+is left as it is. Zig notes an overflow that follows shown output too, though
+the provider plainly read that input; the Rust loop does not.
 
 The script builds `oxap-rust-hub`, serves a native session over stdio against
 a loopback OpenAI-compatible provider that refuses with `prompt is too long`
@@ -32,7 +34,7 @@ while its tool results exceed 6000 bytes, and has the model `Read` a
 
 To see it bite, make `withhold_largest` in `rust/agent/src/run.rs` return
 `false` at once: the run ends `run.failed` with `prompt is too long`, and
-four of the seven tests fail.
+four of the eight tests fail.
 
 To see the note bite, make `dropped_input` return `false`: the oversized
 prompt ends `run.failed` with `openai request failed: HTTP 400 (prompt is too

@@ -373,3 +373,22 @@ fn an_input_the_model_never_fit_is_left_out_and_any_other_failure_keeps_it() {
         assert_eq!(last_input.unwrap(), r#"user: "short""#);
     }
 }
+
+#[test]
+fn a_reply_without_output_is_saved_when_the_index_cannot_be_read() {
+    let store = store("saved-unreadable-quiet");
+    std::fs::create_dir_all(&store).unwrap();
+    std::fs::write(store.join("session-1.meta.json"), "{\"title\":").unwrap();
+    let quiet = Turn::Reply(vec![done(StopReason::Stop, "done")]);
+    let adapter = adapter(config(vec![quiet])).with_session_store(&store);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "hi", "submit-1");
+
+    let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+    let said: Vec<String> = text
+        .lines()
+        .map(|line| said(&serde_json::from_str(line).unwrap()))
+        .collect();
+    let ended = r#"agent_end: "completed""#;
+    assert_eq!(said, [r#"user: "hi""#, r#"assistant: "done""#, ended]);
+}

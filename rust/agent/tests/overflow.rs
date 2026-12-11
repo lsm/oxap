@@ -199,3 +199,43 @@ fn an_overflow_answering_a_tool_result_ends_with_the_refusal_as_it_is() {
     let outcome = Outcome { window, result };
     assert_eq!(outcome.final_text(), TOO_LONG);
 }
+
+struct Speaks;
+
+impl Streamer for Speaks {
+    fn stream(&self, _: TurnRequest, _done: Receiver<()>) -> Receiver<StreamEvent> {
+        let (out, events) = unbounded();
+        let partial = AssistantMessage {
+            content: Vec::new(),
+            api: String::new(),
+            provider: String::new(),
+            model: String::new(),
+            usage: Usage::default(),
+            stop_reason: StopReason::Stop,
+            timestamp: 0,
+        };
+        let _ = out.send(StreamEvent::TextDelta {
+            content_index: 0,
+            delta: "par".to_string(),
+            partial,
+        });
+        let _ = out.send(StreamEvent::Error {
+            reason: TOO_LONG.to_string(),
+        });
+        events
+    }
+}
+
+#[test]
+fn an_overflow_after_output_was_shown_ends_with_the_refusal_as_it_is() {
+    let mut config = Config::new(Model::default(), Arc::new(Speaks));
+    config.max_iterations = 1;
+    let prompts = vec![Message::User(UserContent::Text("go on".to_string()))];
+    let run = Run::start(Cancel::new(), config, prompts);
+    while run.events().recv_timeout(Duration::from_secs(5)).is_ok() {}
+    let result = run.wait().expect("the run settled");
+    match &result.final_message.parts[0] {
+        ContentPart::Text(part) => assert_eq!(part.text, TOO_LONG),
+        other => panic!("the final message starts with {other:?}"),
+    }
+}
