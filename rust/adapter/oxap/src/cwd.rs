@@ -91,7 +91,7 @@ fn adopt(cwd: &Mutex<String>, root: &str, call: &ToolCall, result: &mut ToolResu
         *current = under;
     }
     if let Some(ContentPart::Text(last)) = result.parts.last_mut() {
-        last.text = format!("{}\ncwd: {}", last.text, current);
+        last.text = format!("{}\ncwd: {}", last.text, current.as_str());
     }
 }
 
