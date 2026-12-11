@@ -490,12 +490,7 @@ fn runner(
     };
     found.models.extend(copilot_models(&catalog, &store));
     for held in overrides {
-        let wire = catalog
-            .provider(&held.id)
-            .map_or("", |row| row.first_implemented_wire());
-        held.narrow(&mut found.models, |model| {
-            discoverer.catalog_model(&held.id, wire, model)
-        });
+        held.narrow(&mut found.models);
     }
     for custom in &customs {
         let listing = discover.then(|| discoverer.custom_listing(&custom.row.id));

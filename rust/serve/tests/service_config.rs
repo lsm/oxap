@@ -798,12 +798,15 @@ fn provider_turn(
     (heads, listed, serde_json::to_string(&events).unwrap())
 }
 
-fn override_turn(forwards: bool) -> (Vec<String>, Value, String) {
+fn override_turn(path: &str, stated: Value) -> (Vec<String>, Value, String) {
     let home = tempfile::tempdir().unwrap();
     let (base, seen) = self::provider();
-    let row = json!({"id": "openrouter", "base_url": format!("{base}/v1"), "carries_version": true,
-                     "forwards_credential": forwards, "headers": {"X-Tenant": "acme"},
-                     "models": [{"id": "local", "name": "Local Model"}]});
+    let mut row = json!({"id": "openrouter", "base_url": format!("{base}{path}"),
+                         "headers": {"X-Tenant": "acme"},
+                         "models": [{"id": "local", "name": "Local Model"}]});
+    row.as_object_mut()
+        .unwrap()
+        .extend(stated.as_object().unwrap().clone());
     std::fs::create_dir(home.path().join(".oxap")).unwrap();
     let stored = json!({"openrouter": {"api_key": "fixture-stored-key"}});
     std::fs::write(home.path().join(".oxap/auth.json"), stored.to_string()).unwrap();
@@ -814,7 +817,7 @@ fn override_turn(forwards: bool) -> (Vec<String>, Value, String) {
 
 #[test]
 fn an_overridden_catalog_row_lists_and_runs_through_its_new_address_without_the_stored_key() {
-    let (heads, listed, said) = override_turn(false);
+    let (heads, listed, said) = override_turn("/v1", json!({}));
     let models = listed["models"].as_array().unwrap().iter();
     let named: Vec<_> = models
         .filter(|model| model["id"].as_str().unwrap().starts_with("openrouter/"))
@@ -845,12 +848,29 @@ fn an_overridden_catalog_row_lists_and_runs_through_its_new_address_without_the_
 
 #[test]
 fn an_override_that_forwards_the_credential_sends_the_stored_key_to_its_new_address() {
-    let (heads, _, said) = override_turn(true);
+    let stated = json!({"carries_version": true, "forwards_credential": true});
+    let (heads, _, said) = override_turn("/v1", stated);
     let head = heads.last().unwrap();
     assert!(head.starts_with("post /v1/chat/completions "), "{head}");
     assert!(head.contains("authorization: bearer fixture-stored-key\r\n"));
     assert!(head.contains("x-tenant: acme\r\n"), "{head}");
     assert!(said.contains("run.completed") && !said.contains("fixture-stored-key"));
+}
+
+#[test]
+fn an_override_whose_listing_fails_offers_the_models_it_names() {
+    let stated = json!({"carries_version": true, "forwards_credential": true});
+    let (heads, listed, said) = override_turn("/proxy", stated);
+    assert!(heads[0].starts_with("get /proxy/models "), "{heads:?}");
+    let models = listed["models"].as_array().unwrap().iter();
+    let local = models
+        .filter(|model| model["id"] == "openrouter/openai-completions@local")
+        .map(|model| model["display_name"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(local, [json!("Local Model")], "{listed}");
+    let head = heads.last().unwrap();
+    assert!(head.starts_with("post /proxy/chat/completions "), "{head}");
+    assert!(said.contains("run.completed"));
 }
 
 #[test]

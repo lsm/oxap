@@ -132,6 +132,8 @@ pub struct Endpoint {
     pub carries_version: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session_header: String,
+    #[serde(skip)]
+    pub catalogued_carries_version: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

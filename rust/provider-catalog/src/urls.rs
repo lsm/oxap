@@ -114,7 +114,12 @@ impl Catalog {
             .endpoints(id)
             .iter()
             .find(|endpoint| endpoint.region == region)?;
-        Some(join(&endpoint.base_url, path, endpoint.carries_version))
+        Some(match endpoint.catalogued_carries_version {
+            Some(catalogued) if !endpoint.carries_version => {
+                models_url_for_base(&endpoint.base_url, path, catalogued, true)
+            }
+            _ => join(&endpoint.base_url, path, endpoint.carries_version),
+        })
     }
 
     pub fn request_url(&self, id: &str, wire: &str, region: &str) -> Option<String> {

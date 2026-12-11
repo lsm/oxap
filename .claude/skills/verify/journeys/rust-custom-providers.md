@@ -14,7 +14,7 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-serve --test service_config overrid)
 ```
 
-Require ten passing tests. They must show that:
+Require eleven passing tests. They must show that:
 
 - every refusal Zig's loader makes is made, with the same reason, and refuses
   the whole file: a missing or malformed id, a catalogued id or credential
@@ -41,15 +41,17 @@ Require ten passing tests. They must show that:
   `base_url`, `carries_version`, `forwards_credential`, `headers`, `id` and
   `models`, a wrong-typed member, an id the catalog lacks, `github-copilot`, a
   duplicate, and the base URL and header refusals providers get;
-- an override moves the row to its address and adds its headers, and the row
-  then gets no stored key unless it says `forwards_credential: true`; an
-  address it does not move, or an `OXAP_BASE_URL` naming another, keeps the
-  stored key and the catalogued row;
+- an override moves the row to its address and adds its headers, lists through
+  `/v1/models` when the catalogued address carried `/v1`, and the row then gets
+  no stored key unless it says `forwards_credential: true`; an address on the
+  catalogued origin, an address it does not move, or an `OXAP_BASE_URL` naming
+  another keeps the stored key;
 - a served `openrouter` override listing through the fake provider lists only
   the model it names, under its name, and neither the listing nor the turn
   carries the stored key from `auth.json`, so the turn fails without a request;
   with `forwards_credential: true` the turn reaches the new address with the
-  stored key and the override's header.
+  stored key and the override's header; when the listing answers nothing
+  usable, the override's named models are offered and a turn runs on one.
 
 To see discovery bite, make `custom_listing` in
 `rust/provider/src/discovery.rs` return `None`: the listing test must fail.

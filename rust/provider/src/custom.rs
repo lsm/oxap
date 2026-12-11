@@ -312,18 +312,36 @@ impl Override {
             if !given.is_empty() && normalize_versioned_base_url(given) != base_url.as_str() {
                 return false;
             }
-            let wire = row.first_implemented_wire().to_owned();
-            let moved = row
+            let origin = |url: &str| reqwest::Url::parse(url).ok().map(|url| url.origin());
+            let known = row
                 .endpoints
-                .iter_mut()
-                .filter(|endpoint| endpoint.wire == wire);
+                .iter()
+                .any(|endpoint| origin(&endpoint.base_url) == origin(base_url));
+            let wire = row.first_implemented_wire().to_owned();
+            let moved = row.endpoints.iter_mut().filter(|endpoint| {
+                endpoint.wire == wire && endpoint.base_url.trim_end_matches('/') != base_url
+            });
             let mut redirected = false;
             for endpoint in moved {
-                redirected |= endpoint.base_url.trim_end_matches('/') != base_url;
+                redirected = true;
+                endpoint.catalogued_carries_version = Some(endpoint.carries_version);
                 endpoint.base_url.clone_from(base_url);
                 endpoint.carries_version = self.carries_version;
             }
-            row.withholds_stored = redirected && !self.forwards_credential;
+            row.withholds_stored = redirected && !known && !self.forwards_credential;
+        }
+        if !self.specs.is_empty() {
+            row.models = self
+                .specs
+                .iter()
+                .map(|(id, name, limits)| oxap_provider_catalog::Model {
+                    id: id.clone(),
+                    name: name.clone(),
+                    context_window: limits.context_window.map_or(0, i64::from),
+                    max_tokens: limits.max_tokens.map_or(0, i64::from),
+                    ..oxap_provider_catalog::Model::default()
+                })
+                .collect();
         }
         for (name, value) in &self.headers {
             row.headers
@@ -333,22 +351,13 @@ impl Override {
         true
     }
 
-    pub fn narrow(
-        &self,
-        models: &mut Vec<ListedModel>,
-        declared: impl Fn(&str) -> Option<ListedModel>,
-    ) {
+    pub fn narrow(&self, models: &mut Vec<ListedModel>) {
         if self.specs.is_empty() {
             return;
         }
         let spec = |id: &str| self.specs.iter().find(|spec| spec.0 == id);
         let own = |listed: &ListedModel| listed.model.provider == self.id;
-        let discovered = models.iter().any(|listed| own(listed) && listed.discovered);
-        let offered = models.iter().any(own);
-        models.retain(|listed| !own(listed) || (discovered && spec(&listed.model.id).is_some()));
-        if offered && !discovered {
-            models.extend(self.specs.iter().filter_map(|spec| declared(&spec.0)));
-        }
+        models.retain(|listed| !own(listed) || spec(&listed.model.id).is_some());
         for listed in models.iter_mut().filter(|listed| own(listed)) {
             let Some((id, name, limits)) = spec(&listed.model.id) else {
                 continue;

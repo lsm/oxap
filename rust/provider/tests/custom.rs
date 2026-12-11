@@ -228,10 +228,20 @@ fn an_override_moves_a_catalogued_row_and_withholds_its_stored_key_unless_told_t
         api_key: Some("fixture-stored-key".into()),
         oauth_access: None,
     };
-    let row = |overrides: Value, environment: &[EnvironmentValue]| {
+    let moved = |overrides: Value, environment: &[EnvironmentValue]| {
         let config = configured(json!({"overrides": overrides})).unwrap();
         let mut catalog = Catalog::embedded().clone();
         let applied = config.overrides[0].apply(&mut catalog, environment);
+        (applied, catalog)
+    };
+    let urls = |overrides: Value| {
+        let (_, catalog) = moved(overrides, &[]);
+        let listing = catalog.models_url("openrouter", "").unwrap();
+        let request = catalog.request_url("openrouter", "openai-completions", "");
+        (listing, request.unwrap())
+    };
+    let row = |overrides: Value, environment: &[EnvironmentValue]| {
+        let (applied, catalog) = moved(overrides, environment);
         let keyed = catalog.lookup_credential(&[], Some(&stored), "openrouter");
         (
             applied,
@@ -239,12 +249,33 @@ fn an_override_moves_a_catalogued_row_and_withholds_its_stored_key_unless_told_t
             keyed,
         )
     };
-    let moved = json!([{"id": "openrouter", "base_url": "https://proxy.test/api/v1/",
-                        "headers": {"X-Tenant": {"env": "TENANT"}}}]);
-    let (applied, held, keyed) = row(moved.clone(), &[]);
+    let moved_row = || {
+        json!([{"id": "openrouter", "base_url": "https://proxy.test/api/v1/",
+                "headers": {"X-Tenant": {"env": "TENANT"}},
+                "models": [{"id": "local", "name": "Local Model"}]}])
+    };
+    let (applied, held, keyed) = row(moved_row(), &[]);
     assert!(applied && keyed.is_none());
     assert_eq!(held.endpoints[0].base_url, "https://proxy.test/api");
     assert!(!held.endpoints[0].carries_version);
+    let named: Vec<_> = held
+        .models
+        .iter()
+        .map(|model| (model.id.as_str(), model.name.as_str()))
+        .collect();
+    assert_eq!(named, [("local", "Local Model")]);
+    assert_eq!(
+        urls(moved_row()),
+        (
+            "https://proxy.test/api/v1/models".to_owned(),
+            "https://proxy.test/api/v1/chat/completions".to_owned()
+        )
+    );
+    let stated = json!([{"id": "openrouter", "base_url": "https://proxy.test/api/v1",
+                         "carries_version": true}]);
+    assert_eq!(urls(stated).0, "https://proxy.test/api/v1/models");
+    let same_origin = json!([{"id": "openrouter", "base_url": "https://openrouter.ai/api/v1"}]);
+    assert!(row(same_origin, &[]).2.is_some());
     let tenant = HeaderValue::Environment {
         env: "TENANT".into(),
     };
@@ -258,13 +289,14 @@ fn an_override_moves_a_catalogued_row_and_withholds_its_stored_key_unless_told_t
 
     let catalogued = json!([{"id": "openrouter", "base_url": "https://openrouter.ai/api/v1",
                              "carries_version": true}]);
-    assert!(row(catalogued, &[]).2.is_some());
+    let (_, held, keyed) = row(catalogued, &[]);
+    assert!(keyed.is_some() && held.endpoints[0].carries_version);
 
     let elsewhere = [EnvironmentValue::new(
         "OXAP_BASE_URL",
         "https://env.test/v1",
     )];
-    let (applied, held, keyed) = row(moved, &elsewhere);
+    let (applied, held, keyed) = row(moved_row(), &elsewhere);
     assert!(!applied && keyed.is_some() && held.headers.is_empty());
     assert_eq!(held.endpoints[0].base_url, "https://openrouter.ai/api/v1");
 }
