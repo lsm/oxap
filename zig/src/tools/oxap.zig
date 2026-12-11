@@ -409,7 +409,7 @@ const ServedSessions = struct {
         defer self.recorders_mutex.unlock(hubIo());
         var loaded = try self.store.load(session_id);
         defer loaded.deinit(self.store.allocator);
-        try (try self.recorderFor(session_id)).adopt(self.allocator, loaded.metadata);
+        if (try self.store.conversationBytes(session_id) > 0) try (try self.recorderFor(session_id)).adopt(self.allocator, loaded.metadata);
         return try cloneMessages(arena, loaded.messages.items);
     }
 
@@ -7940,6 +7940,20 @@ test "a served oxap session that never ran loads back empty and unlisted, one th
     try std.testing.expectEqual(@as(u64, 42), kept.compaction_offset);
     try tmp.dir.deleteFile(std.testing.io, "idle-session.jsonl");
     try std.testing.expectError(error.FileNotFound, ServedSessions.load(&saved, live.allocator(), "idle-session"));
+    ServedSessions.opened(&saved, "ran-later", model);
+    try std.testing.expectEqual(@as(usize, 0), (try ServedSessions.load(&saved, live.allocator(), "ran-later")).?.len);
+    const OwnedText = @FieldType(@FieldType(tui_app.SessionEvent, "text_delta"), "delta");
+    const first_turn = [_]tui_app.SessionEvent{
+        .{ .agent_start = .{} },
+        .{ .message_start = .{ .role = .user } },
+        .{ .message_end = .{ .role = .user, .at_ms = 1_700_000_000_001, .text = OwnedText.initBorrowed("first words") } },
+        .{ .agent_end = .{ .reason = .completed } },
+    };
+    for (&first_turn) |*event| ServedSessions.record(&saved, "ran-later", model, event);
+    saved.flush();
+    const first_record = try tmp.dir.readFileAlloc(std.testing.io, "ran-later.jsonl", allocator, .limited(1 << 20));
+    defer allocator.free(first_record);
+    try std.testing.expect(std.mem.startsWith(u8, first_record, "{\"metadata\""));
 }
 
 test "a served oxap session's events are saved, read back without adopting it, and load back as its conversation once the store is opened again" {
