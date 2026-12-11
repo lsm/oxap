@@ -22,7 +22,9 @@ Only the text of user messages reaches the model.
 with `run.cancelled`. A running one reports `cancelling`, closes its open tool
 call, signals the tool, cancels its open permission request, and ends with
 `run.cancelled` once the loop stops; a tool that ignores the signal holds that
-back, and its result is dropped. The next run still sees the conversation so
+back, and its result is dropped. A tool runner that calls
+`oxap_tools::tool::execute_cancellable` with the signal, and with an artifact store for output too large to return, ends a running `Shell`
+command and everything it started. The next run still sees the conversation so
 far.
 
 `resume` repeats a run's events after a cursor and follows the run if it is
@@ -31,9 +33,11 @@ refused with `ReplayGap`.
 
 The model is told its default workspace root: the `workspace_root` in the
 `oxap` metadata of the open, or else the one given to
-`Adapter::with_workspace_root`. It follows any `Config::system_prompt`. Zig
-carries a `cd` in a command over to later calls and says so in that prompt; this
-adapter does not, so its prompt says every call starts in the directory it names.
+`Adapter::with_workspace_root`. It follows any `Config::system_prompt`. As in
+Zig, a `cd` in a `Shell` call moves the session into a directory inside that
+root, judged by real paths so a link out of the root moves nothing: the call's result ends with a `cwd:` line, and a later call naming the
+default root as its `workspace_root` and no absolute path starts there instead.
+The prompt says so.
 
 Each session checks its tool calls against a permission policy of its own, for
 its own workspace root. In `bypass` mode, the default, every call runs. In `ask`

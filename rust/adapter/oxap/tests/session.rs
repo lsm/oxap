@@ -4,6 +4,8 @@
 mod mcp;
 #[path = "session/models.rs"]
 mod models;
+#[path = "session/shell.rs"]
+mod shell;
 #[path = "session/steer.rs"]
 mod steer;
 mod support;

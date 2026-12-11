@@ -337,7 +337,20 @@ fn turn(request: &Value) -> String {
         json!({"index": index, "id": format!("call-{index}"), "type": "function",
                "function": {"name": name, "arguments": json!({"text": text}).to_string()}})
     };
-    let (delta, reason) = if said.any(|message| message["role"] == "tool") {
+    let shell = request["messages"].to_string().contains("shell");
+    let (delta, reason) = if shell {
+        let command = "sleep 30 & echo $! > started; mv started child; wait";
+        let root = request["messages"][0]["content"]
+            .as_str()
+            .unwrap_or_default();
+        let root = root
+            .lines()
+            .find_map(|line| line.strip_prefix("Default workspace root: "));
+        let arguments = json!({"workspace_root": root, "command": command});
+        let call = json!({"index": 0, "id": "call-shell", "type": "function",
+                          "function": {"name": "Shell", "arguments": arguments.to_string()}});
+        (json!({"tool_calls": [call]}), "tool_calls")
+    } else if said.any(|message| message["role"] == "tool") {
         (json!({"content": "done"}), "stop")
     } else {
         let calls = [
@@ -491,6 +504,57 @@ fn a_served_native_session_calls_a_process_and_an_http_source_and_closes_both() 
             Instant::now() < deadline,
             "the process outlived its session"
         );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn cancelling_a_served_native_run_stops_its_shell_command_and_what_it_started() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, _seen) = peers();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}},
+    }});
+    let mut command = server(home.path(), &config, &[]);
+    command
+        .env("OPENAI_API_KEY", "fixture")
+        .env("OPENAI_BASE_URL", &base);
+    let mut served = Served::start(command);
+    let metadata = json!({"oxap": {"permission_mode": "bypass"}});
+    let opening = envelope(
+        "session.open.request",
+        json!({"session_id": "s", "metadata": metadata}),
+    );
+    served.ask("open", json!({"adapter": "native", "request": opening}));
+    served.ask("events", json!({"session_id": "s"}));
+    let message = json!({"role": "user", "content": [{"type": "text", "text": "shell"}]});
+    let submit = envelope(
+        "session.message.submit.request",
+        json!({"session_id": "s", "delivery": "auto", "messages": [message]}),
+    );
+    served.send("submit", json!({"session_id": "s", "request": submit}));
+    let began = served.until(|line| line["envelope"]["type"] == "action.call.started");
+    let run = began.last().unwrap()["envelope"]["run_id"].clone();
+    let child = home.path().join("child");
+    let deadline = Instant::now() + WAIT;
+    while !child.exists() {
+        assert!(Instant::now() < deadline, "the command never started");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let pid = std::fs::read_to_string(&child).unwrap();
+    let mut cancel = envelope(
+        "run.cancel.request",
+        json!({"session_id": "s", "run_id": run}),
+    );
+    cancel["run_id"] = run;
+    let asked = Instant::now();
+    served.send("cancel", json!({"session_id": "s", "request": cancel}));
+    served.until(|line| line["envelope"]["type"] == "run.cancelled");
+    assert!(asked.elapsed() < Duration::from_secs(10));
+    let deadline = Instant::now() + WAIT;
+    while alive(pid.trim()) {
+        assert!(Instant::now() < deadline, "the command outlived its run");
         std::thread::sleep(Duration::from_millis(10));
     }
 }

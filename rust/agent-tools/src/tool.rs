@@ -82,29 +82,49 @@ pub fn operation(name: &str) -> Option<Operation> {
 }
 
 pub fn execute(call: &ToolCall) -> Option<ToolResult> {
-    execute_builtin(call, None)
+    execute_builtin(call, None, &|| false)
+}
+
+pub fn execute_cancellable(
+    call: &ToolCall,
+    store: Option<&ArtifactStore>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<ToolResult> {
+    execute_builtin(call, store, cancelled)
 }
 
 pub fn execute_with_artifact_store(call: &ToolCall, store: &ArtifactStore) -> Option<ToolResult> {
-    execute_builtin(call, Some(store))
+    execute_builtin(call, Some(store), &|| false)
 }
 
-fn execute_builtin(call: &ToolCall, store: Option<&ArtifactStore>) -> Option<ToolResult> {
+fn execute_builtin(
+    call: &ToolCall,
+    store: Option<&ArtifactStore>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<ToolResult> {
     Some(match call.name.as_str() {
         "Read" => read_in(call, store),
         "Edit" => run_edit(call),
         "Write" => run_write(call),
-        "Shell" => shell_in(None, call, store),
+        "Shell" => shell_in(None, call, store, cancelled),
         _ => return None,
     })
 }
 
 pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
+    execute_in_cancellable(jobs, call, &|| false)
+}
+
+pub fn execute_in_cancellable(
+    jobs: &Jobs,
+    call: &ToolCall,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<ToolResult> {
     let outcome = match call.name.as_str() {
         "Shell" if in_background(&call.arguments) => {
             run_background(jobs, &call.id, &call.arguments)
         }
-        "Shell" => return Some(shell_in(Some(jobs), call, None)),
+        "Shell" => return Some(shell_in(Some(jobs), call, None, cancelled)),
         "ShellJob" => run_job(jobs, &call.arguments),
         _ => return execute(call),
     };
@@ -331,17 +351,23 @@ fn edit_result(arguments: &str) -> Result<(String, Value), String> {
 }
 
 pub(crate) fn run_shell(call: &ToolCall) -> ToolResult {
-    shell_in(None, call, None)
+    shell_in(None, call, None, &|| false)
 }
 
-fn shell_in(jobs: Option<&Jobs>, call: &ToolCall, store: Option<&ArtifactStore>) -> ToolResult {
-    shell_result(jobs, call, store).unwrap_or_else(|reason| answer(call, Err(reason)))
+fn shell_in(
+    jobs: Option<&Jobs>,
+    call: &ToolCall,
+    store: Option<&ArtifactStore>,
+    cancelled: &dyn Fn() -> bool,
+) -> ToolResult {
+    shell_result(jobs, call, store, cancelled).unwrap_or_else(|reason| answer(call, Err(reason)))
 }
 
 fn shell_result(
     jobs: Option<&Jobs>,
     call: &ToolCall,
     store: Option<&ArtifactStore>,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<ToolResult, String> {
     let started = Instant::now();
     let args = parse(&call.arguments)?;
@@ -359,7 +385,7 @@ fn shell_result(
         .map(Jobs::foreground_budget)
         .filter(|&budget| timeout > budget);
     let root = Path::new(root);
-    let failed = match shell::run_with_budget(root, command, timeout, budget, &|| false) {
+    let failed = match shell::run_with_budget(root, command, timeout, budget, cancelled) {
         Ok(shell::Ran::Moved(moved)) => {
             let jobs = jobs.expect("only a session's jobs give a budget");
             return moved_result(jobs, call, root, moved, timeout, started);
