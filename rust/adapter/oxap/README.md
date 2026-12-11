@@ -96,8 +96,8 @@ opens no stream of its own. The loop takes it after its current tool result or
 turn, and the run reports `run.steer.applied` with that boundary; guidance still
 waiting when the run ends is reported as `run.steer.dropped` before the run's
 last event. A steer to no running run, a queued or finished one, or one being
-cancelled is refused with the reason, and a steer cannot choose tools. Zig does
-the same.
+cancelled is refused with the reason, and a steer can choose neither tools nor
+a model. Zig does the same.
 A `Config::steering_messages` the host gives still reaches the loop, ahead of the
 steers taken at the same boundary, and settles no steer.
 

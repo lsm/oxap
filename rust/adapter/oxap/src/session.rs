@@ -305,6 +305,13 @@ impl Shared {
         if steer && request.tool_choice.is_some() {
             return Err(unsatisfiable(String::new()));
         }
+        if steer && request.model_id.is_some() {
+            return Err(Error::UnsupportedControl(Box::new(UnsupportedControl {
+                feature: FEATURE_MODEL_SELECTION.into(),
+                reason: CONTROL_UNSATISFIABLE,
+                ..UnsupportedControl::default()
+            })));
+        }
         if request.session_id.as_str().is_empty() || request.messages.is_empty() {
             return Err(Error::InvalidSubmission);
         }
