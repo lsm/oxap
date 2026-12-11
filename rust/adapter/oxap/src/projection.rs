@@ -157,16 +157,20 @@ impl RunEvents {
 
     pub(crate) fn cancelling(&mut self) -> Vec<Envelope> {
         self.cancelling = true;
+        let mut events = vec![self.status(RunStatus::CANCELLING)];
+        events.extend(self.cancel_open_call());
+        events
+    }
+
+    fn status(&mut self, status: RunStatus) -> Envelope {
         let payload = RunStatusUpdatedPayload {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
-            status: RunStatus::CANCELLING,
+            status,
             updated_at_ms: self.runtime.now_ms(),
             ..RunStatusUpdatedPayload::default()
         };
-        let mut events = vec![self.event(EnvelopeType::RUN_STATUS_UPDATED, payload)];
-        events.extend(self.cancel_open_call());
-        events
+        self.event(EnvelopeType::RUN_STATUS_UPDATED, payload)
     }
 
     pub(crate) fn cancelled(&mut self, reason: &str) -> Vec<Envelope> {
@@ -190,7 +194,7 @@ impl RunEvents {
         &mut self,
         responder: &ParticipantId,
         call: Call,
-    ) -> Envelope {
+    ) -> Vec<Envelope> {
         let asked = PermissionRequestedPayload {
             interaction_id: self.runtime.new_id("interaction").into(),
             requested_by: ENDPOINT_ID.into(),
@@ -204,10 +208,11 @@ impl RunEvents {
             ..PermissionRequestedPayload::default()
         };
         self.open_request = Some(asked.clone());
-        Envelope {
+        let requested = Envelope {
             tool_call_id: asked.tool_call_id.clone(),
             ..self.event(EnvelopeType::ACTION_PERMISSION_REQUESTED, asked)
-        }
+        };
+        vec![requested, self.status(RunStatus::WAITING_FOR_INPUT)]
     }
 
     pub(crate) fn permission_resolved(
@@ -232,10 +237,14 @@ impl RunEvents {
             granted: choice.map(|(_, approval)| grants(approval)),
             reason: None,
         };
-        vec![Envelope {
+        let resolved = Envelope {
             tool_call_id: asked.tool_call_id,
             ..self.event(EnvelopeType::ACTION_PERMISSION_RESOLVED, resolved)
-        }]
+        };
+        match choice {
+            Some(_) => vec![resolved, self.status(RunStatus::RUNNING)],
+            None => vec![resolved],
+        }
     }
 
     fn close_open(&mut self) -> Vec<Envelope> {

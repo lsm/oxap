@@ -48,8 +48,10 @@ of remembered decisions, read at each open. A `Config::gate` still has to agree
 in either mode, and is asked first. The policy needs Unix, and so does this
 crate.
 
-When the policy asks, the run reports `action.permission.requested` and waits
-for the participant that opened the session, who answers through `resolve` with
+When the policy asks, the run reports `action.permission.requested`, then
+`run.status.updated` to `waiting_for_input`, and waits for the participant that
+opened the session; an answer is followed by `run.status.updated` back to
+`running`. The participant answers through `resolve` with
 `approve`, `approve_always`, `deny` or `reject_always`. An answer from anyone
 else, for another request, or with `granted` contradicting its choice is refused
 and leaves the request open; so is one that edits the arguments. An always answer

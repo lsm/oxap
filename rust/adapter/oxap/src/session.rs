@@ -354,7 +354,7 @@ impl Shared {
             effective_delivery: EffectiveDeliveryMode::STEER,
             admission: Admission::STEERED,
             run_id: Some(run.id.clone()),
-            status: RunStatus::RUNNING,
+            status: run.status.clone(),
             message_ids,
             target_sequence: Some(run.sequence),
             ..MessageSubmitResponse::default()
@@ -487,7 +487,7 @@ impl Shared {
         }
         let requested = run.events.permission_requested(&self.responder, ask.call);
         run.answer = Some(ask.answer);
-        self.publish(&mut state, index, vec![requested]);
+        self.publish(&mut state, index, requested);
     }
 
     fn resolve(&self, resolution: InteractionResolution) -> Result<(), Error> {
