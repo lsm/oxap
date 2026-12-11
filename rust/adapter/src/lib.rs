@@ -14,6 +14,7 @@ pub mod runtime;
 pub mod subscriber;
 #[cfg(feature = "testkit")]
 pub mod testkit;
+mod transcript;
 
 use oxap_protocol::{
     CompactionPolicy, Participant, ReasoningLevel, RunId, SessionId, ToolDefinition,
@@ -26,6 +27,7 @@ pub use contract::*;
 pub use error::*;
 pub use prompt::{message_text, run_to_terminal, RunError, RunErrorKind, RunOutcome};
 pub use refuse::*;
+pub use transcript::{transcript_page, TranscriptItem};
 
 #[derive(Clone, Debug, Default)]
 pub struct OpenRequest {
