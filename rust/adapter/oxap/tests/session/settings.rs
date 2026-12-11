@@ -281,3 +281,16 @@ fn an_automatic_output_limit_is_raised_to_the_models_when_a_reply_is_cut_off() {
     let fixed = limits_after_a_cut_off(json!({ "output": 4_000 }));
     assert_eq!(fixed, [Some(4_000)]);
 }
+
+#[test]
+fn a_small_context_window_shrinks_the_output_limit_to_the_room_it_leaves() {
+    let (adapter, heard) = heard();
+    let output_in = |window: u32| {
+        let session = block_on(adapter.open(with(json!({ "context_window": window })))).unwrap();
+        sent(session.as_ref(), &heard).output.unwrap()
+    };
+    let roomy = output_in(10_000);
+    assert!((8_000..=8_976).contains(&roomy), "{roomy}");
+    assert_eq!(output_in(1_000), 1_024);
+    assert_eq!(output_in(1_000_000), 32_768);
+}
