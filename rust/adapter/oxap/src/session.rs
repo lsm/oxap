@@ -1314,7 +1314,14 @@ impl SessionContract for Session {
     }
 
     fn state(&self) -> BoxFuture<'_, SessionState> {
-        Box::pin(async { Ok(self.0.snapshot(&self.0.lock())) })
+        Box::pin(async {
+            let mut state = self.0.snapshot(&self.0.lock());
+            if let Some(saved) = &self.0.saved {
+                let mut recorder = saved.lock().unwrap_or_else(PoisonError::into_inner);
+                state.transcript_cursor = recorder.transcript_cursor().unwrap_or_default();
+            }
+            Ok(state)
+        })
     }
 
     fn resolve(&self, resolution: InteractionResolution) -> BoxFuture<'_, ()> {

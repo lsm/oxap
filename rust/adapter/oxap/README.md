@@ -286,9 +286,12 @@ text deltas or its legacy fields, a top-level `message` record, and a
 `tool_execution_end`, which a later `message_end` for the same call replaces
 in place. A line that is not valid UTF-8 or JSON is skipped. A session the
 store does not hold loads an empty page, and one it cannot read fails. The
-descriptor does not advertise `transcript.load` yet, because an advertised
-transcript obliges the session's state to carry a `transcript_cursor` the
-load accepts, and the state does not carry one.
+descriptor advertises `transcript.load` as native, and a session's state
+carries a `transcript_cursor` after the newest saved entry, which a load from
+it answers with nothing until a newer entry is saved. As in Zig, the cursor is
+kept with the saved file's size, inode and modification and change times, and
+the file is read again only when one of them changes; a session whose saved
+file cannot be read reports no cursor.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

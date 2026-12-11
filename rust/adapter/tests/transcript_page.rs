@@ -1,4 +1,4 @@
-use oxap_adapter::{transcript_page, Error, TranscriptItem, TranscriptRequest};
+use oxap_adapter::{transcript_page, transcript_tail, Error, TranscriptItem, TranscriptRequest};
 use oxap_protocol::{
     ContentPart, ContentPartType, Message, MessageContent, MessageRole, TranscriptEntryKind,
     TranscriptGapReason, TranscriptLoadResponse, TRANSCRIPT_PAGE_BYTES,
@@ -72,6 +72,7 @@ fn a_page_holds_its_limit_and_its_cursor_reads_on_from_the_entry_after_the_last(
     let caught_up = read(&second.next_cursor, 100, &items);
     assert!(caught_up.entries.is_empty() && caught_up.complete);
     assert_eq!(caught_up.next_cursor, second.next_cursor);
+    assert_eq!(transcript_tail("s1", &items), second.next_cursor);
 }
 
 #[test]

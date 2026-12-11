@@ -1,9 +1,9 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-use oxap_adapter::{NativeTurn, TranscriptItem};
+use oxap_adapter::{transcript_tail, NativeTurn, TranscriptItem};
 use oxap_agent::{compacted_history, Compaction, Event, Termination, INPUT_DROPPED};
 use oxap_provider::{
     AssistantContent, ContentPart, ImagePart, Message, Model, StopReason, TextPart, ThinkingPart,
@@ -23,6 +23,7 @@ pub(crate) struct Recorder {
     id: String,
     written: Option<(String, String)>,
     held: Vec<(Model, i64, Event)>,
+    tail: Option<([i64; 6], String)>,
 }
 
 impl Recorder {
@@ -33,7 +34,30 @@ impl Recorder {
             id: id.to_owned(),
             written: None,
             held: Vec::new(),
+            tail: None,
         })
+    }
+
+    pub(crate) fn transcript_cursor(&mut self) -> Option<String> {
+        let stamp = fs::metadata(self.path(".jsonl")).ok().map(|held| {
+            let size = held.size() as i64;
+            let inode = held.ino() as i64;
+            [
+                size,
+                inode,
+                held.mtime(),
+                held.mtime_nsec(),
+                held.ctime(),
+                held.ctime_nsec(),
+            ]
+        });
+        match (stamp, &self.tail) {
+            (Some(now), Some((then, cursor))) if now == *then => return Some(cursor.clone()),
+            _ => {}
+        }
+        let cursor = transcript_tail(&self.id, &entries(&self.dir, &self.id).ok()?);
+        self.tail = stamp.map(|now| (now, cursor.clone()));
+        Some(cursor)
     }
 
     pub(crate) fn record(

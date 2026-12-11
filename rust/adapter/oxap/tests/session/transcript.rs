@@ -38,7 +38,7 @@ fn a_saved_session_loads_every_message_with_its_tool_call_and_result_as_parts() 
     let store = store("transcript-saved");
     let first = adapter(config(vec![calls(r#"{"path":"a"}"#), answers("done")]));
     let first = first.with_session_store(&store);
-    assert_eq!(offered(&first), None);
+    assert_eq!(offered(&first).as_deref(), Some("native"));
     let session = open(&first);
     run(&first, session.as_ref(), "read it", "submit-1");
     block_on(session.close()).unwrap();
@@ -102,18 +102,28 @@ fn a_session_zig_saved_loads_its_compaction_between_the_messages_in_file_order()
         entries[3]["message"]["content"][0]["text"],
         "synthetic second turn 1170"
     );
+    let reopening = OpenRequest {
+        session_id: "session-1".into(),
+        reopen: true,
+        ..opening()
+    };
+    let reopened = block_on(adapter.open(reopening)).unwrap();
+    let cursor = block_on(reopened.state()).unwrap().transcript_cursor;
+    assert!(load(&adapter, "session-1", &cursor)
+        .unwrap()
+        .entries
+        .is_empty());
+    if let Some(zig) = std::env::var_os("OXAP_ZIG_CURSOR") {
+        assert_eq!(Some(cursor.as_str()), zig.to_str());
+    }
     if let Some(served) = std::env::var_os("OXAP_ZIG_TRANSCRIPT") {
         let served: Vec<Value> = serde_json::from_slice(&std::fs::read(served).unwrap()).unwrap();
-        let mut unkeyed = entries.clone();
-        unkeyed.iter_mut().for_each(|entry| {
-            entry.as_object_mut().unwrap().remove("entry_id");
-        });
-        assert_eq!(unkeyed, served);
+        assert_eq!(entries, served);
     }
 }
 
 #[test]
-fn an_unreadable_saved_session_fails_and_no_store_has_no_loader() {
+fn an_unreadable_saved_session_fails_and_no_store_offers_a_loader_or_a_cursor() {
     let store = store("transcript-unreadable");
     std::fs::create_dir_all(store.join("broken.jsonl")).unwrap();
     let saving = adapter(config(Vec::new())).with_session_store(&store);
@@ -121,6 +131,36 @@ fn an_unreadable_saved_session_fails_and_no_store_has_no_loader() {
     let unsaved = adapter(config(Vec::new()));
     assert!(unsaved.transcript_loader().is_none());
     assert_eq!(offered(&unsaved), None);
+    let session = open(&unsaved);
+    assert_eq!(block_on(session.state()).unwrap().transcript_cursor, "");
+}
+
+#[test]
+fn the_state_carries_a_cursor_after_the_newest_saved_entry_that_the_load_accepts() {
+    let store = store("transcript-cursor");
+    let adapter = adapter(config(vec![answers("first"), answers("second")]));
+    let adapter = adapter.with_session_store(&store);
+    let session = open(&adapter);
+    let cursor = || block_on(session.state()).unwrap().transcript_cursor;
+    let before = cursor();
+    let nothing = load(&adapter, "session-1", &before).unwrap();
+    assert!(nothing.entries.is_empty() && nothing.complete && nothing.gap.is_none());
+
+    run(&adapter, session.as_ref(), "one", "submit-1");
+    let after_one = cursor();
+    assert_eq!(cursor(), after_one);
+    let first = load(&adapter, "session-1", &before).unwrap();
+    assert_eq!((first.entries.len(), &first.next_cursor), (2, &after_one));
+
+    run(&adapter, session.as_ref(), "two", "submit-2");
+    let newer = listed(&load(&adapter, "session-1", &after_one).unwrap());
+    let said: Vec<&Value> = newer
+        .iter()
+        .map(|entry| &entry["message"]["content"][0]["text"])
+        .collect();
+    assert_eq!(said, ["two", "second"]);
+    let caught_up = load(&adapter, "session-1", &cursor()).unwrap();
+    assert!(caught_up.entries.is_empty() && caught_up.complete && caught_up.gap.is_none());
 }
 
 #[test]
