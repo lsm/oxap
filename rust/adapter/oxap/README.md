@@ -257,6 +257,15 @@ read, is refused as unknown. Only records carrying `content_json` are read
 back, which is every message either tree saves today; Zig also rebuilds older
 records from their deltas and tool executions.
 
+With a store, a session names its own id as its native session, and the
+adapter reads a saved session's turns for `work.read`: each user prompt,
+trimmed, and the last reply before the next one, as Zig does, oldest first and
+at most `max_turns`, each stamped with its record's `at_ms`. Unlike Zig, which
+reads from the last compaction and so starts with the summary as a user turn,
+it reads every saved message, so the turns before a compaction stay and no
+summary appears. A session the store does not hold reads no turns.
+`transcript.load` is not offered yet.
+
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:
 
