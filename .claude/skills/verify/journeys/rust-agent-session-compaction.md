@@ -12,7 +12,7 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-serve --test service_config token_threshold)
 ```
 
-Require six passing adapter tests and one served test. They must show that:
+Require seven passing adapter tests and one served test. They must show that:
 
 - the probe advertises `run.compaction` as native and
   `session.compaction.policy` as native with the modes `session_open` and
@@ -30,6 +30,9 @@ Require six passing adapter tests and one served test. They must show that:
   error code `compaction_failed`, and the run still completes;
 - `auto` on a 100000-token window does not compact a short run and compacts one
   whose history passes the threshold;
+- `share` 50 on a 100000-token model opened with a 150000-token window, which
+  that model cannot take, compacts a run whose history is about 60000 tokens,
+  because the threshold is measured on the window the run is sent;
 - an open with `off` reports it in the state; `tokens` without a count, `share`
   of 0 or 101, `auto` or `share` on a model with no window, and an unknown kind
   are refused naming `session.compaction.policy`;

@@ -13,7 +13,7 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-adapter-oxap --test session settings::)
 ```
 
-Require eleven passing tests. They must show that:
+Require fifteen passing tests. They must show that:
 
 - the probe advertises `session.reasoning` as native with the modes
   `session_open` and `session_live`;
@@ -41,8 +41,22 @@ Require eleven passing tests. They must show that:
 - an update whose `oxap` extensions carry `context_window` and `output` sends
   them on the next turn, and a `null` window sends the model's own again;
 - an update carrying a window or output limit that is zero, negative, not a
-  count, or above the model's window or limit is refused with
-  `InvalidSubmissionDetail` and leaves the level, window and limit as they were.
+  count, or above the model's ceiling or limit is refused with
+  `InvalidSubmissionDetail` and leaves the level, window and limit as they were;
+- a window above a newly chosen model's ceiling is put aside, so its turns send
+  that model's own window, even after an update that names no window, and
+  switching back to a model that takes it sends it again, as in Zig; an open
+  window above the opening model's ceiling waits the same way; a `null` window
+  set meanwhile replaces the one put aside;
+- the ceiling is the larger of the model's window and the provider catalog's
+  `max_context_window`, so an open window of 1000000 on an `openai-codex` model
+  whose own window is 400000 is sent as asked, a live update to 800000 is sent
+  too, and one to 1000001 is refused.
+
+To see the put-aside bite, make `apply` in `rust/adapter/oxap/src/settings.rs`
+pass the model's own window as the ceiling, or make `live` refuse above the
+model's own window: the catalog test must fail. Restore
+the file afterwards.
 
 To see these bite, delete `state.settings.apply(&mut config);` in `prepare` in
 `rust/adapter/oxap/src/session.rs`: the default, metadata and live-update tests

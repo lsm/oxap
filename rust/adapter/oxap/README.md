@@ -138,7 +138,11 @@ spelling its list does not carry. The fixed key follows the model each turn is s
 The open's `reasoning_level`, `session.reasoning`, sets the level the loop sends
 as the reasoning effort, and so does `thinking_level` in its `oxap` metadata when
 the field is absent. `context_window` in the metadata replaces the model's window
-for the session, and `output`, `auto`, `max` or a token count, sets each
+for the session, up to the model's ceiling: the larger of its window and the
+provider catalog's `max_context_window`. As in Zig, a window above the ceiling of
+the model a run is sent to is put aside, so that run, and its compaction
+threshold, use the model's own window, and a later model that takes it gets it
+again. `output`, `auto`, `max` or a token count, sets each
 request's output limit: `auto` is 32768 and `max` the model's limit, and the
 model's limit caps both and any count. Under `auto` a reply cut off at the limit is
 retried once with the model's limit, as in Zig. Each request's limit is also cut to the room
@@ -151,8 +155,8 @@ the model's window, with `auto`. Malformed metadata is ignored and metadata
 `session.settings.update` changes the level for the runs after it, answering with
 the previous one, and is refused with `RunActive` while a run is live. As in Zig,
 the request envelope's `oxap` extensions may also set `context_window`, a token
-count or `null` for the model's own, and `output`. A value that is malformed or
-above the model's window or output limit refuses the whole update, the level
+count or `null` for the model's own, and `output`. A value that is malformed, a
+window above the model's ceiling, or an output above its limit refuses the whole update, the level
 included. Zig also takes a live permission mode and workspace there; Rust does
 not yet, and ignores them.
 

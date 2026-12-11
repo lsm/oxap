@@ -183,3 +183,30 @@ fn the_summary_request_carries_the_runs_key_and_session() {
     let expected = (Some("key".to_owned()), Some("session-1".to_owned()));
     assert!(sent.iter().all(|keys| *keys == expected), "{sent:?}");
 }
+
+#[test]
+fn a_share_policy_measures_the_window_the_model_takes_not_one_put_aside() {
+    let long = format!("{{\"path\":\"{}\"}}", "x".repeat(180_000));
+    let turns = vec![
+        calls(&long),
+        answers("<summary>long</summary>"),
+        answers("done"),
+    ];
+    let adapter = adapter(windowed(turns, 100_000));
+    let session = block_on(
+        adapter.open(OpenRequest {
+            compaction_policy: Some(policy(CompactionKind::SHARE, 50, 0)),
+            metadata: json!({ "oxap": { "context_window": 150_000 } })
+                .as_object()
+                .unwrap()
+                .clone(),
+            ..opening()
+        }),
+    )
+    .unwrap();
+    let events = run(&adapter, session.as_ref(), "a lot", "submit-1");
+    assert_eq!(
+        payload(&events[at(&events, "run.compaction.ended")])["outcome"],
+        "completed"
+    );
+}

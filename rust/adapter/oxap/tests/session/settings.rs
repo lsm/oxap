@@ -1,7 +1,8 @@
+use oxap_adapter_oxap::model_ref;
 use oxap_protocol::{
-    CompactionKind, CompactionPolicy, ReasoningLevel, SessionSettingsUpdateRequest,
-    SessionSettingsUpdateResponse, SessionState, SupportLevel, FEATURE_SESSION_REASONING,
-    MODE_SESSION_LIVE, MODE_SESSION_OPEN,
+    CompactionKind, CompactionPolicy, ReasoningLevel, SessionModelSwitchRequest,
+    SessionSettingsUpdateRequest, SessionSettingsUpdateResponse, SessionState, SupportLevel,
+    FEATURE_SESSION_REASONING, MODE_SESSION_LIVE, MODE_SESSION_OPEN,
 };
 use oxap_provider::Model;
 
@@ -151,10 +152,10 @@ fn a_session_reasons_low_with_the_models_window_and_a_bounded_output_unless_its_
         (level, sent(session.as_ref(), &heard))
     };
     let named =
-        with(json!({ "thinking_level": "high", "context_window": 1_000_000, "output": 4_000 }));
+        with(json!({ "thinking_level": "high", "context_window": 100_000, "output": 4_000 }));
     let expected = Sent {
         reasoning: Some("high".into()),
-        window: 1_000_000,
+        window: 100_000,
         output: Some(4_000),
     };
     assert_eq!(chosen(named), ("high".into(), expected));
@@ -356,4 +357,99 @@ fn a_refused_live_window_or_output_limit_changes_none_of_the_settings_the_level_
         output: Some(32_768),
     };
     assert_eq!(sent(session.as_ref(), &heard), expected);
+}
+
+fn two_models() -> (Adapter, Receiver<Sent>, String, String) {
+    let (adapter, heard) = heard();
+    let wide = Model {
+        context_window: 200_000,
+        ..config(Vec::new()).model
+    };
+    let narrow = Model {
+        id: "narrow".into(),
+        context_window: 100_000,
+        ..wide.clone()
+    };
+    let ids = (model_ref(&wide), model_ref(&narrow));
+    (adapter.with_models(vec![narrow]), heard, ids.0, ids.1)
+}
+
+fn switch_to(session: &dyn Session, model_id: &str) {
+    let switcher = session.model_switcher().expect("the session switches");
+    block_on(switcher.switch_model(SessionModelSwitchRequest {
+        session_id: "session-1".into(),
+        model_id: model_id.into(),
+        ..SessionModelSwitchRequest::default()
+    }))
+    .unwrap();
+}
+
+#[test]
+fn a_window_too_large_for_a_newly_chosen_model_is_put_aside_and_restored_on_switching_back() {
+    let (adapter, heard, wide, narrow) = two_models();
+    let session = open(&adapter);
+    let asked = json!({ "context_window": 150_000 });
+    update(session.as_ref(), live(asked, "low")).unwrap();
+
+    switch_to(session.as_ref(), &narrow);
+    assert_eq!(sent(session.as_ref(), &heard).window, 100_000);
+    update(session.as_ref(), live(json!({ "output": 4_000 }), "low")).unwrap();
+    assert_eq!(sent(session.as_ref(), &heard).window, 100_000);
+
+    switch_to(session.as_ref(), &wide);
+    assert_eq!(sent(session.as_ref(), &heard).window, 150_000);
+}
+
+#[test]
+fn a_window_set_while_one_is_put_aside_replaces_it() {
+    let (adapter, heard, wide, narrow) = two_models();
+    let session = open(&adapter);
+    let asked = json!({ "context_window": 150_000 });
+    update(session.as_ref(), live(asked, "low")).unwrap();
+    switch_to(session.as_ref(), &narrow);
+    let restored = json!({ "context_window": null });
+    update(session.as_ref(), live(restored, "low")).unwrap();
+    switch_to(session.as_ref(), &wide);
+    assert_eq!(sent(session.as_ref(), &heard).window, 200_000);
+}
+
+#[test]
+fn an_open_window_too_large_for_the_model_waits_for_one_that_takes_it() {
+    let (adapter, heard, wide, narrow) = two_models();
+    let opened = json!({ "model": narrow, "context_window": 150_000 });
+    let session = block_on(adapter.open(with(opened))).unwrap();
+    assert_eq!(sent(session.as_ref(), &heard).window, 100_000);
+    switch_to(session.as_ref(), &wide);
+    assert_eq!(sent(session.as_ref(), &heard).window, 150_000);
+}
+
+#[test]
+fn a_window_up_to_the_catalogs_ceiling_is_taken_at_open_and_live_on_a_model_whose_own_window_is_smaller(
+) {
+    let (heard, sent_to) = unbounded();
+    let base = config(Vec::new());
+    let codex = Model {
+        provider: "openai-codex".into(),
+        api: "openai-codex-responses".into(),
+        id: "codex".into(),
+        context_window: 400_000,
+        max_tokens: 64_000,
+        ..Model::default()
+    };
+    let config = Config {
+        streamer: Arc::new(Heard(heard)),
+        model: codex,
+        ..base
+    };
+    let adapter = adapter(config);
+    let opened = json!({ "context_window": 1_000_000 });
+    let session = block_on(adapter.open(with(opened))).unwrap();
+    assert_eq!(sent(session.as_ref(), &sent_to).window, 1_000_000);
+
+    let asked = json!({ "context_window": 800_000 });
+    update(session.as_ref(), live(asked, "low")).unwrap();
+    assert_eq!(sent(session.as_ref(), &sent_to).window, 800_000);
+    let above = json!({ "context_window": 1_000_001 });
+    let refusal = update(session.as_ref(), live(above, "low")).err();
+    assert!(matches!(refusal, Some(Error::InvalidSubmissionDetail(_))));
 }
