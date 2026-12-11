@@ -4,12 +4,13 @@ use futures::executor::block_on;
 use oxap_adapter::memory::{Config, Memory};
 use oxap_adapter::{
     Adapter, BoxFuture, Descriptor, Error, EventStream, InteractionResolution, OpenRequest,
-    Recovery, ResumeRequest, Session, SubmitRequest,
+    Recovery, ResumeRequest, Session, SettingsUpdater, SubmitRequest,
 };
 use oxap_binding::{state, Action, MemoryStore, Store};
 use oxap_protocol::{
     CompactionKind, CompactionPolicy, MessageSubmitResponse, RunCancelResponse, RunId,
-    SessionState, SessionStatus, ToolSourceAttachment,
+    SessionSettingsUpdateRequest, SessionSettingsUpdateResponse, SessionState, SessionStatus,
+    ToolSourceAttachment,
 };
 use oxap_serve::{Hub, HubError, HubOptions, Registry};
 
@@ -257,4 +258,161 @@ fn a_store_that_refuses_a_record_is_reported_and_the_open_still_stands() {
     assert!(reports[0].starts_with("binding: opened for unrecorded: "));
     assert!(reports[0].contains("disk full"));
     assert!(reports[1].starts_with("binding: closed for unrecorded: "));
+}
+
+struct Stalling {
+    inner: Memory,
+    entered: std::sync::mpsc::Sender<()>,
+    release: Arc<std::sync::Mutex<std::sync::mpsc::Receiver<()>>>,
+}
+
+struct StallingSession {
+    inner: Box<dyn Session>,
+    entered: std::sync::mpsc::Sender<()>,
+    release: Arc<std::sync::Mutex<std::sync::mpsc::Receiver<()>>>,
+}
+
+impl Adapter for Stalling {
+    fn probe(&self) -> BoxFuture<'_, Descriptor> {
+        self.inner.probe()
+    }
+
+    fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn Session>> {
+        Box::pin(async move {
+            let inner = self.inner.open(request).await?;
+            let wrapped: Box<dyn Session> = Box::new(StallingSession {
+                inner,
+                entered: self.entered.clone(),
+                release: self.release.clone(),
+            });
+            Ok(wrapped)
+        })
+    }
+}
+
+impl Session for StallingSession {
+    fn submit(
+        &self,
+        request: SubmitRequest,
+    ) -> BoxFuture<'_, (MessageSubmitResponse, EventStream)> {
+        self.inner.submit(request)
+    }
+
+    fn state(&self) -> BoxFuture<'_, SessionState> {
+        self.inner.state()
+    }
+
+    fn resolve(&self, resolution: InteractionResolution) -> BoxFuture<'_, ()> {
+        self.inner.resolve(resolution)
+    }
+
+    fn cancel(&self, run: RunId) -> BoxFuture<'_, RunCancelResponse> {
+        self.inner.cancel(run)
+    }
+
+    fn resume(&self, request: ResumeRequest) -> BoxFuture<'_, (Recovery, EventStream)> {
+        self.inner.resume(request)
+    }
+
+    fn close(&self) -> BoxFuture<'_, ()> {
+        self.inner.close()
+    }
+
+    fn settings_updater(&self) -> Option<&dyn SettingsUpdater> {
+        Some(self)
+    }
+}
+
+impl SettingsUpdater for StallingSession {
+    fn update_settings(
+        &self,
+        request: SessionSettingsUpdateRequest,
+    ) -> BoxFuture<'_, (SessionSettingsUpdateResponse, SessionState)> {
+        Box::pin(async move {
+            let stalls = request
+                .compaction_policy
+                .as_ref()
+                .is_some_and(|policy| policy.share_percent == 70);
+            let updated = self
+                .inner
+                .settings_updater()
+                .unwrap()
+                .update_settings(request)
+                .await;
+            if stalls {
+                self.entered.send(()).unwrap();
+                self.release.lock().unwrap().recv().unwrap();
+            }
+            updated
+        })
+    }
+}
+
+#[test]
+fn settings_updates_racing_on_one_session_are_bound_in_the_order_the_adapter_applied_them() {
+    let store = Arc::new(MemoryStore::default());
+    let (entered, stalled) = std::sync::mpsc::channel();
+    let (released, release) = std::sync::mpsc::channel();
+    let mut registry = Registry::new();
+    let stalling = Stalling {
+        inner: Memory::new(Config::default()),
+        entered,
+        release: Arc::new(std::sync::Mutex::new(release)),
+    };
+    registry.register("stalling", Arc::new(stalling)).unwrap();
+    let hub = Hub::with_options(
+        registry,
+        HubOptions {
+            bindings: Some(store.clone()),
+            runs: None,
+            home: String::new(),
+            stream_queue: 0,
+            report: None,
+        },
+    );
+    let session = block_on(hub.open("stalling", request("raced")))
+        .unwrap()
+        .session;
+    let update = |share_percent| SessionSettingsUpdateRequest {
+        session_id: "raced".into(),
+        compaction_policy: Some(CompactionPolicy {
+            kind: CompactionKind::SHARE,
+            share_percent,
+            ..CompactionPolicy::default()
+        }),
+        ..SessionSettingsUpdateRequest::default()
+    };
+    let first = {
+        let session = session.clone();
+        let asked = update(70);
+        std::thread::spawn(move || block_on(session.update_settings(asked)).map(|_| ()))
+    };
+    stalled.recv().unwrap();
+    let (done, second_done) = std::sync::mpsc::channel();
+    let second = {
+        let session = session.clone();
+        let asked = update(80);
+        std::thread::spawn(move || {
+            let updated = block_on(session.update_settings(asked)).map(|_| ());
+            let _the_test_may_have_stopped_listening = done.send(());
+            updated
+        })
+    };
+    let _second_waits_behind_the_first =
+        second_done.recv_timeout(std::time::Duration::from_millis(500));
+    released.send(()).unwrap();
+    first.join().unwrap().unwrap();
+    second.join().unwrap().unwrap();
+    let applied = block_on(session.state()).unwrap().compaction_policy;
+    let bound = store
+        .latest("raced")
+        .unwrap()
+        .unwrap()
+        .record
+        .compaction_policy;
+    assert_eq!(
+        applied.as_ref().map(|policy| policy.share_percent),
+        Some(80)
+    );
+    assert_eq!(bound, applied);
 }

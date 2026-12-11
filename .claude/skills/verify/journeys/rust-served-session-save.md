@@ -20,7 +20,13 @@ the first prompt and its reply before the new prompt.
 
 Also run
 `(cd rust && cargo test -p oxap-serve --test service_config save)`
-and `(cd rust && cargo test -p oxap-adapter-oxap --test session saved)`.
+and `(cd rust && cargo test -p oxap-adapter-oxap --test session saved)`,
+`(cd rust && cargo test -p oxap-serve --test service_config never_ran)` and
+`(cd rust && cargo test -p oxap-adapter-oxap --test session never_ran)`. The
+last two open a session, change its reasoning level and close it without a
+turn; after a restart a reopen naming no settings must report the changed
+level and the opening compaction policy, and the reopened session must save
+its first turn.
 The first saves, closes, restarts and reopens over the real binary, and checks
 that a server with no `HOME` reports on stderr that it saves nothing, or exits
 1 when `save_sessions` is true, and that a server with `save_sessions: true`

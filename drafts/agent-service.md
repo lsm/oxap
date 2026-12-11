@@ -883,8 +883,14 @@ A reopen naming neither is refused `unknown_session`, as in Zig. A reopen
 whose wait for earlier queued records runs out is refused rather than loaded
 from a transcript that may be missing them, and a fresh open under the id of a
 saved conversation is refused `invalid_request` instead of appending to it;
-Zig waits without a bound and appends. Restoring a reopened session's settings
-and reopening a session that never ran are open in both trees (#2481). A dropped
+Zig waits without a bound and appends. In both trees a reopen naming no reasoning
+level or compaction policy runs under the ones the session last held, a settings
+update included, and an open saves the session's index, so a session that never
+ran reopens with an empty history; its index alone does not list it. The Rust
+server pins these with
+`a_session_that_never_ran_reopens_on_a_restarted_server_under_the_settings_it_last_held`
+and `a_session_that_never_ran_reopens_with_no_history_and_saves_its_first_turn`.
+A dropped
 session that was closed first does not wait again, and a streamed delta is
 queued to the writer only while a user message waits for the run to keep it,
 so a long reply cannot fill the queue while a session file is held.

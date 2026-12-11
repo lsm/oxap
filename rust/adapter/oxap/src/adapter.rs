@@ -230,6 +230,10 @@ impl AdapterContract for Adapter {
             if let Some(policy) = &settings.policy {
                 settings.compact_at(policy, &model)?;
             }
+            if let (Some(store), false) = (&self.session_store, request.reopen) {
+                let at_ms = self.runtime.now_ms();
+                let _reopenable_once_it_runs = saved::begin(&store.dir, id.as_str(), &model, at_ms);
+            }
             let mut native = self.agent.tools.clone();
             settings.asks_input &= !native.iter().any(|tool| tool.name == input::TOOL);
             native.extend(settings.asks_input.then(input::tool));

@@ -83,7 +83,8 @@ fn a_saved_session_appends_each_message_once_in_the_record_shape_zig_reads() {
         (&json!("session-1"), &json!("m"), &json!("local"))
     );
     assert!(index["last_active"].as_i64().unwrap() > 0);
-    assert_eq!(index["created_at"], saved[0]["metadata"]["last_active"]);
+    let first = saved[0]["metadata"]["last_active"].as_i64();
+    assert!(index["created_at"].as_i64() <= first);
     assert!(index["last_active"].as_i64() >= index["created_at"].as_i64());
     for file in ["session-1.jsonl", "session-1.meta.json"] {
         let mode = std::fs::metadata(store.join(file))

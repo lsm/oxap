@@ -1264,6 +1264,47 @@ fn a_served_native_session_is_saved_and_reopens_on_a_restarted_server() {
 }
 
 #[test]
+fn a_session_that_never_ran_reopens_on_a_restarted_server_under_the_settings_it_last_held() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, _seen) = peers();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}},
+    }});
+    let start = || {
+        let mut command = server(home.path(), &config, &[]);
+        command
+            .env("OPENAI_API_KEY", "fixture")
+            .env("OPENAI_BASE_URL", &base);
+        Served::start(command)
+    };
+    let policy = json!({"kind": "tokens", "tokens": 1});
+    let mut served = start();
+    let opening = envelope(
+        "session.open.request",
+        json!({"session_id": "s", "reasoning_level": "high", "compaction_policy": policy}),
+    );
+    served.ask("open", json!({"adapter": "native", "request": opening}));
+    let update = envelope(
+        "session.settings.update.request",
+        json!({"session_id": "s", "reasoning_level": "max"}),
+    );
+    served.ask("settings", json!({"session_id": "s", "request": update}));
+    drop(served);
+
+    let mut served = start();
+    let reopening = envelope(
+        "session.open.request",
+        json!({"session_id": "s", "reopen": true}),
+    );
+    let reopened = served.ask("open", json!({"adapter": "native", "request": reopening}));
+    assert_eq!(reopened["type"], "session.open.response", "{reopened}");
+    let state = served.ask("state", json!({"session_id": "s"}));
+    assert_eq!(state["payload"]["reasoning_level"], "max", "{state}");
+    assert_eq!(state["payload"]["compaction_policy"], policy, "{state}");
+}
+
+#[test]
 fn without_a_home_sessions_go_unsaved_unless_the_document_asks_for_saving() {
     let home = tempfile::tempdir().unwrap();
     for (save, code, said) in [
