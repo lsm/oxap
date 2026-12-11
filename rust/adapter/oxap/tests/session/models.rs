@@ -1,5 +1,9 @@
 use oxap_adapter_oxap::CAPABILITY_REVISION;
-use oxap_protocol::{ModelDescriptor, ModelsRequest, SupportLevel, FEATURE_MODELS_LIST};
+use oxap_protocol::{
+    ModelDescriptor, ModelsRequest, SessionModelSwitchRequest, SessionModelSwitchResponse,
+    SessionState, SupportLevel, FEATURE_MODELS_LIST, FEATURE_MODEL_SELECTION,
+    FEATURE_SESSION_MODEL_SWITCH,
+};
 use oxap_provider::Model;
 
 use super::*;
@@ -233,4 +237,172 @@ fn a_closed_session_refuses_the_model_list() {
         listed(session.as_ref(), "session-1").err(),
         Some(Error::SessionClosed)
     );
+}
+
+fn switched(
+    session: &dyn Session,
+    session_id: &str,
+    model_id: &str,
+) -> Result<(SessionModelSwitchResponse, SessionState), Error> {
+    let switcher = session
+        .model_switcher()
+        .expect("the session switches models");
+    block_on(switcher.switch_model(SessionModelSwitchRequest {
+        session_id: session_id.into(),
+        model_id: model_id.into(),
+        ..SessionModelSwitchRequest::default()
+    }))
+}
+
+fn on_model(model_id: &str) -> MessageSubmitRequest {
+    MessageSubmitRequest {
+        model_id: Some(model_id.into()),
+        delivery: RequestedDeliveryMode::AUTO,
+        ..prompt("hi")
+    }
+}
+
+#[test]
+fn a_switch_moves_the_sessions_model_for_the_runs_after_it() {
+    let (adapter, models) = catalogued();
+    let descriptor = block_on(adapter.probe()).unwrap();
+    let support = &descriptor.capabilities.features[FEATURE_SESSION_MODEL_SWITCH];
+    assert_eq!(support.level, SupportLevel::NATIVE);
+    let session = block_on(adapter.open(opening_on(None))).unwrap();
+
+    let (response, state) = switched(session.as_ref(), "session-1", CHOSEN).unwrap();
+    assert_eq!(response.session_id.as_str(), "session-1");
+    assert_eq!(response.model_id, CHOSEN);
+    assert_eq!(response.previous_model_id, MODEL);
+    assert_eq!(state.current_model_id, CHOSEN);
+    assert_eq!(listed(session.as_ref(), "").unwrap().0, CHOSEN);
+    assert_eq!(
+        runs_on(session.as_ref(), &models),
+        (CHOSEN.into(), CHOSEN.into())
+    );
+
+    let (response, _) = switched(session.as_ref(), "session-1", MODEL).unwrap();
+    assert_eq!(response.model_id, MODEL);
+    assert_eq!(response.previous_model_id, CHOSEN);
+}
+
+#[test]
+fn a_switch_is_refused_outside_the_catalog_another_session_and_a_closed_one() {
+    let (adapter, _) = catalogued();
+    let session = block_on(adapter.open(opening_on(None))).unwrap();
+    let missing = "local/openai-completions@other";
+    assert_eq!(
+        switched(session.as_ref(), "session-1", missing).err(),
+        Some(Error::ModelNotFound(missing.into()))
+    );
+    assert_eq!(
+        switched(session.as_ref(), "session-2", CHOSEN).err(),
+        Some(Error::InvalidSubmission)
+    );
+    assert_eq!(block_on(session.state()).unwrap().current_model_id, MODEL);
+    block_on(session.close()).unwrap();
+    assert_eq!(
+        switched(session.as_ref(), "session-1", CHOSEN).err(),
+        Some(Error::SessionClosed)
+    );
+}
+
+#[test]
+fn a_switch_waits_for_the_sessions_runs_to_end() {
+    let (adapter, release) = waiting_tool(config(vec![calls("{}"), answers("done")]));
+    let adapter = adapter.with_models(catalog());
+    let session = block_on(adapter.open(opening_on(None))).unwrap();
+    let (_, mut stream) = submit(session.as_ref(), prompt("go"), "submit-1").unwrap();
+    assert_eq!(
+        switched(session.as_ref(), "session-1", CHOSEN).err(),
+        Some(Error::RunActive)
+    );
+    release.send(()).unwrap();
+    drain(&mut stream, WAIT);
+    let (response, _) = switched(session.as_ref(), "session-1", CHOSEN).unwrap();
+    assert_eq!(response.model_id, CHOSEN);
+}
+
+#[test]
+fn a_run_on_its_own_model_leaves_the_sessions_model_as_it_was() {
+    let (adapter, models) = catalogued();
+    let descriptor = block_on(adapter.probe()).unwrap();
+    let support = &descriptor.capabilities.features[FEATURE_MODEL_SELECTION];
+    assert_eq!(
+        (support.level.clone(), support.scope.as_str()),
+        (SupportLevel::NATIVE, "run")
+    );
+    let session = block_on(adapter.open(opening_on(None))).unwrap();
+
+    let (admission, mut stream) = submit(session.as_ref(), on_model(CHOSEN), "submit-1").unwrap();
+    assert_eq!(admission.model_id, CHOSEN);
+    let events = drain(&mut stream, WAIT);
+    let named = |kind: &str| {
+        let event = events
+            .iter()
+            .find(|event| event.envelope_type.as_str() == kind);
+        payload(event.unwrap())["model_id"].clone()
+    };
+    assert_eq!(named("run.started"), CHOSEN);
+    assert_eq!(named("run.completed"), CHOSEN);
+    valid_as(&adapter, on_model(CHOSEN), admission, events);
+    assert_eq!(models.recv_timeout(WAIT).unwrap(), CHOSEN);
+
+    assert_eq!(block_on(session.state()).unwrap().current_model_id, MODEL);
+    let (admission, mut stream) = submit(session.as_ref(), prompt("again"), "submit-2").unwrap();
+    drain(&mut stream, WAIT);
+    assert_eq!(admission.model_id, MODEL);
+    assert_eq!(models.recv_timeout(WAIT).unwrap(), MODEL);
+}
+
+#[test]
+fn a_switch_or_a_run_naming_a_model_by_wire_is_refused_and_changes_nothing() {
+    let (adapter, _) = catalogued();
+    let session = block_on(adapter.open(opening_on(None))).unwrap();
+    let wire = "openai/openai-responses@gpt";
+    assert_eq!(
+        switched(session.as_ref(), "session-1", wire).err(),
+        Some(Error::ModelNotFound(wire.into()))
+    );
+    let refusal = submit(session.as_ref(), on_model(wire), "submit-1").err();
+    assert_eq!(refusal, Some(Error::ModelNotFound(wire.into())));
+    let state = block_on(session.state()).unwrap();
+    assert_eq!(
+        (state.current_model_id.as_str(), state.status),
+        (MODEL, SessionStatus::IDLE)
+    );
+}
+
+#[test]
+fn a_run_naming_a_model_outside_the_catalog_is_refused() {
+    let (adapter, _) = catalogued();
+    let session = block_on(adapter.open(opening_on(None))).unwrap();
+    let missing = "remote/openai-completions@m";
+    let refusal = submit(session.as_ref(), on_model(missing), "submit-1").err();
+    assert_eq!(refusal, Some(Error::ModelNotFound(missing.into())));
+    assert_eq!(
+        block_on(session.state()).unwrap().status,
+        SessionStatus::IDLE
+    );
+}
+
+#[test]
+fn the_fixed_key_follows_the_model_a_switch_or_a_run_names() {
+    let (heard, models) = unbounded();
+    let config = Config {
+        streamer: Arc::new(Heard(heard)),
+        api_key: Some("local-key".into()),
+        ..config(Vec::new())
+    };
+    let adapter = adapter(config).with_models(catalog());
+    let session = block_on(adapter.open(opening_on(Some(CHOSEN)))).unwrap();
+    switched(session.as_ref(), "session-1", MODEL).unwrap();
+    assert_eq!(
+        runs_on(session.as_ref(), &models).1,
+        format!("{MODEL} with local-key")
+    );
+
+    let (_, mut stream) = submit(session.as_ref(), on_model(CHOSEN), "submit-2").unwrap();
+    drain(&mut stream, WAIT);
+    assert_eq!(models.recv_timeout(WAIT).unwrap(), CHOSEN);
 }
