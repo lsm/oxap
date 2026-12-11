@@ -1019,24 +1019,14 @@ pub const Session = struct {
         return result;
     }
 
-    fn checkToolChoice(self: *Session, arena: std.mem.Allocator, raw: []const u8, refusal: *contract.Refusal) contract.Failure!contract.ToolChoice {
-        const choice = contract.parseToolChoice(arena, raw) catch |err| switch (err) {
+    fn checkToolChoice(arena: std.mem.Allocator, raw: []const u8, refusal: *contract.Refusal) contract.Failure!contract.ToolChoice {
+        return contract.parseToolChoice(arena, raw) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.InvalidPolicy => {
                 refusal.* = .{ .feature = feature_tool_selection, .reason = contract.reason_unsatisfiable, .detail = try contract.toolChoiceDefect(arena, raw) };
                 return error.UnsupportedFeature;
             },
         };
-        if (choice.allowed != null) {
-            const available = self.runtime.availableTools();
-            const names = try arena.alloc([]const u8, available.len);
-            for (available, names) |tool, *name| name.* = tool.name;
-            if (choice.unsatisfiable(names, true, &.{})) |defect| {
-                refusal.* = .{ .feature = feature_tool_selection, .reason = contract.reason_unsatisfiable, .tool = defect.tool, .field = "tool_choice", .detail = defect.reason };
-                return error.UnsupportedFeature;
-            }
-        }
-        return choice;
     }
 
     fn keepToolNames(keep: std.mem.Allocator, names: []const []const u8) ![]const []const u8 {
@@ -1053,7 +1043,7 @@ pub const Session = struct {
         if (request.session_id.len == 0 or request.messages.len == 0) return error.InvalidSubmission;
         if (!std.mem.eql(u8, request.session_id, self.id)) return error.RunNotFound;
         if (request.delivery == .steer) return self.steer(arena, request, envelope_id, refusal);
-        const choice = if (request.tool_choice_json) |raw| try self.checkToolChoice(arena, raw, refusal) else contract.ToolChoice{};
+        const choice = if (request.tool_choice_json) |raw| try checkToolChoice(arena, raw, refusal) else contract.ToolChoice{};
         const busy = self.live() != null or self.queuedCount() > 0;
         const reservation = busy or request.delivery == .queue;
         if (reservation and self.queuedCount() >= queue_capacity) return error.RunActive;
