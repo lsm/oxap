@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+#[path = "session/input.rs"]
+mod input;
 #[path = "session/mcp.rs"]
 mod mcp;
 #[path = "session/models.rs"]
