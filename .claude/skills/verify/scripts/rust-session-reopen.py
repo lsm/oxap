@@ -23,7 +23,7 @@ restart = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(restart)
 
 
-def save_with_zig(binary_path, output):
+def save_with_zig(binary_path, output, after=None):
     with tempfile.TemporaryDirectory(prefix="oxap-zig-saves-") as temporary:
         root = Path(temporary).resolve()
         home = root / "home"
@@ -62,6 +62,8 @@ def save_with_zig(binary_path, output):
             assert "error" not in result.get("payload", {}), result
             restart.wait_idle(hub, "session-1")
             restart.submit(hub, "session-1", restart.FOLLOWUP)
+            if after:
+                after(hub)
         finally:
             hub.stop()
             server.shutdown()
