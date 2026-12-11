@@ -215,7 +215,8 @@ impl Session {
             Some(wanted) => chosen(&shared.models, wanted)?,
             None => state.model.clone(),
         };
-        let model_id = model_ref(&model);
+        let model_id = submit.request.model_id.clone();
+        let model_id = model_id.unwrap_or_else(|| model_ref(&model));
         let id: RunId = shared.runtime.new_id("run").into();
         let response = shared.admission(submit.request, id.clone(), model_id.clone(), &placement);
         let stream = shared.journal.follow(id.as_str(), 0);
@@ -624,7 +625,7 @@ impl Shared {
         state.updated_at_ms = self.runtime.now_ms();
         let response = SessionModelSwitchResponse {
             session_id: self.id.clone(),
-            model_id: model_ref(&state.model),
+            model_id: request.model_id,
             previous_model_id: model_ref(&previous),
         };
         Ok((response, self.snapshot(&state)))

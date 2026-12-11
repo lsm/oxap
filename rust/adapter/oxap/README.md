@@ -101,9 +101,9 @@ the same two ways, for the runs after it; it is refused with `RunActive` while a
 run is running or queued, and with `ModelNotFound` outside the catalog. A
 submit's `model_id`, `run.model_selection`, runs that one run on the model it
 names and leaves the session's model as it was; the submit, `run.started` and
-`run.completed` name it. Both answer with the model's reference even when it was
-named by its wire, where Zig echoes the name as given. The fixed key follows the
-model each turn is sent to.
+`run.completed` name it. Both echo the name as the caller spelled it, as the
+validator requires and Zig does, while the session state names the model by its
+reference. The fixed key follows the model each turn is sent to.
 
 Not connected yet, and not advertised: input requests, provided tools, steering,
 compaction on request, live settings, background tasks and reopening a saved

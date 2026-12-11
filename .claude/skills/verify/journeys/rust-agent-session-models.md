@@ -13,7 +13,7 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-adapter-oxap --test session models::)
 ```
 
-Require fourteen passing tests. They must show that:
+Require fifteen passing tests. They must show that:
 
 - the probe advertises `models.list` as degraded, a list that does not opt in is
   refused with that feature, one naming another session is refused, and a
@@ -33,8 +33,9 @@ Require fourteen passing tests. They must show that:
   session opened on another provider's model;
 - the probe advertises `session.model.switch` as native and `run.model_selection`
   as native with scope `run`;
-- a switch answers with the new model's reference and the previous one, by
-  reference or by wire, and the state, the list and the next run follow it;
+- a switch answers with the new model as the caller named it, by reference or
+  by wire, and the previous one; the state names it by reference, and the list
+  and the next run follow it;
 - a switch is refused with `ModelNotFound` outside the catalog,
   `InvalidSubmission` for another session, `SessionClosed` after a close and
   `RunActive` while a run is live, and succeeds once it ends;
@@ -42,6 +43,8 @@ Require fourteen passing tests. They must show that:
   `run.completed` name it, the trace validates, and the session's model and the
   next run stay as they were; one outside the catalog is refused with
   `ModelNotFound` and leaves the session idle;
+- a submit naming its model by wire is admitted, started and completed under
+  that spelling, the trace validates, and the turn goes to the catalog model;
 - the fixed key follows the model of a switch or of one run.
 
 To see these bite, replace `Some(wanted) => chosen(&self.catalog(), wanted)?,`
