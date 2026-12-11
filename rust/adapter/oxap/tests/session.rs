@@ -27,6 +27,8 @@ mod steer;
 mod support;
 #[path = "session/tool_choice.rs"]
 mod tool_choice;
+#[path = "session/turns.rs"]
+mod turns;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;

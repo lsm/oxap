@@ -6,7 +6,8 @@ use crossbeam_channel::unbounded;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
     refuse_unadvertised_settings, Adapter as AdapterContract, BoxFuture, Descriptor, Error,
-    JournalDescriptor, OpenRequest, Session as SessionContract, UnsupportedControl,
+    JournalDescriptor, NativeReadRequest, NativeReader, NativeTurn, OpenRequest,
+    Session as SessionContract, UnsupportedControl,
 };
 use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
@@ -242,6 +243,22 @@ impl AdapterContract for Adapter {
                 session = session.reopened(history);
             }
             Ok(Box::new(session) as Box<dyn SessionContract>)
+        })
+    }
+
+    fn native_reader(&self) -> Option<&dyn NativeReader> {
+        self.session_store
+            .as_ref()
+            .map(|_| self as &dyn NativeReader)
+    }
+}
+
+impl NativeReader for Adapter {
+    fn native_read(&self, request: NativeReadRequest) -> BoxFuture<'_, Vec<NativeTurn>> {
+        Box::pin(async move {
+            let store = self.session_store.as_deref();
+            let turns = store.map(|dir| saved::turns(dir, &request.native_id, request.max_turns));
+            Ok(turns.unwrap_or_default())
         })
     }
 }

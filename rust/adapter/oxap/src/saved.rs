@@ -3,6 +3,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
+use oxap_adapter::NativeTurn;
 use oxap_agent::{compacted_history, Compaction, Event, Termination, INPUT_DROPPED};
 use oxap_provider::{
     AssistantContent, ContentPart, ImagePart, Message, Model, StopReason, TextPart, ThinkingPart,
@@ -321,7 +322,7 @@ fn agent_end(termination: Termination, stop_reason: &StopReason) -> Fields {
     vec![("type", "agent_end".into()), ("reason", reason.into())]
 }
 
-pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
+fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<Value>>> {
     let Some(recorder) = Recorder::new(dir, id) else {
         return Ok(None);
     };
@@ -329,12 +330,19 @@ pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
         Err(absent) if absent.kind() == io::ErrorKind::NotFound => return Ok(None),
         read => read?,
     };
+    let parsed = text
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok());
+    Ok(Some(parsed.collect()))
+}
+
+pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
+    let Some(records) = records(dir, id)? else {
+        return Ok(None);
+    };
     let mut author = Model::default();
     let mut history = Vec::new();
-    for line in text.lines().filter(|line| !line.trim().is_empty()) {
-        let Ok(record) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
+    for record in &records {
         let said = |key: &str| record["metadata"][key].as_str().map(str::to_owned);
         author.id = said("model").unwrap_or(author.id);
         author.provider = said("provider").unwrap_or(author.provider);
@@ -349,6 +357,54 @@ pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
         }
     }
     Ok(Some(history))
+}
+
+pub(crate) fn turns(dir: &Path, id: &str, max_turns: usize) -> Vec<NativeTurn> {
+    let Ok(Some(records)) = records(dir, id) else {
+        return Vec::new();
+    };
+    let turn = |role: &str, text: &str, event: &Value| NativeTurn {
+        role: role.into(),
+        text: text.into(),
+        at_ms: event["at_ms"].as_i64().unwrap_or_default(),
+    };
+    let mut found = Vec::new();
+    let mut reply = None;
+    for event in records.iter().map(|record| &record["event"]) {
+        if event["type"] != "message_end" {
+            continue;
+        }
+        match saved_message(event, &Model::default()) {
+            Ok(Some(Message::User(content))) => {
+                let text = match &content {
+                    UserContent::Text(text) => text.as_str(),
+                    UserContent::Parts(parts) => parts.iter().find_map(text_of).unwrap_or_default(),
+                };
+                let text = text.trim_matches([' ', '\t', '\r', '\n']);
+                if !text.is_empty() {
+                    found.extend(reply.take());
+                    found.push(turn("user", text, event));
+                }
+            }
+            Ok(Some(Message::Assistant(said))) => {
+                let text: String = said.parts.iter().filter_map(text_of).collect();
+                if !text.is_empty() {
+                    reply = Some(turn("assistant", &text, event));
+                }
+            }
+            _ => {}
+        }
+    }
+    found.extend(reply);
+    found.truncate(max_turns);
+    found
+}
+
+fn text_of(part: &ContentPart) -> Option<&str> {
+    match part {
+        ContentPart::Text(text) => Some(&text.text),
+        _ => None,
+    }
 }
 
 fn saved_message(event: &Value, author: &Model) -> io::Result<Option<Message>> {
