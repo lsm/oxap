@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use oxap_protocol::{EnvelopeId, PendingSteer};
 
 use super::*;
@@ -188,4 +190,37 @@ fn a_steer_to_a_run_waiting_on_a_permission_reports_that_it_waits() {
         ..trace(&adapter, prompt("build"), admission, events)
     }
     .assert_valid();
+}
+
+#[test]
+fn a_steer_joins_the_guidance_the_host_configured_and_settles_only_its_own() {
+    let (mut config, heard) = recorded(vec![calls("{}"), answers("ok")]);
+    let armed = Arc::new(AtomicBool::new(false));
+    let host = armed.clone();
+    config.steering_messages = Some(Arc::new(move || {
+        match host.swap(false, Ordering::SeqCst) {
+            true => vec![LoopMessage::User(UserContent::Text("from the host".into()))],
+            false => Vec::new(),
+        }
+    }));
+    let (adapter, release) = waiting_tool(config);
+    let session = open(&adapter);
+    let (admission, mut stream) = submit(session.as_ref(), prompt("hi"), "submit-1").unwrap();
+    let mut events = until(&mut stream, "action.call.started");
+    let guided = guide(session.as_ref(), None);
+    armed.store(true, Ordering::SeqCst);
+    release.send_timeout((), WAIT).unwrap();
+    events.extend(drain(&mut stream, WAIT));
+    let applied: Vec<_> = events
+        .iter()
+        .filter(|event| event.envelope_type.as_str() == "run.steer.applied")
+        .collect();
+    assert_eq!(applied.len(), 1, "{:?}", kinds(&events));
+    assert_eq!(payload(applied[0])["request_id"], "steer-1");
+    valid_steered(&adapter, admission, events, guided);
+    let last = said(&heard.try_iter().last().unwrap());
+    assert_eq!(
+        last[last.len() - 2..],
+        ["user: from the host", "user: change course"]
+    );
 }
