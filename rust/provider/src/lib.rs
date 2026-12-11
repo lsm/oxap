@@ -7,6 +7,7 @@ mod chunk;
 mod compat;
 mod conversation;
 mod credential;
+pub mod custom;
 mod discovery;
 mod events;
 mod evidence;

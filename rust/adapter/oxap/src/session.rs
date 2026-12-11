@@ -7,8 +7,8 @@ use oxap_adapter::journal::{closed, Journal};
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
     refuse_unadvertised_controls, BoxFuture, Catalog, Error, EventStream, InteractionResolution,
-    ModelLister, Recovery, ResumeRequest, Session as SessionContract, SubmitRequest, ToolCatalog,
-    ToolLister, UnsupportedControl, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE,
+    ModelLister, ModelSwitcher, Recovery, ResumeRequest, Session as SessionContract, SubmitRequest,
+    ToolCatalog, ToolLister, UnsupportedControl, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE,
     STEER_NO_ACTIVE_RUN, STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
 };
 use oxap_agent::{Cancel, Compaction, Config, Event, Gate, Run as LoopRun, Termination};
@@ -35,6 +35,7 @@ struct Run {
     status: RunStatus,
     sequence: u64,
     events: RunEvents,
+    model: Model,
     cancel: Cancel,
     answer: Option<Sender<Approval>>,
     choice: Option<ToolChoice>,
@@ -95,6 +96,7 @@ enum Cancellation {
 }
 
 struct State {
+    model: Model,
     history: Vec<LoopMessage>,
     runs: Vec<Run>,
     closed: bool,
@@ -180,8 +182,8 @@ struct Shared {
     id: SessionId,
     responder: ParticipantId,
     asked: Receiver<Ask>,
-    model_id: String,
     models: Vec<Model>,
+    own_provider: String,
     agent: Config,
     tools: SessionTools,
     execute: Execute,
@@ -203,9 +205,10 @@ impl Session {
         host: &Adapter,
     ) -> Self {
         let runtime = host.runtime.clone();
+        let model = agent.model.clone();
         Self(Arc::new(Shared {
-            model_id: model_ref(&agent.model),
             models: host.catalog(),
+            own_provider: host.agent.model.provider.clone(),
             agent: Config {
                 session_id: Some(id.as_str().to_owned()),
                 ..agent
@@ -218,6 +221,7 @@ impl Session {
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             state: Mutex::new(State {
+                model,
                 history: Vec::new(),
                 runs: Vec::new(),
                 closed: false,
@@ -235,18 +239,25 @@ impl Session {
             return shared.steer(&mut state, prompt, submit);
         }
         let placement = state.place(&submit.request.delivery)?;
+        let model = match &submit.request.model_id {
+            Some(wanted) => listed(&shared.models, wanted)?,
+            None => state.model.clone(),
+        };
+        let model_id = submit.request.model_id.clone();
+        let model_id = model_id.unwrap_or_else(|| model_ref(&model));
         let id: RunId = shared.runtime.new_id("run").into();
-        let response = shared.admission(submit.request, id.clone(), &placement);
+        let response = shared.admission(submit.request, id.clone(), model_id.clone(), &placement);
         let stream = shared.journal.follow(id.as_str(), 0);
         state.runs.push(Run {
             events: RunEvents::new(
                 shared.runtime.clone(),
                 shared.id.clone(),
                 id.clone(),
-                shared.model_id.clone(),
+                model_id,
             )
             .with_catalog(shared.tools.catalog.clone())
             .with_choice(choice.clone()),
+            model,
             cancel: Cancel::new(),
             answer: None,
             choice,
@@ -284,6 +295,7 @@ impl Shared {
             FEATURE_DELIVERY_QUEUE,
             FEATURE_DELIVERY_STEER,
             FEATURE_TOOL_SELECTION,
+            FEATURE_MODEL_SELECTION,
         ];
         refuse_unadvertised_controls(request, &offered)?;
         if request.skill_choice.is_some() {
@@ -367,6 +379,7 @@ impl Shared {
         &self,
         request: MessageSubmitRequest,
         run_id: RunId,
+        model_id: String,
         placement: &Placement,
     ) -> MessageSubmitResponse {
         let (effective_delivery, admission, status) = if placement.queued {
@@ -395,7 +408,7 @@ impl Shared {
             admission,
             run_id: Some(run_id),
             status,
-            model_id: self.model_id.clone(),
+            model_id,
             message_ids: request
                 .messages
                 .into_iter()
@@ -568,10 +581,11 @@ impl Shared {
         let mut prompts = state.history.clone();
         prompts.push(LoopMessage::User(UserContent::Text(prompt)));
         let run = &state.runs[index];
-        let mut config = self.agent.clone();
+        let choice = run.choice.clone();
+        let mut config = self.agent_on(run.model.clone());
         let host = config.steering_messages.take();
         config.steering_messages = Some(run.events.steering(host, run.guidance.clone()));
-        if let Some(choice) = run.choice.clone() {
+        if let Some(choice) = choice.clone() {
             config
                 .tools
                 .retain(|tool| choice.permits(&tool.name, &[], false));
@@ -580,7 +594,16 @@ impl Shared {
                 gate: config.gate.take(),
             }));
         }
-        (prompts, config, run.choice.clone())
+        (prompts, config, choice)
+    }
+
+    fn agent_on(&self, model: Model) -> Config {
+        let own_provider = model.provider == self.own_provider;
+        Config {
+            api_key: self.agent.api_key.clone().filter(|_| own_provider),
+            model,
+            ..self.agent.clone()
+        }
     }
 
     fn run_tool(&self, call: &ToolCall, cancel: &Cancel) -> ToolResult {
@@ -631,7 +654,7 @@ impl Shared {
             },
             active_run_id: running.map(|run| run.id.clone()),
             active_runs: live().zip(first_place..).map(active_run).collect(),
-            current_model_id: self.model_id.clone(),
+            current_model_id: model_ref(&state.model),
             updated_at_ms: state.updated_at_ms,
             sources: self.tools.sources.clone(),
             as_of: Some(SessionCapture {
@@ -674,10 +697,39 @@ impl Shared {
         Ok(())
     }
 
-    fn list_models(&self, request: ModelsRequest) -> Result<Catalog, Error> {
-        if self.lock().closed {
+    fn switch_model(
+        &self,
+        request: SessionModelSwitchRequest,
+    ) -> Result<(SessionModelSwitchResponse, SessionState), Error> {
+        let mut state = self.lock();
+        if state.closed {
             return Err(Error::SessionClosed);
         }
+        if request.session_id != self.id {
+            return Err(Error::InvalidSubmission);
+        }
+        if state.busy() {
+            return Err(Error::RunActive);
+        }
+        let model = listed(&self.models, &request.model_id)?;
+        let previous = std::mem::replace(&mut state.model, model);
+        state.updated_at_ms = self.runtime.now_ms();
+        let response = SessionModelSwitchResponse {
+            session_id: self.id.clone(),
+            model_id: request.model_id,
+            previous_model_id: model_ref(&previous),
+        };
+        Ok((response, self.snapshot(&state)))
+    }
+
+    fn list_models(&self, request: ModelsRequest) -> Result<Catalog, Error> {
+        let current = {
+            let state = self.lock();
+            if state.closed {
+                return Err(Error::SessionClosed);
+            }
+            model_ref(&state.model)
+        };
         if !request.session_id.as_str().is_empty() && request.session_id != self.id {
             return Err(Error::InvalidSubmission);
         }
@@ -687,7 +739,7 @@ impl Shared {
         let listed = self.models.iter().filter_map(|model| {
             let id = model_ref(model);
             (!id.is_empty()).then(|| ModelDescriptor {
-                default: id == self.model_id,
+                default: id == current,
                 id,
                 display_name: model.name.clone(),
                 provider_id: model.provider.clone(),
@@ -699,7 +751,7 @@ impl Shared {
             revision: CAPABILITY_REVISION.into(),
             models: ModelsResponse {
                 session_id: self.id.clone(),
-                current_model_id: self.model_id.clone(),
+                current_model_id: current.clone(),
                 models: listed.collect(),
                 ..ModelsResponse::default()
             },
@@ -759,6 +811,19 @@ impl SessionContract for Session {
 
     fn model_lister(&self) -> Option<&dyn ModelLister> {
         Some(self)
+    }
+
+    fn model_switcher(&self) -> Option<&dyn ModelSwitcher> {
+        Some(self)
+    }
+}
+
+impl ModelSwitcher for Session {
+    fn switch_model(
+        &self,
+        request: SessionModelSwitchRequest,
+    ) -> BoxFuture<'_, (SessionModelSwitchResponse, SessionState)> {
+        Box::pin(async move { self.0.switch_model(request) })
     }
 }
 
@@ -911,4 +976,11 @@ pub fn model_ref(model: &Model) -> String {
         })
         .collect();
     format!("{}/{}@{id}", model.provider, model.api)
+}
+
+fn listed(models: &[Model], wanted: &str) -> Result<Model, Error> {
+    let found = models.iter().find(|model| model_ref(model) == wanted);
+    found
+        .cloned()
+        .ok_or_else(|| Error::ModelNotFound(wanted.into()))
 }

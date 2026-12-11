@@ -816,6 +816,7 @@ pub const Session = struct {
         self.ready = ready;
         self.jobs.setReady(if (ready) |held| .{ .ctx = held.ctx, .notify = held.notify } else null);
         self.runtime.setReady(if (ready) |held| .{ .ctx = held.ctx, .notify = held.notify } else null);
+        self.gate.setReady(if (ready) |held| .{ .ctx = held.ctx, .notify = held.notify } else null);
     }
 
     fn nativeIdOf(ptr: *anyopaque) []const u8 {

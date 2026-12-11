@@ -12,8 +12,9 @@ use oxap_adapter::{
 use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
-    FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_MODELS_LIST, FEATURE_OPEN_REOPEN,
-    FEATURE_TOOLS_LIST, FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, PROFILE, VERSION,
+    FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_MODELS_LIST, FEATURE_MODEL_SELECTION,
+    FEATURE_OPEN_REOPEN, FEATURE_SESSION_MODEL_SWITCH, FEATURE_TOOLS_LIST, FEATURE_TOOL_SELECTION,
+    FEATURE_TOOL_SOURCES_ATTACH, PROFILE, VERSION,
 };
 use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
@@ -27,7 +28,7 @@ use crate::{PermissionMode, CAPABILITY_REVISION, ENDPOINT_ID};
 pub(crate) const JOURNAL_CAPACITY: usize = 1 << 16;
 pub(crate) const QUEUE_CAPACITY: usize = 8;
 
-const NATIVE: [&str; 12] = [
+const NATIVE: [&str; 13] = [
     "protocol.initialize",
     "capabilities",
     "session.open",
@@ -40,6 +41,7 @@ const NATIVE: [&str; 12] = [
     "action.tools",
     "action.tools.execute",
     FEATURE_TOOLS_LIST,
+    FEATURE_SESSION_MODEL_SWITCH,
 ];
 
 const EXPLAINED: [(&str, &str); 3] = [
@@ -59,7 +61,7 @@ pub(crate) type Execute = Arc<dyn Fn(&ToolCall, &Cancel) -> ToolResult + Send + 
 
 #[derive(Clone)]
 pub struct Adapter {
-    agent: Config,
+    pub(crate) agent: Config,
     pub(crate) execute: Execute,
     pub(crate) runtime: Runtime,
     models: Vec<Model>,
@@ -163,8 +165,6 @@ impl AdapterContract for Adapter {
                 Some(wanted) => chosen(&self.catalog(), wanted)?,
                 None => self.agent.model.clone(),
             };
-            let own_provider = model.provider == self.agent.model.provider;
-            let api_key = self.agent.api_key.clone().filter(|_| own_provider);
             let tools =
                 SessionTools::attach(&self.agent.tools, &request.tool_sources, &self.reach)?;
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
@@ -182,7 +182,6 @@ impl AdapterContract for Adapter {
             let foreign = tools.mcp.tools().iter().map(|tool| tool.name.clone());
             let agent = Config {
                 model,
-                api_key,
                 system_prompt,
                 gate: Some(gate),
                 ..self.agent.clone()
@@ -259,6 +258,7 @@ fn descriptor() -> Descriptor {
         })
         .chain([(FEATURE_TOOL_SOURCES_ATTACH.to_owned(), attach_support())])
         .chain([(FEATURE_TOOL_SELECTION.to_owned(), run_scoped())])
+        .chain([(FEATURE_MODEL_SELECTION.to_owned(), run_scoped())])
         .collect();
     Descriptor {
         capabilities: CapabilityDescriptor {
