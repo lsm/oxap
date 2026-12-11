@@ -298,6 +298,9 @@ fn admit(request: &OpenRequest, saves: bool) -> Result<(), Error> {
     if request.participant.id.as_str().is_empty() {
         return Err(Error::InvalidParticipant);
     }
+    if saves && !saved::storable(request.session_id.as_str()) {
+        return Err(Error::InvalidRequest);
+    }
     if request.reopen && !saves {
         return Err(unadvertised(FEATURE_OPEN_REOPEN));
     }

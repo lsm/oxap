@@ -238,8 +238,9 @@ records in Zig's field order: each user, assistant and tool-result message, a
 completed compaction (offset only; no transcript is written, so `compactions`
 stays at zero) and the end of each run. Messages a run re-sends from the
 session's history are not saved again. As in Zig, a record whose text exceeds
-Zig's 4 MiB budget is left out, and a session id that is not a plain file name
-saves nothing. Records are written on a writer thread of the store's own, through
+Zig's 4 MiB budget is left out. Unlike Zig, which opens it and saves nothing, a
+session whose id is not a plain file name is refused at open as an invalid
+request. Records are written on a writer thread of the store's own, through
 a queue of 256 that holds a run back only when full, so a slow or locked file
 never stalls the loop; a reopen and a session's close wait for the records
 queued before them. `oxap-rust-hub serve --config` gives each `oxap` entry the

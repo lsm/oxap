@@ -863,10 +863,16 @@ reads each saved user message and the last reply before the next`.
 
 `oxap-rust-hub serve --config` saves and reopens an `oxap` session on the same
 setting, store and defaults, and refuses or reports a missing `HOME` the same
-way, and `work.read` waits for the records queued before it. It differs in one
-way, recorded here rather than closed: its writer appends each record as it
-comes rather than in batches. Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`
-and `a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go`.
+way, and `work.read` waits for the records queued before it. Its writer appends
+each record as it comes rather than in batches. Two differences close silent
+losses Zig still has: with `save_sessions: true` it creates the store and
+writes a probe file at startup, exiting 1 when it cannot, where Zig fails only
+on a missing `HOME`; and it refuses, as an invalid request, an open whose
+session id is not a plain file name (empty, or containing `/`, `\` or `..`),
+which Zig opens and never saves. Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`,
+`a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go`,
+`a_server_asked_to_save_sessions_exits_when_its_store_cannot_be_written` and
+`a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved`.
 
 The served-session recorder copies event payloads and metadata into a bounded
 256-item queue. One writer consumes up to 64 queued items at a time. A full

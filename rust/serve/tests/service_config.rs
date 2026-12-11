@@ -1286,6 +1286,22 @@ fn without_a_home_sessions_go_unsaved_unless_the_document_asks_for_saving() {
     }
 }
 
+#[test]
+fn a_server_asked_to_save_sessions_exits_when_its_store_cannot_be_written() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join(".oxap")).unwrap();
+    std::fs::write(home.path().join(".oxap/sessions"), "not a directory").unwrap();
+    let config = json!({"agent": {"stdio": "multi_session", "save_sessions": true,
+                                  "adapters": {"memory": {}}}});
+    let output = server(home.path(), &config, &[]).output().unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains("cannot open the oxap session store"),
+        "{stderr}"
+    );
+}
+
 fn provider() -> (String, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());

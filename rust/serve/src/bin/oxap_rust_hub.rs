@@ -94,7 +94,15 @@ fn main() -> ExitCode {
         };
         sessions = match (&service.binding, service.save_sessions, home()) {
             (Binding::Raw { .. }, ..) | (_, Some(false), _) => None,
-            (_, _, Some(home)) => Some(Path::new(&home).join(".oxap/sessions")),
+            (_, save, Some(home)) => {
+                let store = Path::new(&home).join(".oxap/sessions");
+                let checked = save.map(|_| writable(&store)).transpose();
+                if let Err(err) = checked {
+                    eprintln!("oxap-rust-hub: cannot open the oxap session store: {err}");
+                    return ExitCode::FAILURE;
+                }
+                Some(store)
+            }
             (_, Some(true), None) => {
                 eprintln!("oxap-rust-hub: cannot open the oxap session store: HOME is not set");
                 return ExitCode::FAILURE;
@@ -211,6 +219,13 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn writable(store: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(store)?;
+    let probe = store.join(format!(".writable-{}", std::process::id()));
+    std::fs::File::create(&probe)?;
+    std::fs::remove_file(probe)
 }
 
 fn serve_provider(flags: &[String]) -> ExitCode {

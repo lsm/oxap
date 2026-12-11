@@ -19,10 +19,12 @@ recovered) and takes a second prompt. Require exit 0 and `PASS`:
 the first prompt and its reply before the new prompt.
 
 Also run
-`(cd rust && cargo test -p oxap-serve --test service_config saved)`
+`(cd rust && cargo test -p oxap-serve --test service_config save)`
 and `(cd rust && cargo test -p oxap-adapter-oxap --test session saved)`.
 The first saves, closes, restarts and reopens over the real binary, and checks
 that a server with no `HOME` reports on stderr that it saves nothing, or exits
-1 when `save_sessions` is true. The second includes a run that ends while
+1 when `save_sessions` is true, and that a server with `save_sessions: true`
+exits 1 when `~/.oxap/sessions` cannot be written. The second refuses an open
+whose session id is not a plain file name, and includes a run that ends while
 another writer holds the session file's lock, its records landing once that
 writer lets go: saving happens off the run's thread.

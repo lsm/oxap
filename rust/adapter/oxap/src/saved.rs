@@ -51,6 +51,10 @@ impl Store {
     }
 }
 
+pub(crate) fn storable(id: &str) -> bool {
+    !(id.is_empty() || id.contains(['/', '\\']) || id.contains(".."))
+}
+
 pub(crate) fn kept(event: &Event) -> bool {
     matches!(
         event,
@@ -70,8 +74,7 @@ pub(crate) struct Recorder {
 
 impl Recorder {
     pub(crate) fn new(dir: &Path, id: &str) -> Option<Self> {
-        let unsafe_name = id.is_empty() || id.contains(['/', '\\']) || id.contains("..");
-        (!unsafe_name).then(|| Self {
+        storable(id).then(|| Self {
             dir: dir.to_owned(),
             id: id.to_owned(),
             written: None,
