@@ -724,11 +724,20 @@ fn provider() -> (String, Receiver<String>) {
             }
             let delta = json!({"choices": [{"delta": {"content": "done"}}]});
             let stop = json!({"choices": [{"delta": {}, "finish_reason": "stop"}]});
-            let reply = format!("data: {delta}\n\ndata: {stop}\n\ndata: [DONE]\n\n");
+            let (kind, reply) = match head.starts_with("get /v1/models ") {
+                true => {
+                    let listed = json!({"data": [{"id": "local"}, {"id": "other"}]});
+                    ("application/json", listed.to_string())
+                }
+                false => (
+                    "text/event-stream",
+                    format!("data: {delta}\n\ndata: {stop}\n\ndata: [DONE]\n\n"),
+                ),
+            };
             sender.send(head).unwrap();
             write!(
                 stream,
-                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\
+                "HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\nconnection: close\r\n\
                  content-length: {}\r\n\r\n{reply}",
                 reply.len()
             )
@@ -738,12 +747,14 @@ fn provider() -> (String, Receiver<String>) {
     (base, seen)
 }
 
-fn custom_turn(provider: Value, environment: &[(&str, &str)]) -> (String, Value, String) {
+fn custom_turn(provider: Value, environment: &[(&str, &str)]) -> (Vec<String>, Value, String) {
     let home = tempfile::tempdir().unwrap();
     let (base, seen) = self::provider();
     let mut provider = provider;
     provider["base_url"] = json!(format!("{base}/v1/"));
-    provider["models"] = json!([{"id": "local", "name": "Local Model"}]);
+    if provider.get("models").is_none() {
+        provider["models"] = json!([{"id": "local", "name": "Local Model"}]);
+    }
     std::fs::create_dir(home.path().join(".oxap")).unwrap();
     let file = home.path().join(".oxap/providers.json");
     std::fs::write(file, json!({"providers": [provider]}).to_string()).unwrap();
@@ -767,8 +778,11 @@ fn custom_turn(provider: Value, environment: &[(&str, &str)]) -> (String, Value,
     );
     served.send("submit", json!({"session_id": "s", "request": submit}));
     let events = served.until(|line| line["envelope"]["type"] == "run.completed");
-    let head = seen.recv_timeout(WAIT).unwrap();
-    (head, listed, serde_json::to_string(&events).unwrap())
+    let mut heads = vec![seen.recv_timeout(WAIT).unwrap()];
+    while !heads.last().unwrap().starts_with("post ") {
+        heads.push(seen.recv_timeout(WAIT).unwrap());
+    }
+    (heads, listed, serde_json::to_string(&events).unwrap())
 }
 
 #[test]
@@ -776,10 +790,12 @@ fn a_served_native_session_runs_on_a_custom_provider_from_the_home_provider_file
     let declared = json!({"id": "gateway", "auth": {"env": "GATEWAY_KEY"},
                           "headers": {"X-Tenant": {"env": "TENANT"}}});
     let environment = [("GATEWAY_KEY", "fixture-gateway-key"), ("TENANT", "acme")];
-    let (head, listed, said) = custom_turn(declared, &environment);
+    let (heads, listed, said) = custom_turn(declared, &environment);
     let mut models = listed["models"].as_array().unwrap().iter();
     let local = models.find(|model| model["id"] == "gateway/openai-completions@local");
     assert_eq!(local.unwrap()["display_name"], "Local Model", "{listed}");
+    assert!(!listed.to_string().contains("@other"), "{listed}");
+    let head = heads.last().unwrap();
     assert!(head.starts_with("post /v1/chat/completions "), "{head}");
     assert!(head.contains("authorization: bearer fixture-gateway-key\r\n"));
     assert!(head.contains("x-tenant: acme\r\n"), "{head}");
@@ -790,7 +806,30 @@ fn a_served_native_session_runs_on_a_custom_provider_from_the_home_provider_file
 fn a_custom_provider_without_auth_sends_only_the_authorization_it_declares() {
     let declared = json!({"id": "gateway", "auth": "none",
                           "headers": {"Authorization": "Basic fixture"}});
-    let (head, _, _) = custom_turn(declared, &[]);
+    let (heads, _, _) = custom_turn(declared, &[]);
+    let head = heads.last().unwrap();
     assert_eq!(head.matches("authorization:").count(), 1, "{head}");
     assert!(head.contains("authorization: basic fixture\r\n"), "{head}");
+}
+
+#[test]
+fn a_custom_provider_lists_what_its_models_endpoint_names_with_its_key_and_headers() {
+    let declared = json!({"id": "gateway", "auth": {"env": "GATEWAY_KEY"},
+                          "headers": {"X-Tenant": {"env": "TENANT"}}, "models": []});
+    let environment = [("GATEWAY_KEY", "fixture-gateway-key"), ("TENANT", "acme")];
+    let (heads, listed, _) = custom_turn(declared, &environment);
+    let asked = &heads[0];
+    assert!(asked.starts_with("get /v1/models "), "{asked}");
+    assert!(asked.contains("authorization: bearer fixture-gateway-key\r\n"));
+    assert!(asked.contains("x-tenant: acme\r\n"), "{asked}");
+    let models = listed["models"].as_array().unwrap().iter();
+    let mut ids: Vec<_> = models.filter_map(|model| model["id"].as_str()).collect();
+    ids.retain(|id| id.starts_with("gateway/"));
+    assert_eq!(
+        ids,
+        [
+            "gateway/openai-completions@local",
+            "gateway/openai-completions@other"
+        ]
+    );
 }

@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 
 use futures_core::Stream;
 use oxap_adapter::{Error, EventStream};
-use oxap_protocol::{Envelope, EnvelopeType, RunId};
+use oxap_protocol::{
+    Envelope, EnvelopeId, EnvelopeType, RunId, RunSteerAppliedPayload, RunSteerDroppedPayload,
+};
 
 use crate::{HubError, HubSession};
 
@@ -98,12 +100,145 @@ pub(crate) struct Live {
     pending_end: Option<(Vec<Arc<Subscriber>>, Terminal)>,
     reservations: usize,
     finish_due: bool,
+    gate: Option<Gate>,
+    gates: u64,
     pub(crate) work: crate::work::WorkLog,
+}
+
+struct Gate {
+    serial: u64,
+    runs: Vec<RunId>,
+    request: EnvelopeId,
+    boundary: u64,
+    released: bool,
+    withheld: Vec<Envelope>,
+}
+
+impl Gate {
+    fn cover(&mut self, run: &RunId) {
+        if !self.runs.contains(run) {
+            self.runs.push(run.clone());
+        }
+    }
+
+    fn covers(&self, run: &RunId) -> bool {
+        self.runs.is_empty() || self.runs.contains(run)
+    }
+
+    fn withholds(&self, envelope: &Envelope) -> bool {
+        let within = envelope
+            .sequence
+            .is_some_and(|sequence| sequence <= self.boundary);
+        if self.released && within {
+            return false;
+        }
+        let covered = envelope
+            .run_id
+            .as_ref()
+            .is_some_and(|run| self.runs.contains(run));
+        covered || settlement_request(envelope).is_some_and(|request| request == self.request)
+    }
+}
+
+fn settlement_request(envelope: &Envelope) -> Option<EnvelopeId> {
+    if envelope.envelope_type == EnvelopeType::RUN_STEER_APPLIED {
+        let payload = envelope.decode_payload::<RunSteerAppliedPayload>().ok()?;
+        return Some(payload.request_id);
+    }
+    if envelope.envelope_type == EnvelopeType::RUN_STEER_DROPPED {
+        let payload = envelope.decode_payload::<RunSteerDroppedPayload>().ok()?;
+        return Some(payload.request_id);
+    }
+    None
 }
 
 impl Live {
     pub(crate) fn current(&self) -> Option<RunId> {
         self.current.clone()
+    }
+
+    pub(crate) fn seen(&self, run: &RunId) -> u64 {
+        self.sequences.get(run).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn gated(&self) -> bool {
+        self.gate.is_some()
+    }
+
+    pub(crate) fn gates(&self, run: &RunId) -> bool {
+        self.gate.as_ref().is_some_and(|gate| gate.covers(run))
+    }
+
+    pub(crate) fn arm(&mut self, run: Option<RunId>, request: EnvelopeId) -> u64 {
+        self.gates += 1;
+        let run = run.or_else(|| self.current.clone());
+        let boundary = run
+            .as_ref()
+            .and_then(|run| self.sequences.get(run))
+            .copied()
+            .unwrap_or(0);
+        self.gate = Some(Gate {
+            serial: self.gates,
+            runs: run.into_iter().collect(),
+            request,
+            boundary,
+            released: false,
+            withheld: Vec::new(),
+        });
+        self.gates
+    }
+
+    pub(crate) fn release_to(
+        &mut self,
+        serial: u64,
+        run: Option<&RunId>,
+        boundary: Option<u64>,
+        capacity: usize,
+    ) {
+        let Some(gate) = self.gate.as_mut().filter(|gate| gate.serial == serial) else {
+            return;
+        };
+        if let Some(run) = run {
+            gate.cover(run);
+        }
+        let boundary = boundary.unwrap_or(gate.boundary);
+        gate.boundary = boundary;
+        gate.released = true;
+        let (prefix, rest) = std::mem::take(&mut gate.withheld)
+            .into_iter()
+            .partition(|envelope| {
+                envelope
+                    .sequence
+                    .is_some_and(|sequence| sequence <= boundary)
+            });
+        gate.withheld = rest;
+        for envelope in prefix {
+            self.deliver(&envelope, capacity);
+        }
+    }
+
+    pub(crate) fn lift(&mut self, published: Option<&EnvelopeId>, capacity: usize) -> bool {
+        let matched = self
+            .gate
+            .as_ref()
+            .is_some_and(|gate| published.is_none_or(|request| request == &gate.request));
+        if !matched {
+            return false;
+        }
+        let Some(gate) = self.gate.take() else {
+            return false;
+        };
+        for envelope in gate.withheld {
+            self.deliver(&envelope, capacity);
+        }
+        true
+    }
+
+    pub(crate) fn lift_expired(&mut self, serial: u64, capacity: usize) -> bool {
+        if self.gate.as_ref().is_some_and(|gate| gate.serial == serial) {
+            return self.lift(None, capacity);
+        }
+        false
     }
 
     pub(crate) fn reserve(&mut self) {
@@ -162,7 +297,16 @@ impl Live {
         cut
     }
 
-    fn publish(&mut self, envelope: &Envelope, capacity: usize) {
+    fn publish(&mut self, envelope: &Envelope, capacity: usize) -> bool {
+        if let Some(gate) = self.gate.as_mut().filter(|gate| gate.withholds(envelope)) {
+            gate.withheld.push(envelope.clone());
+            return true;
+        }
+        self.deliver(envelope, capacity);
+        self.gate.is_some()
+    }
+
+    fn deliver(&mut self, envelope: &Envelope, capacity: usize) {
         self.work.observe(envelope, crate::hub::now_ms());
         let run = envelope.run_id.clone().unwrap_or_default();
         let terminal = [
@@ -398,7 +542,9 @@ fn publish_run(
                     entry.with_live(|live| live.bind(bound, serial, current));
                 }
                 let capacity = entry.stream_queue();
-                entry.with_live(|live| live.publish(&envelope, capacity));
+                if entry.with_live(|live| live.publish(&envelope, capacity)) {
+                    entry.gate_moved.notify_all();
+                }
             }
             Err(Error::EventStreamOverflow) => {
                 let overflowed = run.clone().unwrap_or_default();
@@ -414,6 +560,7 @@ fn publish_run(
         }
     }
     let run = run.unwrap_or_default();
+    entry.await_gate(&run);
     for (sub, terminal) in entry.with_live(|live| live.exit(&run, end)) {
         sub.stop(terminal);
     }

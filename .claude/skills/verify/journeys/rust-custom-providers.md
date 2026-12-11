@@ -3,9 +3,9 @@
 The Rust server reads `~/.oxap/providers.json` as Zig's
 `zig/src/custom_providers.zig` does and serves each declared provider's models.
 The end-to-end test starts the real `oxap-rust-hub serve --config` against a
-loopback fake provider; it needs no credential and no network. Model discovery
-through a custom provider's `/models`, the `overrides` array's rows, and adding
-or deleting a provider from the command line are not ported yet.
+loopback fake provider; it needs no credential and no network. The `overrides`
+array's rows, and adding or deleting a provider from the command line, are not
+ported yet.
 
 Run from the repository root:
 
@@ -14,7 +14,7 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-serve --test service_config custom_provider)
 ```
 
-Require four passing tests. They must show that:
+Require six passing tests. They must show that:
 
 - every refusal Zig's loader makes is made, with the same reason, and refuses
   the whole file: a missing or malformed id, a catalogued id or credential
@@ -32,6 +32,14 @@ Require four passing tests. They must show that:
   header resolved from the environment, and no envelope carries the key;
 - an `auth: "none"` provider that declares its own `Authorization` header sends
   that header and no empty bearer beside it.
+- a served provider declaring no models lists every model its `GET /v1/models`
+  answers, and that request carries the declared key and header; one declaring
+  models lists only those of the answer, keeping the declared name and limits
+  and filling the limits it leaves unset from the answer, then the provider,
+  then 128000 and 32768.
+
+To see discovery bite, make `custom_listing` in
+`rust/provider/src/discovery.rs` return `None`: the listing test must fail.
 
 To see these bite, delete the `for custom in oxap_provider::custom::load(...)`
 loop from `runner` in `rust/serve/src/provider.rs`: the served test must fail
