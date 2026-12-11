@@ -31,6 +31,40 @@ impl Streamer for Heard {
     }
 }
 
+struct CutOnce(Sender<Option<u32>>, std::sync::atomic::AtomicBool);
+
+impl Streamer for CutOnce {
+    fn stream(&self, request: TurnRequest, _: Receiver<()>) -> Receiver<Event> {
+        self.0.send(request.options.max_tokens).unwrap();
+        let first = !self.1.swap(true, std::sync::atomic::Ordering::SeqCst);
+        let stop = if first {
+            StopReason::Length
+        } else {
+            StopReason::Stop
+        };
+        let (out, events) = unbounded();
+        out.send(done(stop, "ok")).unwrap();
+        events
+    }
+}
+
+fn limits_after_a_cut_off(settings: Value) -> Vec<Option<u32>> {
+    let (heard, limits) = unbounded();
+    let base = config(Vec::new());
+    let config = Config {
+        streamer: Arc::new(CutOnce(heard, Default::default())),
+        model: Model {
+            max_tokens: 64_000,
+            ..base.model.clone()
+        },
+        ..base
+    };
+    let session = block_on(adapter(config).open(with(settings))).unwrap();
+    let (_, mut stream) = submit(session.as_ref(), prompt("hi"), "submit-1").unwrap();
+    drain(&mut stream, WAIT);
+    limits.try_iter().collect()
+}
+
 fn heard() -> (Adapter, Receiver<Sent>) {
     let (heard, sent) = unbounded();
     let base = config(Vec::new());
@@ -238,4 +272,12 @@ fn a_live_update_waits_for_the_sessions_runs_to_end() {
     drain(&mut stream, WAIT);
     let (response, _) = update(session.as_ref(), to_level("high")).unwrap();
     assert_eq!(response.reasoning_level, ReasoningLevel::HIGH);
+}
+
+#[test]
+fn an_automatic_output_limit_is_raised_to_the_models_when_a_reply_is_cut_off() {
+    let raised = limits_after_a_cut_off(json!({}));
+    assert_eq!(raised, [Some(32_768), Some(64_000)]);
+    let fixed = limits_after_a_cut_off(json!({ "output": 4_000 }));
+    assert_eq!(fixed, [Some(4_000)]);
 }
