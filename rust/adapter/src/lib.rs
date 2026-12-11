@@ -27,7 +27,7 @@ pub use contract::*;
 pub use error::*;
 pub use prompt::{message_text, run_to_terminal, RunError, RunErrorKind, RunOutcome};
 pub use refuse::*;
-pub use transcript::{transcript_page, TranscriptItem};
+pub use transcript::{transcript_page, transcript_tail, TranscriptItem};
 
 #[derive(Clone, Debug, Default)]
 pub struct OpenRequest {

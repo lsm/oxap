@@ -250,8 +250,9 @@ when a context overflow refuses a turn whose newest message is user input;
 the session drops that input and the failed reply from its live history too, as
 Zig's agent does, so the next run does not resend it. As in Zig, a record whose text exceeds
 Zig's 4 MiB budget is left out. Unlike Zig, which opens it and saves nothing, a
-session whose id is not a plain file name is refused at open as an invalid
-request. Records are written on a writer thread of the store's own, through
+session whose id is not a plain file name, or holds a newline or NUL, is
+refused at open as an invalid request, because it could not carry the
+transcript cursor its advertisement promises. Records are written on a writer thread of the store's own, through
 a queue of 256 that holds a run back only when full, so a slow or locked file
 never stalls the loop; a reopen, a read, and a session's close or drop wait up
 to two seconds for the records queued before them, so a file another process
@@ -282,10 +283,12 @@ records from their deltas and tool executions.
 With a store, a session names its own id as its native session, and the
 adapter reads a saved session's turns for `work.read`: each user prompt,
 trimmed, and the last reply before the next one, as Zig does, oldest first and
-at most `max_turns`, each stamped with its record's `at_ms`. Unlike Zig, which
-reads from the last compaction and so starts with the summary as a user turn,
-it reads every saved message, so the turns before a compaction stay and no
-summary appears. A session the store does not hold reads no turns.
+at most `max_turns`, each stamped with its record's `at_ms`. As Decision 0051
+requires, the turns are computed from the messages the transcript below
+serves, older records replayed included. Unlike Zig, which reads from the last
+compaction and so starts with the summary as a user turn, it reads every saved
+message, so the turns before a compaction stay and no summary appears. A
+session the store does not hold reads no turns.
 
 With a store, the adapter also loads a saved session's transcript, as Zig
 does: every `message_end` and completed `compaction_end` record in file order,
@@ -297,9 +300,14 @@ text deltas or its legacy fields, a top-level `message` record, and a
 `tool_execution_end`, which a later `message_end` for the same call replaces
 in place. A line that is not valid UTF-8 or JSON is skipped. A session the
 store does not hold loads an empty page, and one it cannot read fails. The
-descriptor does not advertise `transcript.load` yet, because an advertised
-transcript obliges the session's state to carry a `transcript_cursor` the
-load accepts, and the state does not carry one.
+descriptor advertises `transcript.load` as native, and every state the
+session reports, including those a settings update, a model switch and a
+resume return, carries a `transcript_cursor` after the newest saved entry,
+which a load from it answers with nothing until a newer entry is saved; Zig
+fills it only in `session.state`. As in Zig, the cursor is
+kept with the saved file's size, inode and modification and change times, and
+the file is read again only when one of them changes; a session whose saved
+file cannot be read reports no cursor.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

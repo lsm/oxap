@@ -1094,7 +1094,16 @@ impl Shared {
         }
     }
 
-    fn snapshot(&self, state: &State) -> SessionState {
+    fn transcript_cursor(&self) -> String {
+        let Some((store, recorder)) = &self.saved else {
+            return String::new();
+        };
+        store.flush();
+        let mut recorder = recorder.lock().unwrap_or_else(PoisonError::into_inner);
+        recorder.transcript_cursor().unwrap_or_default()
+    }
+
+    fn snapshot(&self, state: &State, transcript_cursor: String) -> SessionState {
         let live = || state.runs.iter().filter(|run| run.live());
         let running = live().find(|run| !run.queued());
         let first_place = if running.is_some() { 0 } else { 1 };
@@ -1122,6 +1131,7 @@ impl Shared {
             active_run_id: running.map(|run| run.id.clone()),
             active_runs: live().zip(first_place..).map(active_run).collect(),
             current_model_id: model_ref(&state.model),
+            transcript_cursor,
             reasoning_level: state.settings.reasoning.clone(),
             compaction_policy: state.settings.policy.clone(),
             updated_at_ms: state.updated_at_ms,
@@ -1145,10 +1155,11 @@ impl Shared {
     }
 
     fn replay(&self, request: ResumeRequest) -> Result<(Recovery, EventStream), Error> {
+        let cursor = self.transcript_cursor();
         let state = self.lock();
         let run = state.replayable(&request)?;
         let (recovery, stream) = self.journal.resume(
-            self.snapshot(&state),
+            self.snapshot(&state, cursor),
             run.id.as_str(),
             request.after_sequence,
             run.sequence,
@@ -1200,6 +1211,7 @@ impl Shared {
         &self,
         request: SessionModelSwitchRequest,
     ) -> Result<(SessionModelSwitchResponse, SessionState), Error> {
+        let cursor = self.transcript_cursor();
         let mut state = self.lock();
         if state.closed {
             return Err(Error::SessionClosed);
@@ -1218,7 +1230,7 @@ impl Shared {
             model_id: request.model_id,
             previous_model_id: model_ref(&previous),
         };
-        Ok((response, self.snapshot(&state)))
+        Ok((response, self.snapshot(&state, cursor)))
     }
 
     fn update_settings(
@@ -1232,6 +1244,7 @@ impl Shared {
         if reasoning.is_none() && request.compaction_policy.is_none() {
             return Err(Error::InvalidSubmission);
         }
+        let cursor = self.transcript_cursor();
         let mut state = self.lock();
         if state.closed {
             return Err(Error::SessionClosed);
@@ -1266,7 +1279,7 @@ impl Shared {
             response.compaction_policy = Some(policy);
             response.previous_compaction_policy = previous.policy;
         }
-        Ok((response, self.snapshot(&state)))
+        Ok((response, self.snapshot(&state, cursor)))
     }
 
     fn list_models(&self, request: ModelsRequest) -> Result<Catalog, Error> {
@@ -1333,7 +1346,10 @@ impl SessionContract for Session {
     }
 
     fn state(&self) -> BoxFuture<'_, SessionState> {
-        Box::pin(async { Ok(self.0.snapshot(&self.0.lock())) })
+        Box::pin(async {
+            let cursor = self.0.transcript_cursor();
+            Ok(self.0.snapshot(&self.0.lock(), cursor))
+        })
     }
 
     fn resolve(&self, resolution: InteractionResolution) -> BoxFuture<'_, ()> {

@@ -167,15 +167,15 @@ fn a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved() {
     let store = store("saved-unsafe");
     std::fs::create_dir_all(store.join("nested")).unwrap();
     let adapter = adapter(config(vec![answers("done")]));
-    for id in ["../escaped", "project/session", "a\\b"] {
+    for id in ["../escaped", "project/session", "a\\b", "a\nb", "a\0b"] {
         let opening = OpenRequest {
             session_id: id.into(),
             ..opening()
         };
         let saving = adapter.clone().with_session_store(store.join("nested"));
         let refused = block_on(saving.open(opening.clone())).err();
-        assert!(matches!(refused, Some(Error::InvalidRequest)), "{id}");
-        assert!(block_on(adapter.open(opening)).is_ok(), "{id}");
+        assert!(matches!(refused, Some(Error::InvalidRequest)), "{id:?}");
+        assert!(block_on(adapter.open(opening)).is_ok(), "{id:?}");
     }
     assert!(!store.join("escaped.jsonl").exists());
     assert_eq!(std::fs::read_dir(store.join("nested")).unwrap().count(), 0);

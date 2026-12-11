@@ -77,6 +77,14 @@ pub fn transcript_page(
     })
 }
 
+pub fn transcript_tail(native_id: &str, items: &[TranscriptItem]) -> String {
+    let ids = entry_ids(items);
+    match (ids.last(), items.last()) {
+        (Some(id), Some(last)) => encode(native_id, id, last.offset),
+        _ => encode(native_id, "", 0),
+    }
+}
+
 fn entry_ids(items: &[TranscriptItem]) -> Vec<String> {
     let ids = items.iter().enumerate().map(|(index, item)| {
         let earlier = items[..index].iter().rev();

@@ -372,6 +372,11 @@ pub(crate) fn descriptor(saves: bool) -> Descriptor {
         reason: "loads the transcript of a session saved under the session store into a fresh loop; no run is resumed".into(),
         ..FeatureSupport::default()
     };
+    let transcript = FeatureSupport {
+        level: SupportLevel::NATIVE,
+        reason: "reads the session saved under the session store, every message and completed compaction in file order, held or closed; transcript_cursor is a cursor after its newest entry".into(),
+        ..FeatureSupport::default()
+    };
     let features = NATIVE
         .map(|key| (key, SupportLevel::NATIVE, ""))
         .into_iter()
@@ -390,6 +395,7 @@ pub(crate) fn descriptor(saves: bool) -> Descriptor {
         .chain([(FEATURE_TOOL_SELECTION.to_owned(), run_scoped())])
         .chain([(FEATURE_MODEL_SELECTION.to_owned(), run_scoped())])
         .chain(saves.then(|| (FEATURE_OPEN_REOPEN.to_owned(), reopen)))
+        .chain(saves.then(|| (FEATURE_TRANSCRIPT_LOAD.to_owned(), transcript)))
         .chain([(FEATURE_SESSION_REASONING.to_owned(), settable("the agent loop's reasoning level, at open and between runs; minimal, which the loop would run as low, is refused"))])
         .chain([(FEATURE_COMPACTION_POLICY.to_owned(), settable("auto is the loop's own threshold below the model's window, share a percentage of the window, tokens a count, and off never; it takes effect from the next run"))])
         .collect();
