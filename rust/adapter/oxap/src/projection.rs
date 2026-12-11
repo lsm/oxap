@@ -24,6 +24,7 @@ pub struct RunEvents {
     catalog: Arc<[ToolDefinition]>,
     message_id: Option<MessageId>,
     open_call: Option<ToolCall>,
+    cancelling: bool,
     open_request: Option<PermissionRequestedPayload>,
     sequence: u64,
     spent: LoopUsage,
@@ -40,6 +41,7 @@ impl RunEvents {
             catalog: Arc::default(),
             message_id: None,
             open_call: None,
+            cancelling: false,
             open_request: None,
             sequence: 0,
             spent: LoopUsage::default(),
@@ -77,6 +79,7 @@ impl RunEvents {
                 ..ContentPart::default()
             }),
             Event::ReplyEnd(usage) => vec![self.reply_end(&usage)],
+            Event::ToolCallGated(_) | Event::ToolCallRequested(_) if self.cancelling => Vec::new(),
             Event::ToolCallRequested(call) if self.is_open(&call) => Vec::new(),
             Event::ToolCallGated(call) | Event::ToolCallRequested(call) => self.call_started(call),
             Event::ToolCallResolved { result, usage, .. } => match self.open_call.take() {
@@ -111,6 +114,7 @@ impl RunEvents {
     }
 
     pub(crate) fn cancelling(&mut self) -> Vec<Envelope> {
+        self.cancelling = true;
         let payload = RunStatusUpdatedPayload {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
