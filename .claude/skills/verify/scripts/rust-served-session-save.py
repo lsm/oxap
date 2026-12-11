@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Save a session on the real Rust server, restart it on end of input, reopen the session and prompt it again."""
 import argparse
+import shutil
 import http.server
 import importlib.util
 import json
@@ -54,6 +55,7 @@ def main():
         (root / "hub.json").write_text(json.dumps({"adapters": {"loop": {"type": "oxap"}}}))
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
                        "OXAP_KEYCHAIN_SERVICE": "oxap-verify-" + str(uuid.uuid4())}
+        binary = Path(shutil.copy2(binary, root / binary.name))
         command = [str(binary)]
         if sys.platform == "darwin":
             profile = root / "isolation.sb"

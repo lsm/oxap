@@ -1,4 +1,5 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -229,6 +230,7 @@ struct Shared {
     journal: Journal,
     dropped: Cancel,
     saved: Option<(Store, Arc<Mutex<Recorder>>)>,
+    holding: AtomicBool,
     state: Mutex<State>,
 }
 
@@ -270,6 +272,7 @@ impl Session {
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             saved,
+            holding: AtomicBool::new(false),
             state: Mutex::new(State {
                 model,
                 settings,
@@ -729,9 +732,19 @@ impl Shared {
     }
 
     fn save(&self, model: &Model, event: &Event, in_run: bool) {
-        let Some((store, recorder)) = self.saved.as_ref().filter(|_| saved::recorded(event)) else {
+        let Some((store, recorder)) = self.saved.as_ref() else {
             return;
         };
+        let queued = match saved::written(event) {
+            Some(input) => {
+                self.holding.store(input, Ordering::SeqCst);
+                true
+            }
+            None => saved::recorded(event) && self.holding.swap(false, Ordering::SeqCst),
+        };
+        if !queued {
+            return;
+        }
         let (recorder, model, event) = (recorder.clone(), model.clone(), event.clone());
         let at_ms = self.runtime.now_ms();
         store.write(move || {
@@ -1446,11 +1459,12 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.0.dropped.cancel();
         let mut state = self.0.lock();
+        let closed = state.closed;
         state.runs.iter_mut().for_each(Run::stop);
         drop(state);
         self.0.tools.mcp.close();
         self.0.jobs.end_all();
-        if let Some((store, _)) = &self.0.saved {
+        if let Some((store, _)) = self.0.saved.as_ref().filter(|_| !closed) {
             store.flush();
         }
     }

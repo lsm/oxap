@@ -429,6 +429,48 @@ fn a_close_and_a_read_stop_waiting_on_a_held_session_file_and_its_records_land_o
 }
 
 #[test]
+fn a_long_streamed_reply_ends_while_the_session_file_is_held() {
+    let store = store("saved-streamed-held");
+    std::fs::create_dir_all(&store).unwrap();
+    let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
+    held.lock().unwrap();
+    let mut streamed: Vec<_> = (0..300).map(|_| says("x")).collect();
+    streamed.push(done(StopReason::Stop, "done"));
+    let adapter = adapter(config(vec![Turn::Reply(streamed)])).with_session_store(&store);
+    let session = open(&adapter);
+    let running = adapter.clone();
+    let ran = std::thread::spawn(move || {
+        run(&running, session.as_ref(), "go", "submit-1");
+        session
+    });
+    let started = std::time::Instant::now();
+    while !ran.is_finished() && started.elapsed() < std::time::Duration::from_secs(20) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(ran.is_finished());
+    held.unlock().unwrap();
+    let session = ran.join().unwrap();
+    block_on(session.close()).unwrap();
+}
+
+#[test]
+fn a_closed_session_drops_without_waiting_on_a_held_file_again() {
+    let store = store("saved-closed-dropped");
+    std::fs::create_dir_all(&store).unwrap();
+    let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
+    held.lock().unwrap();
+    let adapter = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "go", "submit-1");
+    block_on(session.close()).unwrap();
+    let dropping = std::time::Instant::now();
+    drop(session);
+    let waited = dropping.elapsed();
+    held.unlock().unwrap();
+    assert!(waited < std::time::Duration::from_secs(1), "{waited:?}");
+}
+
+#[test]
 fn a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go() {
     let store = store("saved-held");
     std::fs::create_dir_all(&store).unwrap();

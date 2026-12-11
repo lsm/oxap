@@ -879,6 +879,10 @@ read indefinitely. Two more differences follow Decision 0040 where Zig does not:
 reopen runs on the model the binding recorded, and is refused `model_not_found`
 when the catalog no longer lists it; and `work.start` adopting a saved session by
 its native id opens it under that id, where Zig refuses a reopen naming no session.
+A reopen naming neither is refused `unknown_session`, as in Zig. A dropped
+session that was closed first does not wait again, and a streamed delta is
+queued to the writer only while a user message waits for the run to keep it,
+so a long reply cannot fill the queue while a session file is held.
 Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`,
 `a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go`,
 `a_dropped_session_waits_for_the_turns_it_queued`,
@@ -887,6 +891,9 @@ Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`,
 `a_close_and_a_read_stop_waiting_on_a_held_session_file_and_its_records_land_once_it_is_let_go`,
 `a_reopen_runs_on_the_model_its_binding_recorded_and_is_refused_when_it_is_gone`,
 `an_adopted_native_session_loads_and_keeps_saving_under_its_native_id`,
+`a_reopen_naming_no_session_is_refused_and_opens_no_saved_one`,
+`a_long_streamed_reply_ends_while_the_session_file_is_held`,
+`a_closed_session_drops_without_waiting_on_a_held_file_again`,
 `a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved`,
 `a_saved_session_id_that_names_no_file_is_refused_as_an_invalid_request`,
 `unnamed_sessions_saved_without_a_history_get_new_ids_after_a_restart` and

@@ -195,6 +195,7 @@ impl AdapterContract for Adapter {
                 named => named,
             };
             let id: oxap_protocol::SessionId = match named_id {
+                "" if request.reopen => return Err(Error::UnknownSession(request.session_id)),
                 "" => self.runtime.new_id("session").into(),
                 named => named.into(),
             };

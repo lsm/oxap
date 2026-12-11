@@ -246,6 +246,17 @@ pub(crate) fn not_kept(reply: &AssistantContent) -> bool {
     reply.stop_reason == StopReason::Error && text.is_some_and(|text| text.ends_with(&noted))
 }
 
+pub(crate) fn written(event: &Event) -> Option<bool> {
+    match event {
+        Event::MessageEnd { message, .. } => Some(matches!(message, Message::User(_))),
+        Event::TurnEnd(_)
+        | Event::CompactionEnd(Compaction::Completed { .. })
+        | Event::AgentEnd(_)
+        | Event::RunFailed(_) => Some(false),
+        _ => None,
+    }
+}
+
 pub(crate) fn recorded(event: &Event) -> bool {
     matches!(
         event,

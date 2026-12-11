@@ -170,3 +170,24 @@ fn an_adopted_native_session_loads_and_keeps_saving_under_its_native_id() {
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     assert_eq!(text.matches(r#""text":"and this""#).count(), 1, "{text}");
 }
+
+#[test]
+fn a_reopen_naming_no_session_is_refused_and_opens_no_saved_one() {
+    let store = store("reopen-unnamed");
+    let first = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&first);
+    run(&first, session.as_ref(), "remember", "submit-1");
+    block_on(session.close()).unwrap();
+
+    let unnamed = OpenRequest {
+        session_id: "".into(),
+        reopen: true,
+        ..opening()
+    };
+    let refused = block_on(first.open(unnamed));
+    let named = match refused {
+        Err(Error::UnknownSession(named)) => named,
+        other => panic!("{:?}", other.err()),
+    };
+    assert_eq!(named.as_str(), "");
+}
