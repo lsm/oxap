@@ -50,6 +50,16 @@ fn of<'a>(events: &'a [Envelope], kind: &str) -> &'a Envelope {
 }
 
 #[test]
+fn the_descriptor_that_offers_steering_carries_a_revision_of_its_own() {
+    let descriptor = block_on(adapter(config(Vec::new())).probe()).unwrap();
+    let steer = descriptor
+        .capabilities
+        .effective_support("session.message.delivery.steer");
+    assert!(steer.is_some(), "steering is not advertised");
+    assert_eq!(descriptor.capability_revision, "oxap-agent-rust-v2");
+}
+
+#[test]
 fn a_steer_joins_the_running_loop_after_its_tool_result_and_the_model_reads_it() {
     let (config, heard) = recorded(vec![calls("{}"), answers("ok")]);
     let (adapter, release) = waiting_tool(config);
