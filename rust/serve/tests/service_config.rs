@@ -872,6 +872,45 @@ fn a_served_native_session_opened_with_a_token_threshold_compacts_between_turns(
     assert_eq!(ended["summary"]["content"], "done", "{ended}");
 }
 
+#[test]
+fn a_served_native_session_compacts_on_request_in_a_run_of_its_own() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, _seen) = peers();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}},
+    }});
+    let mut command = server(home.path(), &config, &[]);
+    command
+        .env("OPENAI_API_KEY", "fixture")
+        .env("OPENAI_BASE_URL", &base);
+    let mut served = Served::start(command);
+    let opening = envelope("session.open.request", json!({"session_id": "s"}));
+    served.ask("open", json!({"adapter": "native", "request": opening}));
+    served.ask("events", json!({"session_id": "s"}));
+    let message = json!({"role": "user", "content": [{"type": "text", "text": "go"}]});
+    let asked = json!({"session_id": "s", "delivery": "auto", "messages": [message]});
+    let submit = envelope("session.message.submit.request", asked);
+    served.send("submit", json!({"session_id": "s", "request": submit}));
+    served.until(|line| line["envelope"]["type"] == "run.completed");
+
+    let compact = envelope("session.compact.request", json!({"session_id": "s"}));
+    served.send("submit", json!({"session_id": "s", "request": compact}));
+    let seen = served.until(|line| line["envelope"]["type"] == "run.completed");
+    let kinds: Vec<_> = seen.iter().map(|line| &line["envelope"]["type"]).collect();
+    let started = kinds
+        .iter()
+        .position(|kind| *kind == "run.compaction.started");
+    let started = started.unwrap_or_else(|| panic!("{kinds:?}"));
+    assert_eq!(seen[started]["envelope"]["payload"]["reason"], "requested");
+    let completed = &seen.last().unwrap()["envelope"]["payload"];
+    assert_eq!(completed["stop_reason"], "compacted", "{completed}");
+    assert_eq!(
+        completed["final_response"]["content"], "done",
+        "{completed}"
+    );
+}
+
 fn provider() -> (String, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());

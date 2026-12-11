@@ -9,6 +9,7 @@ pub const STEER_QUEUED: &str = "queued";
 pub const STEER_UNKNOWN_TARGET: &str = "unknown_target";
 pub const STEER_NOT_STEERABLE: &str = "not_steerable";
 pub const STEER_CROSS_SESSION: &str = "cross_session";
+pub const STEER_NO_MODEL_TURN: &str = "no_model_turn";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UnsupportedControl {

@@ -164,7 +164,7 @@ impl RunEvents {
                 Vec::new()
             }
             Event::ToolCallCancelled { .. } => self.cancel_open_call(),
-            Event::CompactionStart => vec![self.compaction_started()],
+            Event::CompactionStart => vec![self.compaction_started(CompactionReason::THRESHOLD)],
             Event::CompactionEnd(compaction) => match self.compaction_id.take() {
                 Some(id) => vec![self.compaction_ended(id, compaction)],
                 None => Vec::new(),
@@ -591,14 +591,14 @@ impl RunEvents {
         self.terminal(EnvelopeType::RUN_COMPLETED, completed)
     }
 
-    fn compaction_started(&mut self) -> Envelope {
+    pub(crate) fn compaction_started(&mut self, reason: CompactionReason) -> Envelope {
         let compaction_id: CompactionId = self.runtime.new_id("compaction").into();
         self.compaction_id = Some(compaction_id.clone());
         let started = RunCompactionStartedPayload {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
             compaction_id,
-            reason: CompactionReason::THRESHOLD,
+            reason,
             history_tokens: None,
         };
         self.event(EnvelopeType::RUN_COMPACTION_STARTED, started)
@@ -637,6 +637,49 @@ impl RunEvents {
             Compaction::Cancelled => ended.outcome = CompactionOutcome::CANCELLED,
         }
         self.event(EnvelopeType::RUN_COMPACTION_ENDED, ended)
+    }
+
+    pub(crate) fn compacted(&mut self, compaction: Compaction) -> Vec<Envelope> {
+        let settled = match &compaction {
+            Compaction::Completed { summary, .. } => Some(Ok(summary.clone())),
+            Compaction::Failed(reason) => Some(Err(reason.clone())),
+            Compaction::Cancelled => None,
+        };
+        let id = self.compaction_id.take().unwrap_or_default();
+        let mut events = vec![self.compaction_ended(id, compaction)];
+        match settled {
+            None => events.extend(self.cancelled("cancel confirmed")),
+            Some(Ok(summary)) => {
+                let completed = RunCompletedPayload {
+                    session_id: self.session_id.clone(),
+                    run_id: self.run_id.clone(),
+                    final_response: Message {
+                        role: MessageRole::ASSISTANT,
+                        content: MessageContent::from_text(&summary),
+                        ..Message::default()
+                    },
+                    stop_reason: "compacted".into(),
+                    model_id: self.model_id.clone(),
+                    ..RunCompletedPayload::default()
+                };
+                events.push(self.terminal(EnvelopeType::RUN_COMPLETED, completed));
+            }
+            Some(Err(reason)) => {
+                let failed = RunFailedPayload {
+                    session_id: self.session_id.clone(),
+                    run_id: self.run_id.clone(),
+                    error: ProtocolError {
+                        code: "compaction_failed".into(),
+                        message: reason,
+                        retriable: Some(true),
+                        ..ProtocolError::default()
+                    },
+                    ..RunFailedPayload::default()
+                };
+                events.push(self.terminal(EnvelopeType::RUN_FAILED, failed));
+            }
+        }
+        events
     }
 
     fn failed(&mut self, reason: String) -> Envelope {
