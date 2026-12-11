@@ -1650,13 +1650,17 @@ pub const Hub = struct {
             else => |failure| return failure,
         };
         const bound = self.findBound(session_id).?;
-        const level = try self.allocator.dupe(u8, updated.state.reasoning_level orelse "");
-        errdefer self.allocator.free(level);
-        const policy = try self.allocator.dupe(u8, updated.state.compaction_policy_json orelse "");
-        self.allocator.free(bound.reasoning_level);
-        self.allocator.free(bound.compaction_policy);
-        bound.reasoning_level = level;
-        bound.compaction_policy = policy;
+        const level = if (request.reasoning_level) |asked| try self.allocator.dupe(u8, updated.state.reasoning_level orelse asked) else null;
+        errdefer if (level) |owned| self.allocator.free(owned);
+        const policy = if (request.compaction_policy_json) |asked| try self.allocator.dupe(u8, updated.state.compaction_policy_json orelse asked) else null;
+        if (level) |owned| {
+            self.allocator.free(bound.reasoning_level);
+            bound.reasoning_level = owned;
+        }
+        if (policy) |owned| {
+            self.allocator.free(bound.compaction_policy);
+            bound.compaction_policy = owned;
+        }
         self.recordBinding(.opened, session_id, updated.state.updated_at_ms orelse @intCast(self.clock() / std.time.ns_per_ms));
         return updated.response;
     }
