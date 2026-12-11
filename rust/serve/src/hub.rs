@@ -459,6 +459,7 @@ impl Hub {
             gate_moved: std::sync::Condvar::new(),
             created_ms: now_ms(),
             admitting: futures_util::lock::Mutex::new(()),
+            settling: futures_util::lock::Mutex::new(()),
             holding: Mutex::default(),
             held: Mutex::default(),
         });
@@ -770,6 +771,7 @@ pub struct HubSession {
     pub(crate) gate_moved: std::sync::Condvar,
     created_ms: i64,
     admitting: futures_util::lock::Mutex<()>,
+    settling: futures_util::lock::Mutex<()>,
     holding: Mutex<Vec<RunId>>,
     held: Mutex<Vec<RunId>>,
 }
@@ -1501,6 +1503,9 @@ impl HubSession {
                 ..UnsupportedControl::unadvertised(first)
             }))
         })?;
+        let asked_level = request.reasoning_level.clone();
+        let asked_policy = request.compaction_policy.clone();
+        let _one_update_binds_at_a_time = self.settling.lock().await;
         let (response, state) = updater
             .update_settings(request)
             .await
@@ -1514,8 +1519,16 @@ impl HubSession {
         }
         let mut record = self.record();
         if !self.is_closed() {
-            record.reasoning_level = state.reasoning_level.as_str().into();
-            record.compaction_policy = state.compaction_policy.clone();
+            if !asked_level.is_empty() {
+                let level = match state.reasoning_level.is_empty() {
+                    true => &asked_level,
+                    false => &state.reasoning_level,
+                };
+                record.reasoning_level = level.as_str().into();
+            }
+            if asked_policy.is_some() {
+                record.compaction_policy = state.compaction_policy.clone().or(asked_policy);
+            }
             self.options
                 .record(&record, Action::Opened, state.updated_at_ms);
         }
