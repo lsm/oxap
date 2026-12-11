@@ -21,6 +21,7 @@ use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
 
 use crate::cwd::carried;
+use crate::input;
 use crate::permission::{gate, FEATURE_PERMISSIONS};
 use crate::session::{model_ref, Session};
 use crate::settings::Settings;
@@ -46,7 +47,8 @@ const NATIVE: [&str; 13] = [
     FEATURE_SESSION_MODEL_SWITCH,
 ];
 
-const EXPLAINED: [(&str, &str); 3] = [
+const EXPLAINED: [(&str, &str); 4] = [
+    input::FEATURE,
     ("run.cancel", "cancelling a run leaves its session open"),
     (FEATURE_DELIVERY_STEER, "guidance joins the running loop after its current tool result or turn; guidance still waiting when the run ends is dropped"),
     (FEATURE_PERMISSIONS, "ask mode waits for the declared responder, and approve_always or reject_always settles a call that names a path or a command for the rest of the session; bypass mode skips prompts"),
@@ -163,13 +165,15 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             admit(&request)?;
-            let settings = Settings::opened(&self.agent, &request)?;
+            let mut settings = Settings::opened(&self.agent, &request)?;
             let model = match named(&request, "model").filter(|wanted| !wanted.is_empty()) {
                 Some(wanted) => chosen(&self.catalog(), wanted)?,
                 None => self.agent.model.clone(),
             };
-            let tools =
-                SessionTools::attach(&self.agent.tools, &request.tool_sources, &self.reach)?;
+            let mut native = self.agent.tools.clone();
+            settings.asks_input &= !native.iter().any(|tool| tool.name == input::TOOL);
+            native.extend(settings.asks_input.then(input::tool));
+            let tools = SessionTools::attach(&native, &request.tool_sources, &self.reach)?;
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
             let root = root.unwrap_or(&self.workspace_root);
             let mode = named(&request, "permission_mode").and_then(PermissionMode::named);
@@ -180,6 +184,7 @@ impl AdapterContract for Adapter {
                 self.permission_store.as_deref(),
                 self.agent.gate.clone(),
                 asks,
+                settings.asks_input,
             );
             let system_prompt = self.system_prompt(root);
             let foreign = tools.mcp.tools().iter().map(|tool| tool.name.clone());
@@ -187,6 +192,7 @@ impl AdapterContract for Adapter {
                 model,
                 system_prompt,
                 gate: Some(gate),
+                tools: native,
                 ..self.agent.clone()
             };
             let agent = carried(agent, root, foreign.collect());

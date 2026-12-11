@@ -181,6 +181,7 @@ fn reaching(config: Config, endpoint: &str) -> Adapter {
 fn opening_with(sources: &[ToolSourceAttachment]) -> OpenRequest {
     OpenRequest {
         tool_sources: sources.into(),
+        metadata: serde_json::from_value(json!({"oxap": {"user_input": false}})).unwrap(),
         ..opening()
     }
 }
@@ -308,7 +309,7 @@ fn a_session_lists_calls_and_closes_its_attached_process_and_remote_sources() {
 
     let bare = listed(open(&adapter).as_ref(), None).unwrap();
     assert_eq!(bare.tools.sources.len(), 1);
-    assert_eq!(bare.tools.tools.len(), 1);
+    assert_eq!(bare.tools.tools.len(), 2);
 
     assert!(!home.process_is_gone());
     block_on(session.close()).unwrap();

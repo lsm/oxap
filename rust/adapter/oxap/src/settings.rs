@@ -3,6 +3,8 @@ use oxap_agent::Config;
 use oxap_protocol::{ReasoningLevel, FEATURE_SESSION_REASONING};
 use serde_json::Value;
 
+use crate::input;
+
 const DEFAULT_OUTPUT_TOKENS: u32 = 32_768;
 const LEVELS: [ReasoningLevel; 6] = [
     ReasoningLevel::OFF,
@@ -25,6 +27,7 @@ pub(crate) struct Settings {
     pub(crate) reasoning: ReasoningLevel,
     context_window: Option<u32>,
     output: Output,
+    pub(crate) asks_input: bool,
 }
 
 impl Settings {
@@ -51,6 +54,7 @@ impl Settings {
             reasoning: reasoning.unwrap_or(ReasoningLevel::LOW),
             context_window: named("context_window").and_then(tokens),
             output: output.or(host).unwrap_or(Output::Auto),
+            asks_input: input::offered(&request.metadata),
         })
     }
 

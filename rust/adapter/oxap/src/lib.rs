@@ -3,6 +3,7 @@
 
 mod adapter;
 mod cwd;
+mod input;
 mod permission;
 mod projection;
 #[cfg(test)]
