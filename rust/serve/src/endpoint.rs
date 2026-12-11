@@ -57,6 +57,7 @@ pub struct Endpoint {
     updated: Mutex<Option<Envelope>>,
     gate: Arc<Gate>,
     acknowledged: Mutex<Option<oxap_protocol::RunId>>,
+    settling: Mutex<Option<oxap_protocol::EnvelopeId>>,
     state_sequences: Mutex<std::collections::HashMap<oxap_protocol::SessionId, u64>>,
     stopping: Mutex<crate::stdio::Stopping>,
     finished: std::sync::atomic::AtomicBool,
@@ -94,6 +95,7 @@ impl Endpoint {
             updated: Mutex::default(),
             gate: Arc::default(),
             acknowledged: Mutex::default(),
+            settling: Mutex::default(),
             state_sequences: Mutex::default(),
             stopping: Mutex::default(),
             finished: std::sync::atomic::AtomicBool::new(false),
@@ -187,6 +189,9 @@ impl Endpoint {
             drop(lock(&self.held).take());
             if let Some(run) = lock(&self.acknowledged).take() {
                 self.gate.lift(&run);
+            }
+            if let Some(request) = lock(&self.settling).take() {
+                self.gate.wait_settled(&request, self.shutdown);
             }
             for (subscription, run) in std::mem::take(&mut *lock(&self.started)) {
                 pumps.start(out.clone(), self.gate.clone(), subscription, run);
@@ -812,6 +817,16 @@ impl Endpoint {
         Ok(answer)
     }
 
+    fn answering_first<T>(
+        &self,
+        run: &oxap_protocol::RunId,
+        resolve: impl FnOnce() -> Result<T, crate::HubError>,
+    ) -> Result<T, WireError> {
+        self.gate.hold(run);
+        *lock(&self.acknowledged) = Some(run.clone());
+        resolve().map_err(hub_refusal)
+    }
+
     fn resolve(&self, envelope: &Envelope) -> Result<Envelope, WireError> {
         let entry = self.session(envelope)?;
         let invalid = |err: oxap_protocol::Error| wire("invalid_payload", err);
@@ -849,11 +864,16 @@ impl Endpoint {
                     .decode_payload::<oxap_protocol::ActionCallResolveRequest>()
                     .map_err(invalid)?;
                 let run = asked.run_id.clone();
-                let result = block_on(entry.resolve_call(oxap_adapter::CallResolution {
-                    request_id: envelope.id.clone(),
-                    request: asked,
-                }))
-                .map_err(hub_refusal)?;
+                let settles = asked.started.is_none();
+                let result = self.answering_first(&run, || {
+                    block_on(entry.resolve_call(oxap_adapter::CallResolution {
+                        request_id: envelope.id.clone(),
+                        request: asked,
+                    }))
+                })?;
+                if result.accepted && settles {
+                    *lock(&self.settling) = Some(envelope.id.clone());
+                }
                 let mut answer = self.session_reply(
                     EnvelopeType::ACTION_CALL_RESOLVE_RESPONSE,
                     envelope,
@@ -864,7 +884,7 @@ impl Endpoint {
                 return Ok(answer);
             };
         let run = resolution.run_id.clone();
-        block_on(entry.resolve(resolution)).map_err(hub_refusal)?;
+        self.answering_first(&run, || block_on(entry.resolve(resolution)))?;
         let body = oxap_protocol::UserInputResolveResponse {
             interaction_id: interaction,
             session_id: session,
@@ -1207,6 +1227,8 @@ struct Gate {
     held: Mutex<std::collections::HashSet<oxap_protocol::RunId>>,
     lifted: Condvar,
     waiting: Mutex<Vec<std::task::Waker>>,
+    settled: Mutex<std::collections::HashSet<oxap_protocol::EnvelopeId>>,
+    delivered: Condvar,
 }
 
 impl Gate {
@@ -1239,6 +1261,37 @@ impl Gate {
         lock(&self.waiting).push(waker.clone());
     }
 
+    fn delivered(&self, envelope: &Envelope) {
+        let terminal = [
+            EnvelopeType::ACTION_CALL_COMPLETED,
+            EnvelopeType::ACTION_CALL_FAILED,
+        ];
+        if !terminal.contains(&envelope.envelope_type) {
+            return;
+        }
+        let call = envelope.decode_payload::<oxap_protocol::ActionCallPayload>();
+        if let Some(request) = call.ok().and_then(|call| call.request_id) {
+            lock(&self.settled).insert(request);
+            self.delivered.notify_all();
+        }
+    }
+
+    fn wait_settled(&self, request: &oxap_protocol::EnvelopeId, bound: Duration) {
+        let deadline = std::time::Instant::now() + bound;
+        let mut settled = lock(&self.settled);
+        while !settled.remove(request) {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            settled = self
+                .delivered
+                .wait_timeout(settled, left)
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .0;
+        }
+    }
+
     fn wait_lifted(&self, run: Option<&oxap_protocol::RunId>) {
         let Some(run) = run else {
             return;
@@ -1263,7 +1316,10 @@ fn pump(out: &Out, gate: &Gate, subscription: &mut Subscription, run: &oxap_prot
                 .map_err(|err| EndpointError::from(std::io::Error::from(err)))
                 .and_then(|line| out.send(line));
             match sent {
-                Ok(()) => delivered = sequence.unwrap_or(delivered),
+                Ok(()) => {
+                    gate.delivered(&envelope);
+                    delivered = sequence.unwrap_or(delivered);
+                }
                 Err(EndpointError::FrameTooLarge(_)) => return Err(("frame_limit", delivered)),
                 Err(_) => return Err(("stream_failed", delivered)),
             }

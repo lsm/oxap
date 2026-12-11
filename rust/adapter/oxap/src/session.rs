@@ -6,10 +6,10 @@ use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_adapter::journal::{closed, Journal};
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
-    refuse_unadvertised_controls, refuse_unadvertised_live_settings, BoxFuture, Catalog,
-    CompactRequest, Error, EventStream, InteractionResolution, ModelLister, ModelSwitcher,
-    Recovery, ResumeRequest, Session as SessionContract, SettingsUpdater, SubmitRequest,
-    TaskCanceller, TaskOutputReader, ToolCatalog, ToolLister, UnsupportedControl,
+    refuse_unadvertised_controls, refuse_unadvertised_live_settings, BoxFuture, CallResolution,
+    CallResolver, Catalog, CompactRequest, Error, EventStream, InteractionResolution, ModelLister,
+    ModelSwitcher, Recovery, ResumeRequest, Session as SessionContract, SettingsUpdater,
+    SubmitRequest, TaskCanceller, TaskOutputReader, ToolCatalog, ToolLister, UnsupportedControl,
     CONTROL_UNADVERTISED, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE, STEER_NO_ACTIVE_RUN,
     STEER_NO_MODEL_TURN, STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
 };
@@ -50,6 +50,7 @@ struct Run {
     model: Model,
     cancel: Cancel,
     answer: Option<Answer>,
+    settle: Option<Sender<ToolResult>>,
     choice: Option<ToolChoice>,
     guidance: Arc<Mutex<Vec<LoopMessage>>>,
     admitted_steers: Vec<EnvelopeId>,
@@ -77,6 +78,7 @@ impl Run {
     fn stop(&mut self) {
         self.cancel.cancel();
         self.answer = None;
+        self.settle = None;
     }
 }
 
@@ -283,10 +285,12 @@ impl Session {
                 model_id,
             )
             .with_catalog(shared.tools.catalog.clone())
+            .with_provided(shared.tools.provided.clone())
             .with_choice(choice.clone()),
             model,
             cancel: Cancel::new(),
             answer: None,
+            settle: None,
             choice,
             guidance: Arc::default(),
             admitted_steers: Vec::new(),
@@ -368,6 +372,7 @@ impl Session {
             model,
             cancel: Cancel::new(),
             answer: None,
+            settle: None,
             choice: None,
             guidance: Arc::default(),
             admitted_steers: Vec::new(),
@@ -589,6 +594,11 @@ impl Shared {
                 return Outcome::Ended(Box::new(event), history);
             }
             let asked = asked(&event);
+            if let Some(call) = asked.as_ref().filter(|call| self.provides(&call.name)) {
+                let result = self.call_provided(turn.index, event, call);
+                let _cancelled_meanwhile = run.resolve_tool(&call.id, result);
+                continue;
+            }
             self.progress(turn.index, event);
             if let Some(call) = asked {
                 let result = match call.name == input::TOOL && self.asks_input {
@@ -667,6 +677,42 @@ impl Shared {
             },
             Err(_cancelled) => refused("the question was cancelled"),
         }
+    }
+
+    fn provides(&self, name: &str) -> bool {
+        self.tools.provided().any(|tool| tool.name == name)
+    }
+
+    fn call_provided(&self, index: usize, event: Event, call: &ToolCall) -> ToolResult {
+        let (settle, settled) = bounded(1);
+        let mut state = self.lock();
+        let run = &mut state.runs[index];
+        run.settle = (!run.cancel.is_cancelled()).then_some(settle);
+        let requested = run.events.project(event);
+        self.publish(&mut state, index, requested);
+        drop(state);
+        settled.recv().unwrap_or_else(|_cancelled| {
+            refused(&format!("the call to {:?} was cancelled", call.name))
+        })
+    }
+
+    fn resolve_call(&self, resolution: CallResolution) -> Result<ActionCallResolveResponse, Error> {
+        let mut state = self.lock();
+        if state.closed {
+            return Err(Error::SessionClosed);
+        }
+        let named = |run: &Run| run.id == resolution.request.run_id;
+        let Some(index) = state.runs.iter().position(named) else {
+            return Ok(unknown_call(resolution.request));
+        };
+        let run = &mut state.runs[index];
+        let (answer, envelopes, result) = run.events.resolve_call(resolution);
+        if let Some((result, settle)) = result.and_then(|result| Some((result, run.settle.take()?)))
+        {
+            let _loop_already_gone = settle.send(result);
+        }
+        self.publish(&mut state, index, envelopes);
+        Ok(answer)
     }
 
     fn resolve(&self, resolution: InteractionResolution) -> Result<(), Error> {
@@ -848,7 +894,7 @@ impl Shared {
             session_id: self.id.clone(),
             status: match (state.closed, running) {
                 (true, _) => SessionStatus::CLOSED,
-                (_, Some(run)) if run.events.pending_interaction().is_some() => {
+                (_, Some(run)) if !run.events.pending_interactions().is_empty() => {
                     SessionStatus::WAITING_FOR_INPUT
                 }
                 (_, Some(_)) => SessionStatus::RUNNING,
@@ -1081,6 +1127,10 @@ impl SessionContract for Session {
         Box::pin(async { self.0.close() })
     }
 
+    fn call_resolver(&self) -> Option<&dyn CallResolver> {
+        Some(self)
+    }
+
     fn tool_lister(&self) -> Option<&dyn ToolLister> {
         Some(self)
     }
@@ -1156,6 +1206,13 @@ impl ModelSwitcher for Session {
 impl ModelLister for Session {
     fn models(&self, request: ModelsRequest) -> BoxFuture<'_, Catalog> {
         Box::pin(async move { self.0.list_models(request) })
+    }
+}
+
+impl CallResolver for Session {
+    fn resolve_call(&self, resolution: CallResolution) -> BoxFuture<'_, ActionCallResolveResponse> {
+        let resolved = self.0.resolve_call(resolution);
+        Box::pin(async move { resolved })
     }
 }
 
@@ -1250,6 +1307,17 @@ fn task_error(error: JobError) -> Error {
     }
 }
 
+fn unknown_call(request: ActionCallResolveRequest) -> ActionCallResolveResponse {
+    ActionCallResolveResponse {
+        interaction_id: request.interaction_id,
+        session_id: request.session_id,
+        run_id: request.run_id,
+        tool_call_id: request.tool_call_id,
+        reason: ResolveReason::UNKNOWN_INTERACTION,
+        ..ActionCallResolveResponse::default()
+    }
+}
+
 fn unsatisfiable(detail: String) -> Error {
     Error::UnsupportedControl(Box::new(UnsupportedControl {
         feature: FEATURE_TOOL_SELECTION.into(),
@@ -1313,7 +1381,6 @@ fn submit_of(run: &Run) -> Option<EnvelopeId> {
 }
 
 fn active_run((run, place): (&Run, i64)) -> ActiveRun {
-    let asked = run.events.pending_interaction().into_iter();
     ActiveRun {
         run_id: run.id.clone(),
         status: run.status.clone(),
@@ -1325,8 +1392,8 @@ fn active_run((run, place): (&Run, i64)) -> ActiveRun {
             .chain(run.admitted_steers.iter().cloned())
             .collect(),
         pending_steers: run.events.pending_steers(),
-        pending_interactions: asked.cloned().collect(),
-        ..ActiveRun::default()
+        pending_interactions: run.events.pending_interactions(),
+        acknowledged_interactions: run.events.acknowledged_interactions(),
     }
 }
 

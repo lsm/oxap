@@ -231,7 +231,10 @@ reports each compaction as `run.compaction.started` and `run.compaction.ended`. 
 `compacted` with the summary. The loop works in the
 server's working directory, runs every call without asking, and may attach the
 document's `tool_sources`, a process inheriting only the variables its entry
-lists.
+lists. An open may provide tools the opening participant executes; each call to
+one waits for that participant's `action.call.resolve`, as in Zig, though Zig
+also discloses and enforces limits on how many there are, their names and
+their schema dialect, and this server does not yet.
 
 ## Migration
 

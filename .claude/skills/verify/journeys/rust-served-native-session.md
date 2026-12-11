@@ -57,6 +57,13 @@ submit, naming no model, runs on `other`. The first must show that one session:
 - keeps the process alive and sends no `DELETE` until the close, then sends the
   HTTP source its `DELETE` and the process exits.
 
+The one named for a provided tool must show that an open whose `tools` names
+`lookup`, executed by `user` from source `oxap`, lists it with that owner; that
+the model's call to it reports `action.call.requested` owned by `user` and
+waits; and that a `resolve` carrying `result` `{"meaning":"oxap"}` is accepted,
+the run reports `action.call.completed` with that result, and the next model
+request ends with a `tool` message whose content is `{"meaning":"oxap"}`.
+
 The turn through every registered harness also covers this type: on Linux, run
 `harness-delivery.py` with `--case oxap --runtime rust` and the other flags as
 in `.github/workflows/ci.yml`. The script refuses the Zig `oxap` case on macOS,

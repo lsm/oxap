@@ -128,6 +128,16 @@ submit response
 An accepted `session.task.cancel.response` also precedes the
 `session.task.ended` it confirms; Go holds session events through the response
 (`TestTaskCancelAcknowledgesBeforeEnding`).
+An accepted `action.call.resolve.response` likewise precedes the call events
+its resolution causes (Decision 0011). The Rust endpoint holds the run's events
+from the moment it hands any resolution, of a call, a permission or an input,
+to the adapter until its answer is written
+(`a_call_resolution_answers_before_the_run_stream_carries_the_events_it_caused`).
+After accepting a `result` or `error`, it also writes the terminal that names
+the request before it reads the next request, at most for the shutdown window,
+so a pipelined acknowledgement meets a published terminal and is
+`already_resolved`, never a `late_acknowledgement` a client could not see
+(`the_terminal_a_settling_resolution_causes_precedes_the_answer_to_the_next_request`).
 
 A host can read a task's output by sending `session.task.output.request` as an
 ordinary envelope. An adapter that supports the operation returns the

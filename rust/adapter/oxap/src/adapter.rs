@@ -5,9 +5,8 @@ use std::sync::Arc;
 use crossbeam_channel::unbounded;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
-    refuse_unadvertised_settings, refuse_unadvertised_tools, Adapter as AdapterContract, BoxFuture,
-    Descriptor, Error, JournalDescriptor, OpenRequest, Session as SessionContract,
-    UnsupportedControl,
+    refuse_unadvertised_settings, Adapter as AdapterContract, BoxFuture, Descriptor, Error,
+    JournalDescriptor, OpenRequest, Session as SessionContract, UnsupportedControl,
 };
 use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
@@ -15,8 +14,8 @@ use oxap_protocol::{
     FEATURE_COMPACTION_POLICY, FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_MODELS_LIST,
     FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN, FEATURE_RUN_COMPACTION, FEATURE_SESSION_COMPACT,
     FEATURE_SESSION_MODEL_SWITCH, FEATURE_SESSION_REASONING, FEATURE_TOOLS_LIST,
-    FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_LIVE, MODE_SESSION_OPEN,
-    PROFILE, VERSION,
+    FEATURE_TOOLS_PROVIDE, FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_LIVE,
+    MODE_SESSION_OPEN, PROFILE, VERSION,
 };
 use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
@@ -25,6 +24,7 @@ use oxap_tools::tool::shell_job_tool;
 use crate::cwd::carried;
 use crate::input;
 use crate::permission::{gate, FEATURE_PERMISSIONS};
+use crate::provided;
 use crate::session::{model_ref, Session};
 use crate::settings::Settings;
 use crate::tools::{attach_support, native_source, Reach, SessionTools};
@@ -184,7 +184,17 @@ impl AdapterContract for Adapter {
             native.extend(settings.asks_input.then(input::tool));
             let shell = native.iter().any(|tool| tool.name == "Shell");
             native.extend(shell.then(shell_job_tool));
-            let tools = SessionTools::attach(&native, &request.tool_sources, &self.reach)?;
+            let tools = SessionTools::attach(&native, &request, &self.reach)?;
+            let foreign: Vec<String> = tools
+                .mcp
+                .tools()
+                .iter()
+                .map(|tool| tool.name.clone())
+                .collect();
+            let waived = tools.provided().map(|tool| tool.name.clone());
+            let waived = waived.chain(settings.asks_input.then(|| input::TOOL.into()));
+            let waived = waived.collect();
+            native.extend(tools.provided().map(provided::tool));
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
             let root = root.unwrap_or(&self.workspace_root);
             let mode = named(&request, "permission_mode").and_then(PermissionMode::named);
@@ -195,10 +205,9 @@ impl AdapterContract for Adapter {
                 self.permission_store.as_deref(),
                 self.agent.gate.clone(),
                 asks,
-                settings.asks_input,
+                waived,
             );
             let system_prompt = self.system_prompt(root);
-            let foreign = tools.mcp.tools().iter().map(|tool| tool.name.clone());
             let agent = Config {
                 model,
                 system_prompt,
@@ -206,7 +215,7 @@ impl AdapterContract for Adapter {
                 tools: native,
                 ..self.agent.clone()
             };
-            let agent = carried(agent, root, foreign.collect());
+            let agent = carried(agent, root, foreign);
             let id = match request.session_id.as_str() {
                 "" => self.runtime.new_id("session").into(),
                 _ => request.session_id,
@@ -251,7 +260,6 @@ fn admit(request: &OpenRequest) -> Result<(), Error> {
     if request.reopen {
         return Err(unadvertised(FEATURE_OPEN_REOPEN));
     }
-    refuse_unadvertised_tools(request, &[])?;
     refuse_unadvertised_settings(request, &descriptor().capabilities)
 }
 
@@ -287,6 +295,7 @@ pub(crate) fn descriptor() -> Descriptor {
             (key.to_owned(), support)
         })
         .chain([(FEATURE_TOOL_SOURCES_ATTACH.to_owned(), attach_support())])
+        .chain([(FEATURE_TOOLS_PROVIDE.to_owned(), provided::support())])
         .chain([(FEATURE_TOOL_SELECTION.to_owned(), run_scoped())])
         .chain([(FEATURE_MODEL_SELECTION.to_owned(), run_scoped())])
         .chain([(FEATURE_SESSION_REASONING.to_owned(), settable("the agent loop's reasoning level, at open and between runs; minimal, which the loop would run as low, is refused"))])

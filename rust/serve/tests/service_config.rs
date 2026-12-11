@@ -406,6 +406,11 @@ fn turn(request: &Value) -> String {
         (json!({"tool_calls": [call]}), "tool_calls")
     } else if answered || request.to_string().contains("was compacted") {
         (json!({"content": "done"}), "stop")
+    } else if request["tools"].to_string().contains("lookup") {
+        (
+            json!({"tool_calls": [call(0, "lookup", "oxap")]}),
+            "tool_calls",
+        )
     } else {
         let calls = [
             call(0, "mcp_local_echo", "one"),
@@ -669,6 +674,88 @@ fn a_served_native_session_reads_and_cancels_a_background_job_the_host_names() {
         let refused = seen.last().unwrap();
         assert_eq!(refused["error"]["code"], "invalid_submission", "{refused}");
     }
+}
+
+#[test]
+fn a_served_native_session_waits_on_a_provided_tool_and_gives_the_model_the_openers_result() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, seen) = peers();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}},
+    }});
+    let mut command = server(home.path(), &config, &[]);
+    command
+        .env("OPENAI_API_KEY", "fixture")
+        .env("OPENAI_BASE_URL", &base);
+    let mut served = Served::start(command);
+    let lookup = json!({"name": "lookup", "description": "Look a word up.",
+                        "input_schema": {"type": "object"}, "execution_owner": "user",
+                        "source": "oxap"});
+    let opening = json!({"session_id": "s", "tools": [lookup]});
+    let opening = envelope("session.open.request", opening);
+    served.ask("open", json!({"adapter": "native", "request": opening}));
+    let listed = served.ask("tools", json!({"session_id": "s"}));
+    let mut tools = listed["payload"]["tools"].as_array().unwrap().iter();
+    let provided = tools.find(|tool| tool["name"] == "lookup").unwrap();
+    assert_eq!(provided["execution_owner"], "user", "{listed}");
+
+    served.ask("events", json!({"session_id": "s"}));
+    let message = json!({"role": "user", "content": [{"type": "text", "text": "go"}]});
+    let asked = json!({"session_id": "s", "delivery": "auto", "messages": [message]});
+    let submit = envelope("session.message.submit.request", asked);
+    served.send("submit", json!({"session_id": "s", "request": submit}));
+    let events = served.until(|line| line["envelope"]["type"] == "action.call.requested");
+    let call = events.last().unwrap()["envelope"]["payload"].clone();
+    assert_eq!(call["execution_owner"], "user", "{call}");
+    let fields = [
+        "interaction_id",
+        "session_id",
+        "run_id",
+        "tool_call_id",
+        "requested_by",
+        "responded_by",
+    ];
+    let mut resolution = json!({"result": {"meaning": "oxap"}});
+    for field in fields {
+        resolution[field] = call[field].clone();
+    }
+    let mut resolution = envelope("action.call.resolve.request", resolution);
+    resolution["run_id"] = call["run_id"].clone();
+    resolution["capability_revision"] = json!(oxap_adapter_oxap::CAPABILITY_REVISION);
+    served.send("resolve", json!({"session_id": "s", "request": resolution}));
+    let asked = served.asked;
+    let mut events = Vec::new();
+    let answer = |seen: &[Value]| {
+        let mut seen = seen.iter();
+        seen.find(|line| line["id"] == asked && line.get("ok").is_some())
+            .cloned()
+    };
+    let settled = |seen: &[Value]| {
+        let mut seen = seen.iter();
+        seen.any(|line| line["envelope"]["type"] == "run.completed")
+    };
+    while answer(&events).is_none() || !settled(&events) {
+        events.extend(served.until(|_| true));
+    }
+    let answered = answer(&events).unwrap();
+    assert_eq!(
+        answered["result"]["payload"]["accepted"], true,
+        "{answered}"
+    );
+    let completed = events
+        .iter()
+        .find(|line| line["envelope"]["type"] == "action.call.completed")
+        .expect("the call completes");
+    let result = &completed["envelope"]["payload"]["result"];
+    assert_eq!(*result, json!({"meaning": "oxap"}));
+    let turns = seen
+        .try_iter()
+        .filter(|(asked, _)| asked == "POST /v1/chat/completions");
+    let last = turns.last().unwrap().1;
+    let told = last["messages"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(told["role"], "tool", "{told}");
+    assert_eq!(told["content"], r#"{"meaning":"oxap"}"#, "{told}");
 }
 
 #[test]

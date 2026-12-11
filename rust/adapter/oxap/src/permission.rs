@@ -8,8 +8,6 @@ use oxap_protocol::{PermissionChoice, PermissionRequestedPayload};
 use oxap_provider::ToolCall;
 use oxap_tools::permission::{Approval, Call, Engine, Operation};
 
-use crate::input;
-
 pub(crate) const FEATURE_PERMISSIONS: &str = "action.permissions";
 
 const CHOICES: [(&str, &str, Approval); 4] = [
@@ -98,14 +96,14 @@ pub(crate) fn decide(
 }
 
 struct SessionGate {
-    asks_input: bool,
+    waived: Vec<String>,
     host: Option<Arc<dyn Gate>>,
     session: Permission,
 }
 
 impl Gate for SessionGate {
     fn approves(&self, call: &ToolCall) -> bool {
-        self.asks_input && call.name == input::TOOL
+        self.waived.contains(&call.name)
             || self.host.as_ref().is_none_or(|host| host.approves(call))
                 && self.session.approves(call)
     }
@@ -123,7 +121,7 @@ pub(crate) fn gate(
     store: Option<&Path>,
     host: Option<Arc<dyn Gate>>,
     asks: Sender<Ask>,
-    asks_input: bool,
+    waived: Vec<String>,
 ) -> Arc<dyn Gate> {
     let engine = match store {
         Some(store) => Engine::open(workspace_root, store)
@@ -134,7 +132,7 @@ pub(crate) fn gate(
     engine.set_bypass_all(mode == PermissionMode::Bypass);
     let session = Permission::new(engine);
     Arc::new(SessionGate {
-        asks_input,
+        waived,
         host,
         session,
     })
