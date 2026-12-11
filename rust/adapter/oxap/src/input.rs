@@ -54,11 +54,13 @@ pub(crate) fn prompt(arguments: &str) -> Option<Prompt> {
         let options: HashSet<&str> = question.options.iter().map(|o| o.id.as_str()).collect();
         let choice = question.kind.as_str() != "text";
         !question.id.is_empty()
+            && !question.prompt.is_empty()
             && ids.insert(question.id.clone())
             && question.kind.is_known()
             && options.len() == question.options.len()
             && !options.contains("")
-            && !(choice && options.is_empty())
+            && question.options.iter().all(|o| !o.label.is_empty())
+            && choice != options.is_empty()
     };
     let sound = !questions.is_empty() && questions.iter().all(&mut sound);
     sound.then_some(Prompt { title, questions })

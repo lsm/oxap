@@ -99,14 +99,21 @@ fn a_question_the_model_asks_waits_for_the_responder_and_the_answer_reaches_the_
 
 #[test]
 fn a_question_the_model_asks_badly_fails_its_call_and_asks_nobody() {
-    let (config, heard) = recorded(vec![asks(r#"{"questions":[]}"#), answers("ok")]);
-    let adapter = adapter(config);
-    let events = run(&adapter, open(&adapter).as_ref(), "ship", "submit-1");
-    assert!(!kinds(&events).contains(&"user.input.requested"));
-    assert!(kinds(&events).contains(&"action.call.failed"));
-    let told = said(&heard.try_iter().last().unwrap());
-    assert!(told.last().unwrap().starts_with("tool: "));
-    assert_ne!(told.last().unwrap(), "tool: request_user_input ran");
+    for asked in [
+        r#"{"questions":[]}"#,
+        r#"{"questions":[{"id":"a","prompt":"","kind":"text"}]}"#,
+        r#"{"questions":[{"id":"a","prompt":"Why?","kind":"text","options":[{"id":"x","label":"X"}]}]}"#,
+        r#"{"questions":[{"id":"a","prompt":"Which?","kind":"single_choice","options":[{"id":"x","label":""}]}]}"#,
+    ] {
+        let (config, heard) = recorded(vec![asks(asked), answers("ok")]);
+        let adapter = adapter(config);
+        let events = run(&adapter, open(&adapter).as_ref(), "ship", "submit-1");
+        assert!(!kinds(&events).contains(&"user.input.requested"), "{asked}");
+        assert!(kinds(&events).contains(&"action.call.failed"), "{asked}");
+        let told = said(&heard.try_iter().last().unwrap());
+        assert!(told.last().unwrap().starts_with("tool: "));
+        assert_ne!(told.last().unwrap(), "tool: request_user_input ran");
+    }
 }
 
 #[test]
