@@ -4,6 +4,7 @@ use oxap_protocol::{
     CompactionPolicy, ReasoningLevel, FEATURE_COMPACTION_POLICY, FEATURE_SESSION_REASONING,
 };
 use oxap_provider::Model;
+use oxap_provider_catalog::Catalog;
 use serde_json::{Map, Value};
 
 use crate::input;
@@ -72,7 +73,7 @@ impl Settings {
             None => self.context_window,
             Some(Value::Null) => None,
             Some(value) => match tokens(value) {
-                Some(asked) if above(asked, model.context_window) => {
+                Some(asked) if above(asked, ceiling(model)) => {
                     return Err(refused("context_window is above the model's window"))
                 }
                 Some(asked) => Some(asked),
@@ -101,9 +102,7 @@ impl Settings {
 
     pub(crate) fn apply(&self, config: &mut Config) {
         let model = &mut config.model;
-        if let Some(window) = self.context_window {
-            model.context_window = window;
-        }
+        model.context_window = self.window(model);
         let asked = match self.output {
             Output::Auto => DEFAULT_OUTPUT_TOKENS,
             Output::Max if model.max_tokens > 0 => model.max_tokens,
@@ -116,12 +115,16 @@ impl Settings {
         config.options.reasoning_effort = Some(self.reasoning.as_str().to_owned());
     }
 
+    fn window(&self, model: &Model) -> u32 {
+        window_on(self.context_window, ceiling(model), model.context_window)
+    }
+
     pub(crate) fn compact_at(
         &self,
         policy: &CompactionPolicy,
         model: &Model,
     ) -> Result<Option<u64>, Error> {
-        let window = u64::from(self.context_window.unwrap_or(model.context_window));
+        let window = u64::from(self.window(model));
         let reply = match model.max_tokens {
             0 => REPLY_ROOM_TOKENS,
             most => most.min(REPLY_ROOM_TOKENS),
@@ -171,6 +174,24 @@ fn output(value: &Value) -> Option<Output> {
         Value::String(text) if text == "max" => Some(Output::Max),
         value => tokens(value).map(Output::Tokens),
     }
+}
+
+fn window_on(asked: Option<u32>, ceiling: u32, own: u32) -> u32 {
+    match asked {
+        Some(asked) if ceiling == 0 || asked <= ceiling => asked,
+        _ => own,
+    }
+}
+
+fn ceiling(model: &Model) -> u32 {
+    let row = Catalog::embedded().provider(&model.provider);
+    let declared = row.and_then(|row| row.models.iter().find(|known| known.id == model.id));
+    let raised = declared
+        .map(|known| known.max_context_window)
+        .filter(|window| *window > 0)
+        .or(row.map(|row| row.max_context_window));
+    let raised = raised.and_then(|window| u32::try_from(window).ok());
+    raised.unwrap_or(0).max(model.context_window)
 }
 
 fn refused(detail: &'static str) -> Error {
