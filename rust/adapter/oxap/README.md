@@ -232,6 +232,15 @@ run, whose prompt is the notice and whose `run.started` carries the trigger
 killed tells nothing. The hub learns of that run only from the session's state:
 a host finds it among the settled or active runs and follows it by `run_id`.
 
+`with_session_store(dir)` saves every session as Zig's store does, in
+`<dir>/<session id>.jsonl` and `<dir>/<session id>.meta.json`, with Zig's
+records in Zig's field order: each user, assistant and tool-result message, a
+completed compaction (offset only; no transcript is written, so `compactions`
+stays at zero) and the end of each run. Messages a run re-sends from the
+session's history are not saved again. As in Zig, a record whose text exceeds
+Zig's 4 MiB budget is left out, and a session id that is not a plain file name
+saves nothing. The server does not wire it yet.
+
 Not connected yet, and not advertised: session task events and tasks in
 session state, and reopening a saved session.
 

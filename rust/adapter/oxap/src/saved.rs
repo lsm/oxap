@@ -1,0 +1,271 @@
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+
+use oxap_agent::{Compaction, Event, Termination};
+use oxap_provider::{ContentPart, Message, Model, StopReason, UserContent};
+use serde_json::{json, Value};
+
+type Fields = Vec<(&'static str, Value)>;
+
+const PAYLOAD_BUDGET: usize = 4 * 1024 * 1024;
+const UNBUDGETED: [&str; 5] = ["type", "role", "stop_reason", "outcome", "reason"];
+
+pub(crate) struct Recorder {
+    dir: PathBuf,
+    id: String,
+    written: Option<(String, String)>,
+}
+
+impl Recorder {
+    pub(crate) fn new(dir: &Path, id: &str) -> Option<Self> {
+        let unsafe_name = id.is_empty() || id.contains(['/', '\\']) || id.contains("..");
+        (!unsafe_name).then(|| Self {
+            dir: dir.to_owned(),
+            id: id.to_owned(),
+            written: None,
+        })
+    }
+
+    pub(crate) fn record(
+        &mut self,
+        model: &Model,
+        at_ms: i64,
+        event: &Event,
+        in_run: bool,
+    ) -> io::Result<()> {
+        let author = (model.id.clone(), model.provider.clone());
+        let (saved, ends) = match event {
+            Event::MessageEnd { message, .. } => (message_end(message, at_ms), false),
+            Event::TurnEnd(reply) => (
+                message_end(&Message::Assistant(reply.clone()), at_ms),
+                false,
+            ),
+            Event::CompactionEnd(Compaction::Completed {
+                history,
+                transcript,
+                ..
+            }) => (
+                compaction_end(history, transcript.as_deref(), in_run),
+                false,
+            ),
+            Event::AgentEnd(result) => (
+                agent_end(result.termination, &result.final_message.stop_reason),
+                true,
+            ),
+            Event::RunFailed(_) => (
+                vec![("type", "agent_end".into()), ("reason", "error".into())],
+                true,
+            ),
+            _ => return Ok(()),
+        };
+        let budget: usize = saved
+            .iter()
+            .filter(|(key, _)| !UNBUDGETED.contains(key))
+            .filter_map(|(_, value)| value.as_str())
+            .map(|text| text.len() * 6)
+            .sum();
+        if budget > PAYLOAD_BUDGET {
+            return Ok(());
+        }
+        let compacts = saved[0].1 == "compaction_end";
+        let changed = compacts || self.written.as_ref() != Some(&author);
+        let mut line = String::from("{");
+        if changed {
+            let metadata = vec![
+                ("session_id", self.id.clone().into()),
+                ("model", author.0.clone().into()),
+                ("provider", author.1.clone().into()),
+                ("last_active", at_ms.into()),
+            ];
+            line.push_str(&format!("\"metadata\":{},", object(&metadata)));
+        }
+        line.push_str(&format!("\"event\":{}}}\n", object(&saved)));
+        fs::create_dir_all(&self.dir)?;
+        let (held, offset) = self.append(&line, ends)?;
+        let indexed = match changed || ends {
+            true => self.index(&author, at_ms, compacts.then_some(offset)),
+            false => Ok(()),
+        };
+        drop(held);
+        self.written = Some(author);
+        indexed
+    }
+
+    fn path(&self, suffix: &str) -> PathBuf {
+        self.dir.join(format!("{}{suffix}", self.id))
+    }
+
+    fn append(&self, line: &str, settled: bool) -> io::Result<(File, u64)> {
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(self.path(".jsonl"))?;
+        file.lock()?;
+        let size = file.metadata()?.len();
+        let written = (&file).write_all(line.as_bytes());
+        if let Err(failed) = written {
+            let _left_as_it_was_or_not = file.set_len(size);
+            return Err(failed);
+        }
+        if settled {
+            file.sync_all()?;
+        }
+        Ok((file, size))
+    }
+
+    fn index(
+        &self,
+        author: &(String, String),
+        at_ms: i64,
+        compaction: Option<u64>,
+    ) -> io::Result<()> {
+        let path = self.path(".meta.json");
+        let mut index = match fs::read(&path) {
+            Err(absent) if absent.kind() == io::ErrorKind::NotFound => serde_json::from_value(
+                json!({"session_id": self.id, "created_at": at_ms, "compaction_offset": 0, "compactions": 0, "title": "", "title_generated": false, "title_renamed": false}),
+            )?,
+            read => match serde_json::from_slice(&read?)? {
+                Value::Object(fields) => fields,
+                _ => return Err(io::ErrorKind::InvalidData.into()),
+            },
+        };
+        index.insert("model".into(), author.0.clone().into());
+        index.insert("provider".into(), author.1.clone().into());
+        index.insert("last_active".into(), at_ms.into());
+        if let Some(offset) = compaction {
+            index.insert("compaction_offset".into(), offset.into());
+        }
+        let staged = self.path(&format!(".meta.json.{}.tmp", std::process::id()));
+        let _absent_unless_a_write_was_cut_off = fs::remove_file(&staged);
+        let written = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&staged)
+            .and_then(|mut file| {
+                file.write_all(Value::Object(index).to_string().as_bytes())?;
+                file.sync_all()
+            })
+            .and_then(|()| fs::rename(&staged, path));
+        if written.is_err() {
+            let _gone_or_never_made = fs::remove_file(&staged);
+        }
+        written
+    }
+}
+
+fn message_end(message: &Message, at_ms: i64) -> Fields {
+    let (mut tool_call_id, mut tool_name, mut tool_calls, mut details, mut artifacts) =
+        Default::default();
+    let (mut stop_reason, mut is_error) = ("stop", false);
+    let (role, parts) = match message {
+        Message::User(UserContent::Text(text)) => (
+            "user",
+            vec![ContentPart::Text(oxap_provider::TextPart {
+                text: text.clone(),
+            })],
+        ),
+        Message::User(UserContent::Parts(parts)) => ("user", parts.clone()),
+        Message::Assistant(reply) => {
+            let calls = reply
+                .parts
+                .iter()
+                .filter(|part| matches!(part, ContentPart::ToolCall(_)));
+            tool_calls = Value::Array(calls.map(part).collect()).to_string();
+            stop_reason = reply.stop_reason.as_str();
+            ("assistant", reply.parts.clone())
+        }
+        Message::ToolResult(result) => {
+            tool_call_id = result.tool_call_id.clone();
+            tool_name = result.tool_name.clone();
+            details = result
+                .details
+                .as_ref()
+                .map(Value::to_string)
+                .unwrap_or_default();
+            artifacts = json!(result.artifacts).to_string();
+            is_error = result.is_error;
+            ("tool_result", result.parts.clone())
+        }
+    };
+    let text = parts.iter().find_map(|part| match part {
+        ContentPart::Text(text) => Some(text.text.clone()),
+        _ => None,
+    });
+    let content = Value::Array(parts.iter().map(part).collect()).to_string();
+    vec![
+        ("type", "message_end".into()),
+        ("role", role.into()),
+        ("text", text.unwrap_or_default().into()),
+        ("content_json", content.into()),
+        ("tool_call_id", tool_call_id.into()),
+        ("tool_name", tool_name.into()),
+        ("args_json", "".into()),
+        ("tool_calls_json", tool_calls.into()),
+        ("details_json", details.into()),
+        ("artifacts_json", artifacts.into()),
+        ("stop_reason", stop_reason.into()),
+        ("is_error", is_error.into()),
+        ("at_ms", at_ms.into()),
+    ]
+}
+
+fn object(fields: &Fields) -> String {
+    let members: Vec<String> = fields
+        .iter()
+        .map(|(key, value)| format!("{}:{value}", Value::from(*key)))
+        .collect();
+    format!("{{{}}}", members.join(","))
+}
+
+fn part(part: &ContentPart) -> Value {
+    match part {
+        ContentPart::Text(text) => json!({"type": "text", "text": text.text}),
+        ContentPart::Image(image) => {
+            json!({"type": "image", "data": image.data, "mime_type": image.media_type})
+        }
+        ContentPart::Thinking(thinking) if thinking.signature.is_empty() => {
+            json!({"type": "thinking", "thinking": thinking.thinking})
+        }
+        ContentPart::Thinking(thinking) => {
+            json!({"type": "thinking", "thinking": thinking.thinking, "thinking_signature": thinking.signature})
+        }
+        ContentPart::ToolCall(call) => {
+            let mut saved = json!({"type": "tool_call", "id": call.id, "name": call.name, "arguments_json": call.arguments});
+            if let Some(signature) = &call.thought_signature {
+                saved["thought_signature"] = signature.clone().into();
+            }
+            saved
+        }
+    }
+}
+
+fn compaction_end(history: &[Message], transcript: Option<&str>, in_run: bool) -> Fields {
+    let text = match history.first() {
+        Some(Message::User(UserContent::Text(text))) => text.as_str(),
+        _ => "",
+    };
+    let mut saved = vec![
+        ("type", "compaction_end".into()),
+        ("outcome", "completed".into()),
+    ];
+    if in_run {
+        saved.push(("in_run", true.into()));
+    }
+    saved.push(("text", text.into()));
+    saved.push(("transcript", transcript.unwrap_or_default().into()));
+    saved.push(("message", "".into()));
+    saved
+}
+
+fn agent_end(termination: Termination, stop_reason: &StopReason) -> Fields {
+    let reason = match (termination, stop_reason) {
+        (Termination::Cancelled, _) => "cancelled",
+        (_, StopReason::Error) => "error",
+        _ => "completed",
+    };
+    vec![("type", "agent_end".into()), ("reason", reason.into())]
+}
