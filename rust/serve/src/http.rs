@@ -1388,6 +1388,7 @@ fn stream_events(
                 let mut frame = String::new();
                 let id = envelope
                     .sequence
+                    .filter(|_| envelope.run_id.is_some())
                     .and_then(|sequence| event_id(envelope.run_id.as_ref(), sequence));
                 if let Some(id) = id {
                     frame.push_str(&format!("id: {id}\n"));

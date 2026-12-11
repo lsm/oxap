@@ -453,6 +453,14 @@ impl Hub {
             let _ = entry.session.close().await;
             return Err(HubError::SessionExists(entry.id.clone()));
         }
+        let events = Arc::downgrade(&entry);
+        entry
+            .session
+            .publish_session_events(Arc::new(move |envelope| {
+                if let Some(entry) = events.upgrade() {
+                    entry.publish_session_event(envelope);
+                }
+            }));
         let state = self
             .shared
             .options
@@ -1522,6 +1530,11 @@ impl HubSession {
             )))
         })?;
         Ok(canceller.cancel_task(task_id).await?)
+    }
+
+    fn publish_session_event(&self, envelope: oxap_protocol::Envelope) {
+        let capacity = self.stream_queue();
+        self.with_live(|live| live.publish_session_event(envelope, capacity));
     }
 
     pub async fn close(&self) -> Result<(), HubError> {

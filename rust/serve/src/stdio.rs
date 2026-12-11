@@ -1312,7 +1312,7 @@ impl Pump {
         loop {
             match block_on(futures_next(&mut self.subscription)) {
                 Some(Ok(envelope)) => {
-                    let sequence = envelope.sequence;
+                    let sequence = envelope.run_id.as_ref().and(envelope.sequence);
                     let run = envelope.run_id.clone().unwrap_or_default();
                     let mut value = serde_json::to_value(&envelope).unwrap_or(Value::Null);
                     let line = Signal {
@@ -1346,6 +1346,25 @@ impl Pump {
                             }
                             continue;
                         }
+                        if envelope.run_id.is_none() {
+                            let kind = match delivered_run.as_str() {
+                                "" => "oxap-stream-failed",
+                                _ => "oxap-frame-limit",
+                            };
+                            let full = Signal {
+                                session_id: &session,
+                                run_id: delivered_run.as_str(),
+                                sequence: Some(delivered),
+                                message: "session event too large; read state, then resume the run if present",
+                                ..Signal::bare(kind, id)
+                            };
+                            let minimal = Signal {
+                                sequence: Some(delivered),
+                                ..Signal::bare(kind, id)
+                            };
+                            self.send(writer, limit, &full, &minimal);
+                            return;
+                        }
                         let at = sequence.unwrap_or(delivered);
                         let full = Signal {
                             session_id: &session,
@@ -1364,7 +1383,9 @@ impl Pump {
                     if emit(writer, &line).is_err() {
                         return;
                     }
-                    let next = sequence.unwrap_or(0);
+                    let Some(next) = sequence else {
+                        continue;
+                    };
                     if run != delivered_run {
                         delivered_run = run;
                         delivered = next;

@@ -8,10 +8,10 @@ use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
     refuse_unadvertised_controls, refuse_unadvertised_live_settings, BoxFuture, CallResolution,
     CallResolver, Catalog, CompactRequest, Error, EventStream, InteractionResolution, ModelLister,
-    ModelSwitcher, Recovery, ResumeRequest, Session as SessionContract, SettingsUpdater,
-    SubmitRequest, TaskCanceller, TaskOutputReader, ToolCatalog, ToolLister, UnsupportedControl,
-    CONTROL_UNADVERTISED, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE, STEER_NO_ACTIVE_RUN,
-    STEER_NO_MODEL_TURN, STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
+    ModelSwitcher, Recovery, ResumeRequest, Session as SessionContract, SessionEvents,
+    SettingsUpdater, SubmitRequest, TaskCanceller, TaskOutputReader, ToolCatalog, ToolLister,
+    UnsupportedControl, CONTROL_UNADVERTISED, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE,
+    STEER_NO_ACTIVE_RUN, STEER_NO_MODEL_TURN, STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
 };
 use oxap_agent::{
     Cancel, Compaction, Compactor, Config, Event, Gate, Run as LoopRun, Summarizer, Termination,
@@ -21,7 +21,7 @@ use oxap_provider::{
     ContentPart as LoopPart, Message as LoopMessage, Model, TextPart, ToolCall, ToolResult,
     UserContent,
 };
-use oxap_tools::jobs::{Error as JobError, Jobs};
+use oxap_tools::jobs::{Cause, Error as JobError, Jobs, Notice, Status, Task};
 use oxap_tools::permission::{Approval, Operation};
 use oxap_tools::tool::execute_job;
 
@@ -40,6 +40,13 @@ const SESSION_DROPPED: &str = "the session was dropped while the run was active"
 const SUMMARY_ABORTED: &str = "the provider aborted the summary";
 const LOOP_STOPPED: &str = "the agent loop stopped without ending the run";
 const NOTHING_TO_COMPACT: &str = "the session has no history to compact";
+const ENDED_TASK_CAPACITY: usize = 256;
+
+struct Origin {
+    task_id: String,
+    run_id: RunId,
+    ended: bool,
+}
 
 struct Run {
     id: RunId,
@@ -213,6 +220,8 @@ struct Shared {
     tools: SessionTools,
     execute: Execute,
     jobs: Arc<Jobs>,
+    events: Mutex<Option<SessionEvents>>,
+    origins: Mutex<Vec<Origin>>,
     runtime: Runtime,
     journal: Journal,
     dropped: Cancel,
@@ -253,6 +262,8 @@ impl Session {
             asked,
             execute: host.execute.clone(),
             jobs: Arc::new(Jobs::new()),
+            events: Mutex::default(),
+            origins: Mutex::default(),
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             saved,
@@ -269,6 +280,7 @@ impl Session {
         let woken = Arc::downgrade(&shared);
         shared.jobs.set_ready(Some(Arc::new(move || {
             if let Some(shared) = woken.upgrade() {
+                shared.settle_tasks();
                 shared.wake();
             }
         })));
@@ -423,7 +435,7 @@ impl Shared {
         if state.closed || self.dropped.is_cancelled() {
             return;
         }
-        let Some(notice) = self.jobs.take_notice() else {
+        let Some(notice) = self.take_notice() else {
             return;
         };
         let id: RunId = self.runtime.new_id("run").into();
@@ -434,6 +446,11 @@ impl Shared {
         state
             .runs
             .insert(first_waiting.unwrap_or(state.runs.len()), run);
+    }
+
+    fn take_notice(&self) -> Option<Notice> {
+        self.settle_tasks();
+        self.jobs.take_notice()
     }
 
     fn wake(self: &Arc<Self>) {
@@ -601,7 +618,7 @@ impl Shared {
         })
     }
 
-    fn work(&self, started: Option<Turn>) {
+    fn work(self: &Arc<Self>, started: Option<Turn>) {
         let mut next = started.or_else(|| self.promote(&mut self.lock()));
         while let Some(turn) = next {
             let outcome = match turn.abandoned {
@@ -612,7 +629,7 @@ impl Shared {
         }
     }
 
-    fn drive(&self, turn: &Turn) -> Outcome {
+    fn drive(self: &Arc<Self>, turn: &Turn) -> Outcome {
         if let Some((history, summarizer)) = self.requested(turn.index) {
             return Outcome::Compacted(match summarizer.due(&history) {
                 true => summarizer.compact(&history, turn.cancel.done()),
@@ -673,6 +690,7 @@ impl Shared {
                     true => self.ask_input(turn.index, &call),
                     false => self.run_tool(&call, &turn.cancel),
                 };
+                self.announce_tasks(turn.index, &call.id);
                 let _cancelled_meanwhile = run.resolve_tool(&call.id, result);
             }
         }
@@ -895,7 +913,7 @@ impl Shared {
         self.publish(state, index, envelopes);
     }
 
-    fn prepare(&self, index: usize) -> (Vec<LoopMessage>, Config, Option<ToolChoice>) {
+    fn prepare(self: &Arc<Self>, index: usize) -> (Vec<LoopMessage>, Config, Option<ToolChoice>) {
         let mut state = self.lock();
         let prompt = std::mem::take(&mut state.runs[index].prompt);
         let mut prompts = state.history.clone();
@@ -910,9 +928,9 @@ impl Shared {
                 Err(_unmeasurable_on_this_model_leaves_the_run_uncompacted) => None,
             };
         }
-        let jobs = self.jobs.clone();
+        let shared = Arc::downgrade(self);
         config.notice = Some(Arc::new(move || {
-            let notice = jobs.take_notice()?;
+            let notice = shared.upgrade()?.take_notice()?;
             Some(LoopMessage::User(UserContent::Text(notice.text)))
         }));
         let host = config.steering_messages.take();
@@ -952,6 +970,86 @@ impl Shared {
         })
     }
 
+    fn announce_tasks(&self, index: usize, call_id: &str) {
+        let run_id = self.lock().runs[index].id.clone();
+        let mut origins = self.origins.lock().unwrap_or_else(PoisonError::into_inner);
+        for task in self.jobs.tasks_for_call(Some(call_id)) {
+            if origins.iter().any(|origin| origin.task_id == task.task_id) {
+                continue;
+            }
+            let row = started_row(&task, run_id.clone());
+            self.emit(
+                EnvelopeType::SESSION_TASK_STARTED,
+                &SessionTaskStarted { task: row },
+            );
+            origins.push(Origin {
+                task_id: task.task_id,
+                run_id: run_id.clone(),
+                ended: false,
+            });
+        }
+        drop(origins);
+        self.settle_tasks();
+    }
+
+    fn settle_tasks(&self) {
+        let mut origins = self.origins.lock().unwrap_or_else(PoisonError::into_inner);
+        for task in self.jobs.tasks() {
+            let Some(origin) = origins
+                .iter_mut()
+                .find(|origin| origin.task_id == task.task_id)
+            else {
+                continue;
+            };
+            if origin.ended || task.status == Status::Running {
+                continue;
+            }
+            origin.ended = true;
+            let row = task_row(&task, None);
+            let ended = SessionTaskEnded {
+                task_id: row.task_id,
+                status: row.status,
+                cause: row.cause,
+            };
+            self.emit(EnvelopeType::SESSION_TASK_ENDED, &ended);
+        }
+    }
+
+    fn emit(&self, kind: EnvelopeType, payload: &impl serde::Serialize) {
+        let Some(events) = self
+            .events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+        else {
+            return;
+        };
+        let envelope = Envelope {
+            session_id: Some(self.id.clone()),
+            timestamp_ms: Some(self.runtime.now_ms()),
+            capability_revision: Some(CAPABILITY_REVISION.into()),
+            ..Envelope::new(kind, self.runtime.new_id("event"), payload)
+                .expect("a task event serializes")
+        };
+        events(envelope);
+    }
+
+    fn task_rows(&self) -> (Vec<SessionTask>, bool) {
+        let origins = self.origins.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut tasks = self.jobs.tasks();
+        tasks.sort_by_key(|task| (task.status == Status::Running, task.ended_order));
+        let ended = tasks
+            .iter()
+            .filter(|task| task.status != Status::Running)
+            .count();
+        let dropped = ended.saturating_sub(ENDED_TASK_CAPACITY);
+        let rows = tasks.iter().skip(dropped).map(|task| {
+            let origin = origins.iter().find(|origin| origin.task_id == task.task_id);
+            task_row(task, origin.map(|origin| origin.run_id.clone()))
+        });
+        (rows.collect(), dropped > 0)
+    }
+
     fn publish(&self, state: &mut State, index: usize, envelopes: Vec<Envelope>) {
         for envelope in envelopes {
             let run = &mut state.runs[index];
@@ -975,8 +1073,11 @@ impl Shared {
                 submits.push(id);
             }
         }
+        let (tasks, tasks_truncated) = self.task_rows();
         SessionState {
             session_id: self.id.clone(),
+            tasks,
+            tasks_truncated,
             status: match (state.closed, running) {
                 (true, _) => SessionStatus::CLOSED,
                 (_, Some(run)) if !run.events.pending_interactions().is_empty() => {
@@ -1243,6 +1344,10 @@ impl SessionContract for Session {
     fn task_canceller(&self) -> Option<&dyn TaskCanceller> {
         Some(self)
     }
+
+    fn publish_session_events(&self, events: SessionEvents) {
+        *self.0.events.lock().unwrap_or_else(PoisonError::into_inner) = Some(events);
+    }
 }
 
 impl oxap_adapter::Compactor for Session {
@@ -1381,6 +1486,39 @@ fn placed(placement: &Placement) -> (EffectiveDeliveryMode, Admission, RunStatus
             RunStatus::RUNNING,
             resolution,
         ),
+    }
+}
+
+pub(crate) fn started_row(task: &Task, run_id: RunId) -> SessionTask {
+    SessionTask {
+        status: "running".into(),
+        cause: String::new(),
+        ..task_row(task, Some(run_id))
+    }
+}
+
+fn task_row(task: &Task, run_id: Option<RunId>) -> SessionTask {
+    let status = match task.status {
+        Status::Running => "running",
+        Status::Completed => "completed",
+        Status::Failed => "failed",
+        Status::Cancelled => "cancelled",
+    };
+    let cause = task.cause.map(|cause| match cause {
+        Cause::Finished => "finished",
+        Cause::Expired => "expired",
+        Cause::CancelledByHost => "cancelled_by_host",
+        Cause::CancelledByModel => "cancelled_by_model",
+        Cause::SessionClosed => "session_closed",
+    });
+    SessionTask {
+        task_id: task.task_id.clone(),
+        kind: "command".into(),
+        status: status.into(),
+        run_id,
+        tool_call_id: task.tool_call_id.clone(),
+        cause: cause.unwrap_or_default().into(),
+        cancellable: true,
     }
 }
 

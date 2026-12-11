@@ -429,6 +429,10 @@ pub struct SessionState {
     pub active_run_id: Option<RunId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub active_runs: Vec<ActiveRun>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<SessionTask>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub tasks_truncated: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub current_model_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -480,6 +484,35 @@ pub struct SessionTaskCancelRequest {
 #[serde(default)]
 pub struct SessionTaskCancelResponse {
     pub outcome: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionTask {
+    pub task_id: String,
+    pub kind: String,
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<RunId>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tool_call_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cause: String,
+    pub cancellable: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionTaskStarted {
+    pub task: SessionTask,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionTaskEnded {
+    pub task_id: String,
+    pub status: String,
+    pub cause: String,
 }
 
 pub type SessionOpenResponse = SessionState;

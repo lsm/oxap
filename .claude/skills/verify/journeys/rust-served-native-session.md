@@ -34,6 +34,15 @@ The one named for reading and cancelling a background job must show that the
 host's `task_output` for the job the model started answers a
 `session.task.output.response` that has not ended, and that its
 `session.task.cancel.request` answers `requested` and ends the job's `sleep`.
+The one named for reporting a background job as a session task must show that
+a `session.task.started` without `run_id`, with session sequence 1 and no outer
+stdio `sequence`, names the job as a running `command` task of the run and the
+`call-shell` call before the run completes; that state lists that task; and that
+cancelling it publishes `session.task.ended` with sequence 2, `cancelled` and
+`cancelled_by_host`, which state then shows. The background-job close test must
+also see `session.task.ended` with `session_closed` before
+`oxap-session-closed`, and the one named for HTTP must see the task event's SSE
+frame carry no `id:` line.
 `(cd rust && cargo test -p oxap-tools --test tasks task)` adds the paging:
 raw offsets, whole characters, 32 KiB pages and offsets inside a character
 refused.

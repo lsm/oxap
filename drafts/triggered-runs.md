@@ -476,7 +476,8 @@ open question answered here:
 
 - **Adapters push.** An adapter hands the endpoint each triggered run and
   each session event as it happens: Go through an optional session interface,
-  Zig through the matching `contract.zig` member.
+  Zig through the matching `contract.zig` member, Rust through the session's
+  `publish_session_events`, which hands it the hub's sink.
 - **The endpoint publishes.** It writes them in order on stdio, and
   `session.state.updated` comes from the same channel.
 - **The hub** journals a triggered run like any run, so its replay and

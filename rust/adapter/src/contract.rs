@@ -18,6 +18,8 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, Error>> + Send
 
 pub type EventStream = Pin<Box<dyn Stream<Item = Result<oxap_protocol::Envelope, Error>> + Send>>;
 
+pub type SessionEvents = std::sync::Arc<dyn Fn(oxap_protocol::Envelope) + Send + Sync>;
+
 #[derive(Clone, Debug, Default)]
 pub struct JournalDescriptor {
     pub scope: String,
@@ -209,6 +211,7 @@ pub trait Session: Send + Sync {
     fn task_canceller(&self) -> Option<&dyn TaskCanceller> {
         None
     }
+    fn publish_session_events(&self, _events: SessionEvents) {}
 }
 
 pub trait TaskCanceller: Send + Sync {

@@ -102,6 +102,7 @@ pub(crate) struct Live {
     finish_due: bool,
     gate: Option<Gate>,
     gates: u64,
+    session_sequence: u64,
     pub(crate) work: crate::work::WorkLog,
 }
 
@@ -323,11 +324,14 @@ impl Live {
         if !terminal && newer {
             self.supersede(&run);
         }
-        if let Some(sequence) = envelope.sequence {
+        if let (Some(sequence), Some(_)) = (envelope.sequence, &envelope.run_id) {
             let seen = self.sequences.entry(run.clone()).or_default();
             *seen = (*seen).max(sequence);
         }
-        let serial = self.serials.get(&run).copied().unwrap_or(0);
+        let serial = match envelope.run_id {
+            Some(_) => self.serials.get(&run).copied().unwrap_or(0),
+            None => u64::MAX,
+        };
         let mut dropped = Vec::new();
         self.subs.retain(|sub| {
             let kept = sub.offer(envelope, serial, capacity);
@@ -340,6 +344,12 @@ impl Live {
             let resume = self.loss_run(&sub, &run);
             sub.stop(Some(Terminal::Overflow(resume)));
         }
+    }
+
+    pub(crate) fn publish_session_event(&mut self, mut envelope: Envelope, capacity: usize) {
+        self.session_sequence += 1;
+        envelope.sequence = Some(self.session_sequence);
+        self.deliver(&envelope, capacity);
     }
 
     pub(crate) fn announce(&self, envelope: &Envelope) {
@@ -700,7 +710,9 @@ impl Subscription {
     }
 
     fn observe(&mut self, envelope: &Envelope) {
-        let run = envelope.run_id.clone().unwrap_or_else(|| self.run.clone());
+        let Some(run) = envelope.run_id.clone() else {
+            return;
+        };
         if let Some(sequence) = envelope.sequence {
             let seen = self.positions.entry(run).or_default();
             *seen = (*seen).max(sequence);

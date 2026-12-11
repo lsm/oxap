@@ -492,7 +492,9 @@ subscriptions on one session stay attributable.
 
 In the Zig hub an adapter may deliver session-scoped events on the same
 ordered channel as runs; in the Go hub an optional session event source feeds
-them into the session's live stream. These have `session_id` without `run_id` and carry their own
+them into the session's live stream, and in the Rust hub the session pushes
+each one into a sink the hub hands it at open, so the endings a close
+publishes reach subscribers before the close ends them. These have `session_id` without `run_id` and carry their own
 session-domain `sequence` inside the envelope. They go live to subscribers,
 do not advance a run cursor, and are not replayed. After an overflow the host
 reads session state to recover tasks, as well as resuming any run cursor. The

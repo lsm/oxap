@@ -651,7 +651,14 @@ fn a_served_native_session_keeps_a_background_shell_job_past_its_run_and_ends_it
     let answer = ran.iter().map(|line| line.to_string()).collect::<String>();
     assert!(answer.contains("started background job "), "{answer}");
     assert!(alive(&pid), "the job ended with its run");
-    served.ask("close", json!({"session_id": "s"}));
+    served.send("close", json!({"session_id": "s"}));
+    let closing = served.until(|line| line["event"] == "oxap-session-closed");
+    let ended = closing
+        .iter()
+        .find(|line| line["envelope"]["type"] == "session.task.ended");
+    let ended = &ended.expect("no task ending before the close")["envelope"]["payload"];
+    assert_eq!(ended["status"], "cancelled", "{ended}");
+    assert_eq!(ended["cause"], "session_closed", "{ended}");
     let deadline = Instant::now() + WAIT;
     while alive(&pid) {
         assert!(Instant::now() < deadline, "the job outlived its session");
@@ -820,6 +827,140 @@ fn a_served_native_session_starts_a_run_when_a_background_job_matches_its_wake_r
     let told = told.last().unwrap().1["messages"].to_string();
     assert!(told.contains("Matching line: READY"), "{told}");
     assert!(alive(&pid), "the job ended when its rule matched");
+}
+
+#[test]
+fn a_served_native_session_reports_a_background_job_as_a_session_task_until_it_ends() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut served, _seen) = shelled(home.path(), "background shell");
+    let ran = served.until(|line| line["envelope"]["type"] == "run.completed");
+    let run = &ran.last().unwrap()["envelope"]["run_id"];
+    let line = ran
+        .iter()
+        .find(|line| line["envelope"]["type"] == "session.task.started");
+    let line = line.expect("no session.task.started before the run ended");
+    assert_eq!(line.get("sequence"), None, "{line}");
+    let started = &line["envelope"];
+    assert_eq!(started["session_id"], "s", "{started}");
+    assert_eq!(started.get("run_id"), None, "{started}");
+    assert_eq!(started["sequence"], 1, "{started}");
+    let revision = &ran.last().unwrap()["envelope"]["capability_revision"];
+    assert!(revision.is_string(), "{revision}");
+    assert_eq!(&started["capability_revision"], revision, "{started}");
+    let task = &started["payload"]["task"];
+    for (member, value) in [
+        ("kind", json!("command")),
+        ("status", json!("running")),
+        ("run_id", run.clone()),
+        ("tool_call_id", json!("call-shell")),
+        ("cancellable", json!(true)),
+    ] {
+        assert_eq!(task[member], value, "{member}: {task}");
+    }
+    let state = served.ask("state", json!({"session_id": "s"}));
+    assert_eq!(state["payload"]["tasks"], json!([task]), "{state}");
+
+    let asked = json!({"session_id": "s", "task_id": task["task_id"]});
+    let cancel = envelope("session.task.cancel.request", asked);
+    served.send("cancel", json!({"session_id": "s", "request": cancel}));
+    let answered = |line: &Value| line["id"] == served.asked && line.get("ok").is_some();
+    let ends = |line: &Value| line["envelope"]["type"] == "session.task.ended";
+    let mut seen = served.until(|line| answered(line) || ends(line));
+    let waiting: &dyn Fn(&Value) -> bool = match ends(seen.last().unwrap()) {
+        true => &answered,
+        false => &ends,
+    };
+    seen.extend(served.until(waiting));
+    let answer = seen.iter().find(|line| answered(line)).unwrap();
+    assert_eq!(answer["ok"], true, "{answer}");
+    let ended = &seen.iter().find(|line| ends(line)).unwrap()["envelope"];
+    assert_eq!(ended["sequence"], 2, "{ended}");
+    assert_eq!(&ended["capability_revision"], revision, "{ended}");
+    let wanted = json!({"task_id": task["task_id"], "status": "cancelled",
+                        "cause": "cancelled_by_host"});
+    assert_eq!(ended["payload"], wanted, "{ended}");
+    let state = served.ask("state", json!({"session_id": "s"}));
+    let listed = &state["payload"]["tasks"][0];
+    assert_eq!(listed["status"], "cancelled", "{state}");
+    assert_eq!(listed["cause"], "cancelled_by_host", "{state}");
+}
+
+fn posted(address: &str, path: &str, body: &Value) {
+    let mut stream = std::net::TcpStream::connect(address).unwrap();
+    let body = body.to_string();
+    let length = body.len();
+    let head = format!("POST {path} HTTP/1.1\r\nHost: {address}\r\nContent-Length: {length}");
+    write!(
+        stream,
+        "{head}\r\nContent-Type: application/json\r\n\r\n{body}"
+    )
+    .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+}
+
+#[test]
+fn a_served_native_session_sends_its_task_events_over_http_without_an_event_id() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, _seen) = peers();
+    let adapters =
+        json!({"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}});
+    let config =
+        json!({"agent": {"http": "localhost:0", "session_history": "", "adapters": adapters}});
+    let mut command = server(home.path(), &config, &[]);
+    command
+        .env("OPENAI_API_KEY", "fixture")
+        .env("OPENAI_BASE_URL", &base)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    let mut serving = Serving(command.spawn().unwrap());
+    let mut line = String::new();
+    let output = serving.0.stdout.take().unwrap();
+    BufReader::new(output).read_line(&mut line).unwrap();
+    let address = line.trim().strip_prefix("listening on http://").unwrap();
+    let metadata = json!({"oxap": {"permission_mode": "bypass"}});
+    let opening = json!({"session_id": "s", "metadata": metadata});
+    posted(
+        address,
+        "/adapters/native/sessions",
+        &envelope("session.open.request", opening),
+    );
+    let mut events = std::net::TcpStream::connect(address).unwrap();
+    events.set_read_timeout(Some(WAIT)).unwrap();
+    write!(
+        events,
+        "GET /sessions/s/events HTTP/1.1\r\nHost: {address}\r\n\r\n"
+    )
+    .unwrap();
+    let message =
+        json!({"role": "user", "content": [{"type": "text", "text": "background shell"}]});
+    let submit = json!({"session_id": "s", "delivery": "auto", "messages": [message]});
+    posted(
+        address,
+        "/sessions/s/submit",
+        &envelope("session.message.submit.request", submit),
+    );
+    let mut frame = Vec::new();
+    for line in BufReader::new(events).lines() {
+        let line = line.unwrap();
+        if !line.is_empty() {
+            frame.push(line);
+            continue;
+        }
+        if frame
+            .iter()
+            .any(|line| line.contains("\"session.task.started\""))
+        {
+            assert!(
+                frame.iter().all(|line| !line.starts_with("id:")),
+                "{frame:?}"
+            );
+            return;
+        }
+        frame.clear();
+    }
+    panic!("the stream ended without session.task.started");
 }
 
 #[test]
