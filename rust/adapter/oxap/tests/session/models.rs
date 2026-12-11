@@ -281,13 +281,8 @@ fn a_switch_moves_the_sessions_model_for_the_runs_after_it() {
         (CHOSEN.into(), CHOSEN.into())
     );
 
-    let (response, _) =
-        switched(session.as_ref(), "session-1", "openai/openai-responses@gpt").unwrap();
-    assert_eq!(response.model_id, "openai/openai-responses@gpt");
-    assert_eq!(
-        block_on(session.state()).unwrap().current_model_id,
-        "openai/openai-codex-responses@gpt"
-    );
+    let (response, _) = switched(session.as_ref(), "session-1", MODEL).unwrap();
+    assert_eq!(response.model_id, MODEL);
     assert_eq!(response.previous_model_id, CHOSEN);
 }
 
@@ -361,25 +356,20 @@ fn a_run_on_its_own_model_leaves_the_sessions_model_as_it_was() {
 }
 
 #[test]
-fn a_run_naming_its_model_by_wire_is_answered_in_that_spelling() {
-    let (adapter, models) = catalogued();
+fn a_switch_or_a_run_naming_a_model_by_wire_is_refused_and_changes_nothing() {
+    let (adapter, _) = catalogued();
     let session = block_on(adapter.open(opening_on(None))).unwrap();
     let wire = "openai/openai-responses@gpt";
-    let (admission, mut stream) = submit(session.as_ref(), on_model(wire), "submit-1").unwrap();
-    assert_eq!(admission.model_id, wire);
-    let events = drain(&mut stream, WAIT);
-    let named = |kind: &str| {
-        let event = events
-            .iter()
-            .find(|event| event.envelope_type.as_str() == kind);
-        payload(event.unwrap())["model_id"].clone()
-    };
-    assert_eq!(named("run.started"), wire);
-    assert_eq!(named("run.completed"), wire);
-    valid_as(&adapter, on_model(wire), admission, events);
     assert_eq!(
-        models.recv_timeout(WAIT).unwrap(),
-        "openai/openai-codex-responses@gpt"
+        switched(session.as_ref(), "session-1", wire).err(),
+        Some(Error::ModelNotFound(wire.into()))
+    );
+    let refusal = submit(session.as_ref(), on_model(wire), "submit-1").err();
+    assert_eq!(refusal, Some(Error::ModelNotFound(wire.into())));
+    let state = block_on(session.state()).unwrap();
+    assert_eq!(
+        (state.current_model_id.as_str(), state.status),
+        (MODEL, SessionStatus::IDLE)
     );
 }
 
