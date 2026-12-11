@@ -18,6 +18,7 @@ use oxap_protocol::{
     MODE_SESSION_OPEN, PROFILE, VERSION,
 };
 use oxap_provider::{Model, ToolCall, ToolResult};
+use oxap_tools::artifact::ArtifactStore;
 use oxap_tools::mcp::ServerConfig;
 use oxap_tools::tool::shell_job_tool;
 
@@ -76,6 +77,7 @@ pub struct Adapter {
     pub(crate) agent: Config,
     pub(crate) execute: Execute,
     pub(crate) runtime: Runtime,
+    pub(crate) store: Option<Arc<ArtifactStore>>,
     models: Vec<Model>,
     workspace_root: String,
     permission_mode: PermissionMode,
@@ -93,6 +95,7 @@ impl Adapter {
             agent,
             execute: Arc::new(execute),
             runtime: Runtime::default(),
+            store: None,
             models: Vec::new(),
             workspace_root: String::new(),
             permission_mode: PermissionMode::default(),
@@ -109,6 +112,11 @@ impl Adapter {
 
     pub fn with_runtime(mut self, runtime: Runtime) -> Self {
         self.runtime = runtime;
+        self
+    }
+
+    pub fn with_artifact_store(mut self, store: Arc<ArtifactStore>) -> Self {
+        self.store = Some(store);
         self
     }
 

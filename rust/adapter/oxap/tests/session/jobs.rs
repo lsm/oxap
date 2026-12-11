@@ -173,10 +173,66 @@ fn a_background_job_ending_during_a_run_reaches_its_next_request_and_starts_no_r
     let events = run(&adapter, session.as_ref(), "hi", "submit-1");
     assert_eq!(kinds(&events).last(), Some(&"run.completed"));
     let told = said(&heard.try_iter().last().unwrap());
-    let notice = told.last().unwrap();
-    assert!(notice.starts_with("user: [SYSTEM NOTIFICATION"), "{told:?}");
+    let notices = told
+        .iter()
+        .filter(|message| message.starts_with("user: [SYSTEM NOTIFICATION"));
+    assert_eq!(notices.count(), 1, "{told:?}");
     thread::sleep(Duration::from_millis(200));
     let state = block_on(session.state()).unwrap();
     assert_eq!(state.as_of.unwrap_or_default().settled.len(), 1);
+    fs::remove_dir_all(&root).unwrap();
+}
+
+const SPAWNS: &str = "sleep 30 & echo $! > started; mv started child; wait";
+
+fn spawned(root: &Path) -> String {
+    let by = Instant::now() + WAIT;
+    while !root.join("child").exists() && Instant::now() < by {
+        thread::sleep(Duration::from_millis(10));
+    }
+    fs::read_to_string(root.join("child"))
+        .unwrap()
+        .trim()
+        .to_owned()
+}
+
+#[test]
+fn a_foreground_shell_call_past_its_budget_moves_into_a_job_and_the_run_goes_on() {
+    let root = workspace("jobs-moved");
+    let turns = vec![shell_call("call-1", &root, SPAWNS, false), answers("ok")];
+    let (config, heard) = recorded(turns);
+    let adapter = tooled(config, &root);
+    let session = open(&adapter);
+    let events = run(&adapter, session.as_ref(), "hi", "submit-1");
+    assert_eq!(kinds(&events).last(), Some(&"run.completed"));
+    let answer = tool_texts(&heard.try_iter().last().unwrap()).remove(0);
+    let moved = "The command is still running in the background as job ";
+    assert!(answer.starts_with(moved), "{answer}");
+    let child = spawned(&root);
+    assert!(alive(&child), "the moved command ended with its run");
+    block_on(session.close()).unwrap();
+    assert!(
+        ends(&child),
+        "the moved command outlived the session's close"
+    );
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn cancelling_a_run_ends_the_shell_command_it_moved_into_a_job() {
+    let root = workspace("jobs-moved-cancel");
+    let call = shell_call("call-1", &root, SPAWNS, false);
+    let turns = vec![call, Turn::Hold(vec![says("working")])];
+    let session = open(&tooled(config(turns), &root));
+    let (admission, mut stream) = submit(session.as_ref(), prompt("hi"), "submit-1").unwrap();
+    until(&mut stream, "content.delta");
+    let child = spawned(&root);
+    assert!(alive(&child), "the moved command ended before the cancel");
+    cancel(session.as_ref(), admission.run_id.as_ref()).unwrap();
+    assert_eq!(
+        kinds(&drain(&mut stream, WAIT)).last(),
+        Some(&"run.cancelled")
+    );
+    assert!(ends(&child), "the moved command outlived its run's cancel");
     fs::remove_dir_all(&root).unwrap();
 }

@@ -21,6 +21,7 @@ use oxap_provider::{
     ContentPart as LoopPart, Message as LoopMessage, Model, TextPart, ToolCall, ToolResult,
     UserContent,
 };
+use oxap_tools::artifact::ArtifactStore;
 use oxap_tools::jobs::{Cause, Error as JobError, Jobs, Notice, Status, Task};
 use oxap_tools::permission::{Approval, Operation};
 use oxap_tools::tool::execute_job;
@@ -223,6 +224,7 @@ struct Shared {
     jobs: Arc<Jobs>,
     events: Mutex<Option<SessionEvents>>,
     origins: Mutex<Vec<Origin>>,
+    store: Option<Arc<ArtifactStore>>,
     runtime: Runtime,
     journal: Journal,
     dropped: Cancel,
@@ -265,6 +267,7 @@ impl Session {
             jobs: Arc::new(Jobs::new()),
             events: Mutex::default(),
             origins: Mutex::default(),
+            store: host.store.clone(),
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             saved,
@@ -614,6 +617,7 @@ impl Shared {
         let index = state.runs.iter().position(Run::queued)?;
         let abandoned = self.dropped.is_cancelled();
         if !abandoned {
+            self.jobs.begin_run();
             let run = &mut state.runs[index];
             let mut opening = vec![run.events.started()];
             if run.compaction.is_some() {
@@ -919,6 +923,7 @@ impl Shared {
         let run = &mut state.runs[index];
         run.status = RunStatus::CANCELLING;
         run.stop();
+        self.jobs.end_moved();
         let envelopes = run.events.cancelling();
         self.publish(state, index, envelopes);
     }
@@ -968,7 +973,8 @@ impl Shared {
 
     fn run_tool(&self, call: &ToolCall, cancel: &Cancel) -> ToolResult {
         let execute = || {
-            execute_job(&self.jobs, call, &|| cancel.is_cancelled())
+            let store = self.store.as_deref();
+            execute_job(&self.jobs, call, store, &|| cancel.is_cancelled())
                 .unwrap_or_else(|| (self.execute)(call, cancel))
         };
         catch_unwind(AssertUnwindSafe(execute)).unwrap_or_else(|_| ToolResult {

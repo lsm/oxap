@@ -940,11 +940,11 @@ fn a_session_follows_the_decisions_its_store_remembers() {
     let remembered = json!({"decisions": [{
         "tool_name": "Shell",
         "operation": "shell",
-        "command": "make",
+        "command": "true",
         "decision": "allow",
     }]});
     std::fs::write(&store, remembered.to_string()).unwrap();
-    let (adapter, _heard) = asking(vec![make(), answers("done")]);
+    let (adapter, _heard) = asking(vec![runs_true(), answers("done")]);
     let adapter = adapter.with_permission_store(&store);
     assert_eq!(call_of(&adapter, open(&adapter).as_ref()), ran());
     std::fs::remove_file(&store).unwrap();
@@ -954,8 +954,8 @@ fn scratch(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("oxap-{name}-{}.json", std::process::id()))
 }
 
-fn make() -> Turn {
-    calls_to("Shell", r#"{"command":"make"}"#)
+fn runs_true() -> Turn {
+    calls_to("Shell", r#"{"command":"true","workspace_root":"/"}"#)
 }
 
 fn asking(turns: Vec<Turn>) -> (Adapter, Receiver<Vec<LoopMessage>>) {
@@ -1018,7 +1018,7 @@ fn answered(adapter: &Adapter, session: &dyn Session, choice: &str, granted: boo
 
 #[test]
 fn a_prompted_call_waits_for_its_declared_responder_and_runs_once_approved() {
-    let (adapter, _heard) = asking(vec![make(), answers("done")]);
+    let (adapter, _heard) = asking(vec![runs_true(), answers("done")]);
     let session = open(&adapter);
     let (admission, mut stream, mut events) = ask(session.as_ref(), "submit-1");
     let asked_at = events.len();
@@ -1036,7 +1036,10 @@ fn a_prompted_call_waits_for_its_declared_responder_and_runs_once_approved() {
     assert_eq!(asked["responded_by"], "client");
     assert_eq!(asked["tool_call_id"], "call-1");
     assert_eq!(asked["title"], "Shell");
-    assert_eq!(asked["arguments_json"], json!({"command": "make"}));
+    assert_eq!(
+        asked["arguments_json"],
+        json!({"command": "true", "workspace_root": "/"})
+    );
     assert_eq!(
         asked["choices"],
         json!([
@@ -1095,7 +1098,7 @@ fn a_prompted_call_waits_for_its_declared_responder_and_runs_once_approved() {
 
 #[test]
 fn a_one_time_answer_is_asked_again_and_an_always_answer_reaches_later_sessions() {
-    let turns = (0..4).flat_map(|_| [make(), answers("done")]);
+    let turns = (0..4).flat_map(|_| [runs_true(), answers("done")]);
     let (adapter, heard) = asking(turns.collect());
     let store = scratch("always");
     let adapter = adapter.with_permission_store(&store);
@@ -1116,7 +1119,12 @@ fn a_one_time_answer_is_asked_again_and_an_always_answer_reaches_later_sessions(
 
 #[test]
 fn an_always_answer_lasts_the_session_and_leaves_a_store_it_could_not_read_alone() {
-    let (adapter, _heard) = asking(vec![make(), answers("done"), make(), answers("done")]);
+    let (adapter, _heard) = asking(vec![
+        runs_true(),
+        answers("done"),
+        runs_true(),
+        answers("done"),
+    ]);
     let store = scratch("unreadable");
     std::fs::write(&store, "{not json").unwrap();
     let adapter = adapter.with_permission_store(&store);
@@ -1130,7 +1138,7 @@ fn an_always_answer_lasts_the_session_and_leaves_a_store_it_could_not_read_alone
 
 #[test]
 fn cancelling_a_run_closes_its_open_permission_request_and_the_call_never_runs() {
-    let (config, _heard) = recorded(vec![make(), answers("ok")]);
+    let (config, _heard) = recorded(vec![runs_true(), answers("ok")]);
     let adapter = Adapter::new(config, |_, _| panic!("a cancelled call ran"))
         .with_permission_mode(PermissionMode::Ask);
     let session = open(&adapter);
@@ -1169,7 +1177,7 @@ fn a_call_that_reaches_the_policy_after_a_cancel_asks_nothing() {
     }
     let (reached, at_gate) = bounded(1);
     let (release, released) = bounded(1);
-    let mut config = config(vec![make()]);
+    let mut config = config(vec![runs_true()]);
     config.gate = Some(Arc::new(Slow(reached, released)));
     let adapter = adapter(config).with_permission_mode(PermissionMode::Ask);
     let session = open(&adapter);
@@ -1187,7 +1195,7 @@ fn a_call_that_reaches_the_policy_after_a_cancel_asks_nothing() {
 
 #[test]
 fn dropping_a_session_closes_its_open_permission_request_before_failing_the_run() {
-    let (adapter, _heard) = asking(vec![make()]);
+    let (adapter, _heard) = asking(vec![runs_true()]);
     let session = open(&adapter);
     let (admission, mut stream, mut events) = ask(session.as_ref(), "submit-1");
     let asked_at = events.len();
