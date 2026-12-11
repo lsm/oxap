@@ -173,6 +173,9 @@ def verify_idle_settings(command, environment, root, output):
         assert updated["type"] == "session.settings.update.response", updated
     finally:
         hub.stop()
+    sessions = root / "home" / ".oxap" / "sessions"
+    assert (sessions / (session + ".jsonl")).stat().st_size == 0, "no empty transcript marks the idle session"
+    assert (sessions / (session + ".meta.json")).is_file(), "the idle session has no index"
     hub = Hub(command, environment, root, output, "idle-after")
     try:
         reopened = hub.call("open", adapter="loop", request=envelope("session.open.request", {
