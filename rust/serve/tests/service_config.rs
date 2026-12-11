@@ -859,9 +859,18 @@ fn a_served_native_session_reports_a_background_job_as_a_session_task_until_it_e
 
     let asked = json!({"session_id": "s", "task_id": task["task_id"]});
     let cancel = envelope("session.task.cancel.request", asked);
-    served.ask("cancel", json!({"session_id": "s", "request": cancel}));
-    let ending = served.until(|line| line["envelope"]["type"] == "session.task.ended");
-    let ended = &ending.last().unwrap()["envelope"];
+    served.send("cancel", json!({"session_id": "s", "request": cancel}));
+    let answered = |line: &Value| line["id"] == served.asked && line.get("ok").is_some();
+    let ends = |line: &Value| line["envelope"]["type"] == "session.task.ended";
+    let mut seen = served.until(|line| answered(line) || ends(line));
+    let waiting: &dyn Fn(&Value) -> bool = match ends(seen.last().unwrap()) {
+        true => &answered,
+        false => &ends,
+    };
+    seen.extend(served.until(waiting));
+    let answer = seen.iter().find(|line| answered(line)).unwrap();
+    assert_eq!(answer["ok"], true, "{answer}");
+    let ended = &seen.iter().find(|line| ends(line)).unwrap()["envelope"];
     assert_eq!(ended["sequence"], 2, "{ended}");
     let wanted = json!({"task_id": task["task_id"], "status": "cancelled",
                         "cause": "cancelled_by_host"});
