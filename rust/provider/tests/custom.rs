@@ -1,0 +1,110 @@
+use oxap_provider::custom::{parse, ConfigError};
+use oxap_provider::ThinkingFormat;
+use oxap_provider_catalog::{Catalog, EnvironmentValue};
+use serde_json::{json, Value};
+
+fn parsed(providers: Value) -> Result<Vec<oxap_provider::custom::CustomProvider>, ConfigError> {
+    let environment = [EnvironmentValue::new("TENANT", "acme")];
+    let text = json!({"providers": providers}).to_string();
+    parse(&text, Catalog::embedded(), &environment)
+}
+
+#[test]
+fn a_provider_file_the_zig_loader_refuses_is_refused_whole() {
+    let base = "http://127.0.0.1:1";
+    let cases = [
+        (json!({}), ConfigError::InvalidConfig),
+        (json!([{"base_url": base}]), ConfigError::MissingProviderId),
+        (
+            json!([{"id": "a b", "base_url": base}]),
+            ConfigError::InvalidProviderId,
+        ),
+        (
+            json!([{"id": "openai", "base_url": base}]),
+            ConfigError::ReservedProviderId,
+        ),
+        (
+            json!([{"id": "opencode", "base_url": base}]),
+            ConfigError::ReservedProviderId,
+        ),
+        (
+            json!([{"id": "a", "base_url": base}, {"id": "a", "base_url": base}]),
+            ConfigError::DuplicateProviderId,
+        ),
+        (
+            json!([{"id": "a", "base_url": "/v1"}]),
+            ConfigError::MissingBaseUrl,
+        ),
+        (
+            json!([{"id": "a", "base_url": "not a url"}]),
+            ConfigError::InvalidBaseUrl,
+        ),
+        (
+            json!([{"id": "a", "base_url": base, "api": "ollama"}]),
+            ConfigError::UnsupportedApi,
+        ),
+        (
+            json!([{"id": "a", "base_url": base, "auth": "key"}]),
+            ConfigError::InvalidAuthMode,
+        ),
+        (
+            json!([{"id": "a", "base_url": base, "auth": {"env": ""}}]),
+            ConfigError::InvalidAuthMode,
+        ),
+        (
+            json!([{"id": "a", "base_url": base, "headers": {"X": 1}}]),
+            ConfigError::InvalidHeaderEnvironment,
+        ),
+        (
+            json!([{"id": "a", "base_url": base, "headers": {"X": {"env": "UNSET"}}}]),
+            ConfigError::MissingHeaderEnvironment,
+        ),
+        (
+            json!([{"id": "a", "base_url": base, "models": [{"name": "x"}]}]),
+            ConfigError::InvalidConfig,
+        ),
+    ];
+    for (providers, expected) in cases {
+        assert_eq!(
+            parsed(providers.clone()).err(),
+            Some(expected),
+            "{providers}"
+        );
+    }
+}
+
+#[test]
+fn a_declared_provider_lists_its_models_with_the_limits_and_wire_it_states() {
+    let providers = parsed(json!([
+        {"id": "gw", "base_url": "https://gw.test/api/v1/", "auth": "none", "reasoning": true,
+         "max_tokens": 4000, "headers": {"X-Tenant": {"env": "TENANT"}},
+         "capabilities": {"max_tokens_field": "max_tokens", "thinking_format": "qwen"},
+         "models": ["", "plain", {"id": "big", "name": "Big", "context_window": 200000}]},
+        {"id": "kept", "base_url": "https://kept.test/v1", "carries_version": true,
+         "api": "anthropic-messages"},
+    ]))
+    .unwrap();
+    let gw = &providers[0];
+    let ids: Vec<_> = gw
+        .models
+        .iter()
+        .map(|listed| listed.model.id.as_str())
+        .collect();
+    assert_eq!(ids, ["plain", "big"]);
+    let big = &gw.models[1];
+    assert_eq!((big.name.as_str(), big.context_window), ("Big", 200_000));
+    assert_eq!(gw.models[0].context_window, 128_000);
+    assert_eq!(big.model.max_tokens, 4000);
+    assert_eq!(big.model.base_url.as_deref(), Some("https://gw.test/api"));
+    assert!(big.model.allows_anonymous && big.model.reasoning);
+    let compat = big.model.compat.clone().unwrap();
+    assert_eq!(compat.max_tokens_field.as_deref(), Some("max_tokens"));
+    assert_eq!(compat.thinking_format, Some(ThinkingFormat::Qwen));
+    assert_eq!(gw.row.auth, ["none"]);
+
+    let kept = &providers[1];
+    assert!(kept.models.is_empty());
+    assert_eq!(kept.row.endpoints[0].base_url, "https://kept.test/v1");
+    assert!(kept.row.endpoints[0].carries_version);
+    assert_eq!(kept.row.wires, ["anthropic-messages"]);
+}
