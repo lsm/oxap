@@ -872,12 +872,21 @@ refuses, with `invalid_request`, an open whose session id is not a plain file
 name (containing `/`, `\` or `..`), which Zig opens and never saves. An open
 naming no session is given an id, checked the same way. Its plain ids would
 repeat across starts, so a server saving sessions tags them as a history does.
-A session dropped without a close waits for its queued records to be written.
+A reopen, a `work.read`, a session's close, or its drop without one, waits up
+to two seconds for the records queued before it, so a session file another
+process holds cannot keep the server from exiting or stall another session's
+read indefinitely. Two more differences follow Decision 0040 where Zig does not: a
+reopen runs on the model the binding recorded, and is refused `model_not_found`
+when the catalog no longer lists it; and `work.start` adopting a saved session by
+its native id opens it under that id, where Zig refuses a reopen naming no session.
 Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`,
 `a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go`,
-`a_dropped_session_returns_only_once_its_saved_turns_are_written`,
+`a_dropped_session_waits_for_the_turns_it_queued`,
 `a_server_asked_to_save_sessions_exits_when_its_store_cannot_be_written`,
 `a_server_that_cannot_lock_its_history_leaves_no_session_store_behind`,
+`a_close_and_a_read_stop_waiting_on_a_held_session_file_and_its_records_land_once_it_is_let_go`,
+`a_reopen_runs_on_the_model_its_binding_recorded_and_is_refused_when_it_is_gone`,
+`an_adopted_native_session_loads_and_keeps_saving_under_its_native_id`,
 `a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved`,
 `a_saved_session_id_that_names_no_file_is_refused_as_an_invalid_request`,
 `unnamed_sessions_saved_without_a_history_get_new_ids_after_a_restart` and

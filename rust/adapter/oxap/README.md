@@ -253,8 +253,13 @@ Zig's 4 MiB budget is left out. Unlike Zig, which opens it and saves nothing, a
 session whose id is not a plain file name is refused at open as an invalid
 request. Records are written on a writer thread of the store's own, through
 a queue of 256 that holds a run back only when full, so a slow or locked file
-never stalls the loop; a reopen and a session's close or drop wait for the
-records queued before them. `oxap-rust-hub serve --config` gives each `oxap` entry the
+never stalls the loop; a reopen, a read, and a session's close or drop wait up
+to two seconds for the records queued before them, so a file another process
+holds cannot keep a shutting-down server from exiting or stall a read for good; what is still
+queued then lands once the file is let go, if the process lives. A reopen runs
+on the model the hub's binding recorded for the session, and is refused when
+the catalog no longer lists it. A reopen naming no session but a native id (an
+adoption) loads and keeps saving under that native id. Zig does neither. `oxap-rust-hub serve --config` gives each `oxap` entry the
 store `~/.oxap/sessions` on a multi-session binding unless `agent.save_sessions`
 is false, as Zig does.
 

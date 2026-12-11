@@ -137,3 +137,36 @@ fn a_session_zig_saved_reopens_from_its_compaction_with_the_turns_after_it() {
         ("synthetic", "synthetic-model")
     );
 }
+
+#[test]
+fn an_adopted_native_session_loads_and_keeps_saving_under_its_native_id() {
+    let store = store("reopen-adopted");
+    let first = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&first);
+    run(&first, session.as_ref(), "remember", "submit-1");
+    block_on(session.close()).unwrap();
+
+    let (config, asked) = recorded(vec![answers("again")]);
+    let second = adapter(config).with_session_store(&store);
+    let adopting = OpenRequest {
+        reopen: true,
+        adopted: true,
+        native_session_id: "session-1".into(),
+        session_id: "".into(),
+        ..opening()
+    };
+    let adopted = block_on(second.open(adopting)).unwrap();
+    assert_eq!(
+        block_on(adopted.state()).unwrap().session_id.as_str(),
+        "session-1"
+    );
+    run(&second, adopted.as_ref(), "and this", "submit-2");
+    let sent = asked.recv_timeout(WAIT).unwrap();
+    assert_eq!(
+        said(&sent),
+        ["user: remember", "assistant: done", "user: and this"]
+    );
+    block_on(adopted.close()).unwrap();
+    let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+    assert_eq!(text.matches(r#""text":"and this""#).count(), 1, "{text}");
+}

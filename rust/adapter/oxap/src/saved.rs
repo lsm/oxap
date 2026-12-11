@@ -3,6 +3,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::{bounded, SendError, Sender};
 
@@ -16,6 +17,7 @@ use serde_json::{json, Value};
 
 type Fields = Vec<(&'static str, Value)>;
 
+const FLUSH_WAIT: Duration = Duration::from_secs(2);
 const PAYLOAD_BUDGET: usize = 4 * 1024 * 1024;
 const UNBUDGETED: [&str; 5] = ["type", "role", "stop_reason", "outcome", "reason"];
 
@@ -43,11 +45,14 @@ impl Store {
     }
 
     pub(crate) fn flush(&self) {
+        let by = Instant::now() + FLUSH_WAIT;
         let (done, written) = bounded(1);
-        self.write(move || {
-            let _or_the_flusher_is_gone = done.send(());
+        let barrier: Queued = Box::new(move || {
+            let _or_the_flusher_gave_up = done.send(());
         });
-        let _or_the_writer_is_gone = written.recv();
+        if self.writes.send_deadline(barrier, by).is_ok() {
+            let _or_the_records_land_later = written.recv_deadline(by);
+        }
     }
 }
 

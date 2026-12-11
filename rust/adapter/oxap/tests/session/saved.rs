@@ -377,7 +377,7 @@ fn a_requested_compaction_is_saved_as_zig_saves_one_outside_a_run() {
 }
 
 #[test]
-fn a_dropped_session_returns_only_once_its_saved_turns_are_written() {
+fn a_dropped_session_waits_for_the_turns_it_queued() {
     let store = store("saved-dropped-session");
     std::fs::create_dir_all(&store).unwrap();
     let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
@@ -393,6 +393,39 @@ fn a_dropped_session_returns_only_once_its_saved_turns_are_written() {
     dropping.join().unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     assert_eq!(text.lines().count(), 3, "{text}");
+}
+
+#[test]
+fn a_close_and_a_read_stop_waiting_on_a_held_session_file_and_its_records_land_once_it_is_let_go() {
+    let store = store("saved-close-held");
+    std::fs::create_dir_all(&store).unwrap();
+    let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
+    held.lock().unwrap();
+    let adapter = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "go", "submit-1");
+    let read = oxap_adapter::NativeReadRequest {
+        native_id: "session-1".into(),
+        max_turns: 10,
+        ..Default::default()
+    };
+    let reading = adapter.clone();
+    let asked = read.clone();
+    let waited = std::thread::spawn(move || {
+        block_on(session.close()).unwrap();
+        let reader = reading.native_reader().unwrap();
+        block_on(reader.native_read(asked)).unwrap().len()
+    });
+    let started = std::time::Instant::now();
+    while !waited.is_finished() && started.elapsed() < std::time::Duration::from_secs(20) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(waited.is_finished());
+    assert_eq!(waited.join().unwrap(), 0);
+    held.unlock().unwrap();
+
+    let reader = adapter.native_reader().unwrap();
+    assert_eq!(block_on(reader.native_read(read)).unwrap().len(), 2);
 }
 
 #[test]

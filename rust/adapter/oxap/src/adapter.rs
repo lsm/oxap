@@ -189,9 +189,13 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             admit(&request, self.session_store.is_some())?;
-            let id: oxap_protocol::SessionId = match request.session_id.as_str() {
+            let named_id = match request.session_id.as_str() {
+                "" if request.reopen => request.native_session_id.as_str(),
+                named => named,
+            };
+            let id: oxap_protocol::SessionId = match named_id {
                 "" => self.runtime.new_id("session").into(),
-                _ => request.session_id.clone(),
+                named => named.into(),
             };
             if self.session_store.is_some() && !saved::storable(id.as_str()) {
                 return Err(Error::InvalidRequest);
@@ -199,15 +203,17 @@ impl AdapterContract for Adapter {
             let saved = match (&self.session_store, request.reopen) {
                 (Some(store), true) => {
                     store.flush();
-                    match saved::load(&store.dir, request.session_id.as_str()) {
+                    match saved::load(&store.dir, id.as_str()) {
                         Ok(Some(history)) => Some(history),
-                        _ => return Err(Error::UnknownSession(request.session_id)),
+                        _ => return Err(Error::UnknownSession(id)),
                     }
                 }
                 _ => None,
             };
             let mut settings = Settings::opened(&self.agent, &request)?;
-            let model = match named(&request, "model").filter(|wanted| !wanted.is_empty()) {
+            let bound = request.reopen.then_some(request.bound_model_id.as_str());
+            let wanted = named(&request, "model").filter(|wanted| !wanted.is_empty());
+            let model = match wanted.or(bound.filter(|bound| !bound.is_empty())) {
                 Some(wanted) => chosen(&self.catalog(), wanted)?,
                 None => self.agent.model.clone(),
             };

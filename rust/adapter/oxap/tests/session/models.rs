@@ -406,3 +406,30 @@ fn the_fixed_key_follows_the_model_a_switch_or_a_run_names() {
     drain(&mut stream, WAIT);
     assert_eq!(models.recv_timeout(WAIT).unwrap(), CHOSEN);
 }
+
+#[test]
+fn a_reopen_runs_on_the_model_its_binding_recorded_and_is_refused_when_it_is_gone() {
+    let store = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("reopen-bound-model");
+    let _absent_on_a_first_run = std::fs::remove_dir_all(&store);
+    let (adapter, _models) = catalogued();
+    let adapter = adapter.with_session_store(&store);
+    let session = block_on(adapter.open(opening_on(Some(CHOSEN)))).unwrap();
+    run(&adapter, session.as_ref(), "hi", "submit-1");
+    block_on(session.close()).unwrap();
+
+    let reopening = |bound: &str| OpenRequest {
+        session_id: "session-1".into(),
+        reopen: true,
+        bound_model_id: bound.into(),
+        ..opening()
+    };
+    let reopened = block_on(adapter.open(reopening(CHOSEN))).unwrap();
+    assert_eq!(block_on(reopened.state()).unwrap().current_model_id, CHOSEN);
+    block_on(reopened.close()).unwrap();
+    let gone = block_on(adapter.open(reopening("anthropic/anthropic-messages@retired")));
+    assert!(
+        matches!(gone, Err(Error::ModelNotFound(_))),
+        "{:?}",
+        gone.err()
+    );
+}
