@@ -21,6 +21,6 @@ and `PASS`, and read `cargo-test.txt` when it fails.
 The script also requires the divergence it reports: Zig's `work.read` starts
 from the compaction, so its first turn is the summary as a user turn, and only
 its last two turns are the second prompt and its reply. The Rust adapter reads
-every saved message instead. The Rust server does not save sessions yet, so
-this proves the adapter against a file Zig wrote, not a served Rust
-`work.read`.
+every saved message instead. This proves the adapter against a file Zig
+wrote, not a served Rust `work.read`; `rust-served-session-save.md` covers a
+session the Rust server saves and reopens.

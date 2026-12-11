@@ -11,6 +11,7 @@ fn first_run(config: &std::path::Path) -> RunId {
         |_| None,
         RegistryOptions {
             ids: Some(tagged_ids()),
+            ..RegistryOptions::default()
         },
     )
     .unwrap();

@@ -21,6 +21,7 @@ pub enum Binding {
 pub struct AgentService {
     pub binding: Binding,
     pub session_history: Option<String>,
+    pub save_sessions: Option<bool>,
     path: String,
     members: BTreeMap<String, Value>,
 }
@@ -57,7 +58,6 @@ impl AgentService {
         };
         for (member, unused) in [
             ("park_after", Value::from(0)),
-            ("save_sessions", Value::from(false)),
             ("session_tool_sources", Value::Null),
         ] {
             if members.get(member).is_some_and(|value| *value != unused) {
@@ -93,6 +93,7 @@ impl AgentService {
         Ok(Some(Self {
             binding,
             session_history: text("session_history").map(str::to_owned),
+            save_sessions: members.get("save_sessions").and_then(Value::as_bool),
             path: path.display().to_string(),
             members,
         }))

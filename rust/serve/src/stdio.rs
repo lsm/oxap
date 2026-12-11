@@ -1150,6 +1150,7 @@ fn open_refusal(err: HubError) -> WireError {
                     HubError::ClosedAtOpen(_)
                     | HubError::SessionClosed(_)
                     | HubError::Adapter(oxap_adapter::Error::SessionClosed) => "session_closed",
+                    HubError::Adapter(oxap_adapter::Error::InvalidRequest) => "invalid_request",
                     _ => "open_failed",
                 },
                 err,

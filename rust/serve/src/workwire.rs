@@ -688,6 +688,7 @@ fn open_refusal(err: HubError, adapter: &str) -> Refusal {
             | HubError::ClosedAtOpen(_)
             | HubError::Adapter(Error::SessionClosed) => "session_closed",
             HubError::Adapter(Error::RunActive) => "run_active",
+            HubError::Adapter(Error::InvalidRequest) => "invalid_request",
             _ => "backend_failed",
         };
         refused(code, err.to_string())

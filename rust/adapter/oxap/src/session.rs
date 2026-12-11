@@ -1,4 +1,5 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -32,7 +33,7 @@ use crate::adapter::{
 use crate::input;
 use crate::permission::{decide, Ask};
 use crate::projection::Steer;
-use crate::saved::{not_kept, Recorder};
+use crate::saved::{self, not_kept, Recorder, Store};
 use crate::settings::{level, Settings};
 use crate::tools::SessionTools;
 use crate::{RunEvents, CAPABILITY_REVISION};
@@ -228,7 +229,8 @@ struct Shared {
     runtime: Runtime,
     journal: Journal,
     dropped: Cancel,
-    saved: Option<Mutex<Recorder>>,
+    saved: Option<(Store, Arc<Mutex<Recorder>>)>,
+    holding: AtomicBool,
     state: Mutex<State>,
 }
 
@@ -246,11 +248,10 @@ impl Session {
     ) -> Self {
         let runtime = host.runtime.clone();
         let model = agent.model.clone();
-        let saved = host
-            .session_store
-            .as_deref()
-            .and_then(|dir| Recorder::new(dir, id.as_str()))
-            .map(Mutex::new);
+        let saved = host.session_store.clone().and_then(|store| {
+            let recorder = Recorder::new(&store.dir, id.as_str())?;
+            Some((store, Arc::new(Mutex::new(recorder))))
+        });
         let shared = Arc::new(Shared {
             models: host.catalog(),
             own_provider: host.agent.model.provider.clone(),
@@ -271,6 +272,7 @@ impl Session {
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             saved,
+            holding: AtomicBool::new(false),
             state: Mutex::new(State {
                 model,
                 settings,
@@ -730,11 +732,25 @@ impl Shared {
     }
 
     fn save(&self, model: &Model, event: &Event, in_run: bool) {
-        if let Some(saved) = &self.saved {
-            let mut recorder = saved.lock().unwrap_or_else(PoisonError::into_inner);
-            let at_ms = self.runtime.now_ms();
-            let _saving_is_best_effort = recorder.record(model, at_ms, event, in_run);
+        let Some((store, recorder)) = self.saved.as_ref() else {
+            return;
+        };
+        let queued = match saved::written(event) {
+            Some(input) => {
+                self.holding.store(input, Ordering::SeqCst);
+                true
+            }
+            None => saved::recorded(event) && self.holding.swap(false, Ordering::SeqCst),
+        };
+        if !queued {
+            return;
         }
+        let (recorder, model, event) = (recorder.clone(), model.clone(), event.clone());
+        let at_ms = self.runtime.now_ms();
+        store.write(move || {
+            let mut recorder = recorder.lock().unwrap_or_else(PoisonError::into_inner);
+            let _saving_is_best_effort = recorder.record(&model, at_ms, &event, in_run);
+        });
     }
 
     fn hear(&self, run: &LoopRun, held: &mut Option<Ask>) -> Option<Heard> {
@@ -1152,6 +1168,9 @@ impl Shared {
         drop(state);
         self.tools.mcp.close();
         self.jobs.end_all();
+        if let Some((store, _)) = &self.saved {
+            store.flush();
+        }
         Ok(())
     }
 
@@ -1440,10 +1459,14 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.0.dropped.cancel();
         let mut state = self.0.lock();
+        let closed = state.closed;
         state.runs.iter_mut().for_each(Run::stop);
         drop(state);
         self.0.tools.mcp.close();
         self.0.jobs.end_all();
+        if let Some((store, _)) = self.0.saved.as_ref().filter(|_| !closed) {
+            store.flush();
+        }
     }
 }
 

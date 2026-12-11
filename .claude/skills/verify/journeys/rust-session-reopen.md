@@ -26,6 +26,6 @@ prompt, with the saved provider and model on the reply. Require exit 0 and
 Without the variable the same test reads
 `rust/adapter/oxap/tests/fixtures/zig-saved`, a copy of this script's
 `zig-saved/` output, so CI keeps reopening a file the Zig hub really wrote.
-Replace that copy when Zig's record format changes. The Rust server does not
-save or reopen sessions yet, so this proves the adapter and the file format,
-not a served Rust reopen.
+Replace that copy when Zig's record format changes. This proves the adapter
+and the file format; `rust-served-session-save.md` covers a served Rust
+reopen.

@@ -84,7 +84,7 @@ pub struct Adapter {
     workspace_root: String,
     permission_mode: PermissionMode,
     permission_store: Option<PathBuf>,
-    pub(crate) session_store: Option<PathBuf>,
+    pub(crate) session_store: Option<saved::Store>,
     reach: Reach,
 }
 
@@ -138,7 +138,7 @@ impl Adapter {
     }
 
     pub fn with_session_store(mut self, store: impl Into<PathBuf>) -> Self {
-        self.session_store = Some(store.into());
+        self.session_store = Some(saved::Store::new(store.into()));
         self
     }
 
@@ -182,6 +182,9 @@ impl Adapter {
     }
 }
 
+const WRITES_BEHIND: &str =
+    "the session store has not written what was queued before this reopen; retry once it has";
+
 impl AdapterContract for Adapter {
     fn probe(&self) -> BoxFuture<'_, Descriptor> {
         Box::pin(async { Ok(descriptor(self.session_store.is_some())) })
@@ -190,15 +193,37 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             admit(&request, self.session_store.is_some())?;
+            let named_id = match request.session_id.as_str() {
+                "" if request.reopen => request.native_session_id.as_str(),
+                named => named,
+            };
+            let id: oxap_protocol::SessionId = match named_id {
+                "" if request.reopen => return Err(Error::UnknownSession(request.session_id)),
+                "" => self.runtime.new_id("session").into(),
+                named => named.into(),
+            };
+            if self.session_store.is_some() && !saved::storable(id.as_str()) {
+                return Err(Error::InvalidRequest);
+            }
             let saved = match (&self.session_store, request.reopen) {
-                (Some(store), true) => match saved::load(store, request.session_id.as_str()) {
-                    Ok(Some(history)) => Some(history),
-                    _ => return Err(Error::UnknownSession(request.session_id)),
-                },
+                (Some(store), true) => {
+                    if !store.flush() {
+                        return Err(Error::Harness(WRITES_BEHIND.into()));
+                    }
+                    match saved::load(&store.dir, id.as_str()) {
+                        Ok(Some(history)) => Some(history),
+                        _ => return Err(Error::UnknownSession(id)),
+                    }
+                }
+                (Some(store), false) if saved::conversation(&store.dir, id.as_str()) => {
+                    return Err(Error::InvalidRequest);
+                }
                 _ => None,
             };
             let mut settings = Settings::opened(&self.agent, &request)?;
-            let model = match named(&request, "model").filter(|wanted| !wanted.is_empty()) {
+            let bound = request.reopen.then_some(request.bound_model_id.as_str());
+            let wanted = named(&request, "model").filter(|wanted| !wanted.is_empty());
+            let model = match wanted.or(bound.filter(|bound| !bound.is_empty())) {
                 Some(wanted) => chosen(&self.catalog(), wanted)?,
                 None => self.agent.model.clone(),
             };
@@ -242,10 +267,6 @@ impl AdapterContract for Adapter {
                 ..self.agent.clone()
             };
             let agent = carried(agent, root, foreign);
-            let id = match request.session_id.as_str() {
-                "" => self.runtime.new_id("session").into(),
-                _ => request.session_id,
-            };
             let responder = request.participant.id;
             let mut session = Session::new(id, responder, agent, settings, tools, asked, self);
             if let Some(history) = saved {
@@ -270,10 +291,11 @@ impl AdapterContract for Adapter {
 impl TranscriptLoader for Adapter {
     fn transcript_load(&self, request: TranscriptRequest) -> BoxFuture<'_, TranscriptLoadResponse> {
         Box::pin(async move {
-            let store = self.session_store.as_deref();
+            let store = self.session_store.as_ref();
             let store = store.ok_or_else(|| unadvertised(FEATURE_TRANSCRIPT_LOAD))?;
+            store.flush();
             let unreadable = |_| Error::Harness("the saved session could not be read".into());
-            let items = saved::entries(store, &request.native_id).map_err(unreadable)?;
+            let items = saved::entries(&store.dir, &request.native_id).map_err(unreadable)?;
             transcript_page(&request, &items)
         })
     }
@@ -282,8 +304,10 @@ impl TranscriptLoader for Adapter {
 impl NativeReader for Adapter {
     fn native_read(&self, request: NativeReadRequest) -> BoxFuture<'_, Vec<NativeTurn>> {
         Box::pin(async move {
-            let store = self.session_store.as_deref();
-            let turns = store.map(|dir| saved::turns(dir, &request.native_id, request.max_turns));
+            let turns = self.session_store.as_ref().map(|store| {
+                store.flush();
+                saved::turns(&store.dir, &request.native_id, request.max_turns)
+            });
             Ok(turns.unwrap_or_default())
         })
     }
