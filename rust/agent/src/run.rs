@@ -28,6 +28,8 @@ const WITHHELD_RESULT: &str =
     "[This tool result was too large for the model's context window and was withheld.]";
 const MIN_WITHHELD_RESULT_BYTES: usize = 4096;
 const MAX_WITHHELD_RESULTS: usize = 4;
+pub const INPUT_DROPPED: &str =
+    "the new input did not fit the model's context window and was not kept";
 pub const SKIPPED_FOR_STEERING: &str = "Skipped due to queued user message.";
 pub const CONTINUE_REQUEST: &str =
     "Your last reply was cut off at the output limit. Continue from exactly where it stopped.";
@@ -364,9 +366,16 @@ impl Looper {
             let Attempt {
                 assistant,
                 closed_without,
+                refusal,
                 usage: spent,
                 ..
             } = self.stream_turn(&history, &mut withheld);
+            let assistant = match refusal.filter(|reason| dropped_input(reason, &history)) {
+                Some(reason) => {
+                    self.content(StopReason::Error, &format!("{reason} ({INPUT_DROPPED})"))
+                }
+                None => assistant,
+            };
             turns += 1;
             add_usage(&mut usage, &spent);
             history.push(Message::Assistant(assistant.clone()));
@@ -859,6 +868,11 @@ fn add_usage(total: &mut Usage, spent: &Usage) {
     ] {
         *sum += part;
     }
+}
+
+fn dropped_input(reason: &str, history: &[Message]) -> bool {
+    classify(reason) == ErrorClass::ContextOverflow
+        && matches!(history.last(), Some(Message::User(_)))
 }
 
 fn withhold_largest(history: &[Message], withheld: &mut Vec<String>) -> bool {

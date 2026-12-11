@@ -15,6 +15,7 @@ from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 LIMIT = 6000
+NOT_KEPT = "(the new input did not fit the model's context window and was not kept)"
 WITHHELD = "[This tool result was too large for the model's context window and was withheld.]"
 
 
@@ -33,7 +34,8 @@ def provider(requests):
             tools = [t if isinstance(t, str) else json.dumps(t) for t in tools]
             requests.append({"tool_result_bytes": [len(t) for t in tools],
                              "withheld": sum(WITHHELD in t for t in tools)})
-            if sum(map(len, tools)) > LIMIT:
+            prompt = messages[-1].get("content") if messages[-1]["role"] == "user" else ""
+            if sum(map(len, tools)) > LIMIT or len(json.dumps(prompt)) > LIMIT:
                 self.send_response(400)
                 error = json.dumps({"error": {"message": "prompt is too long"}})
                 self.send_header("content-type", "application/json")
@@ -115,11 +117,15 @@ def main():
             until(lambda line: line.get("id") == 1 and "ok" in line)
             send("events", 2, {"session_id": "s"})
             until(lambda line: line.get("id") == 2 and "ok" in line)
-            message = {"role": "user", "content": [{"type": "text", "text": "read big.txt"}]}
-            send("submit", 3, {"session_id": "s", "request": envelope(
-                "session.message.submit.request", {"session_id": "s", "delivery": "auto", "messages": [message]})})
-            terminal = until(lambda line: line.get("envelope", {}).get("type", "").startswith("run.")
-                             and line["envelope"]["type"] in ("run.completed", "run.failed", "run.cancelled"))
+            def ask(number, text):
+                message = {"role": "user", "content": [{"type": "text", "text": text}]}
+                send("submit", number, {"session_id": "s", "request": envelope(
+                    "session.message.submit.request", {"session_id": "s", "delivery": "auto", "messages": [message]})})
+                return until(lambda line: line.get("envelope", {}).get("type", "")
+                             in ("run.completed", "run.failed", "run.cancelled"))
+
+            terminal = ask(3, "read big.txt")
+            refused = ask(4, "y" * (LIMIT + 1))
         finally:
             hub.kill()
             hub.wait()
@@ -128,10 +134,13 @@ def main():
     (output / "requests.json").write_text(json.dumps(requests, indent=1))
     text = json.dumps([line for line in seen if line.get("envelope", {}).get("type") in ("content.delta", "run.completed")])
     print(json.dumps({"terminal": terminal["envelope"]["type"], "requests": requests,
-                      "answered_recovered": "recovered" in text}))
+                      "answered_recovered": "recovered" in text,
+                      "oversized_prompt": refused["envelope"]["type"],
+                      "said_not_kept": NOT_KEPT in json.dumps(refused)}))
     assert terminal["envelope"]["type"] == "run.completed", terminal
-    assert [r["withheld"] for r in requests] == [0, 0, 1], requests
+    assert [r["withheld"] for r in requests][:3] == [0, 0, 1], requests
     assert "recovered" in text
+    assert refused["envelope"]["type"] == "run.failed" and NOT_KEPT in json.dumps(refused), refused
 
 
 if __name__ == "__main__":

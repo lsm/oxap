@@ -24,6 +24,6 @@ pub use provider_streamer::ProviderStreamer;
 pub use retry_delay::retry_delay;
 pub use run::{
     ApiKey, ArgsRewrite, Cancel, Config, NextModel, Notice, OutputMiddleware, Queue, Rewrite, Run,
-    Streamer, ThinkingBudgets, TurnRequest, CONTINUE_REQUEST, SKIPPED_FOR_STEERING,
+    Streamer, ThinkingBudgets, TurnRequest, CONTINUE_REQUEST, INPUT_DROPPED, SKIPPED_FOR_STEERING,
 };
 pub use summarizer::{compacted_history, Summarizer};

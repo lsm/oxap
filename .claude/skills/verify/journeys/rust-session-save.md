@@ -25,3 +25,10 @@ prompt. The provider, HOME and Keychain service are synthetic, and on macOS
 the hub runs under the same sandbox as `oxap-session-restart.md`. The Rust
 server does not save sessions yet, so this proves the file format,
 not a served Rust session or two writers appending at once.
+
+The recorder holds a user message until the run shows it was kept, as Zig's
+`Recorder.record` does. Run
+`(cd rust && cargo test -p oxap-adapter-oxap --test session saved::an_input_the_model_never_fit)`:
+an input whose reply ends with the loop's `(the new input did not fit the
+model's context window and was not kept)` is left out of the saved file, while
+a reply that only quotes that sentence, or any other failure, keeps it.
