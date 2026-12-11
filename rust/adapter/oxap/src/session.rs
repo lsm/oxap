@@ -211,7 +211,7 @@ struct Shared {
     agent: Config,
     tools: SessionTools,
     execute: Execute,
-    jobs: Jobs,
+    jobs: Arc<Jobs>,
     runtime: Runtime,
     journal: Journal,
     dropped: Cancel,
@@ -232,7 +232,7 @@ impl Session {
     ) -> Self {
         let runtime = host.runtime.clone();
         let model = agent.model.clone();
-        Self(Arc::new(Shared {
+        let shared = Arc::new(Shared {
             models: host.catalog(),
             own_provider: host.agent.model.provider.clone(),
             agent: Config {
@@ -245,7 +245,7 @@ impl Session {
             asks_input: settings.asks_input,
             asked,
             execute: host.execute.clone(),
-            jobs: Jobs::new(),
+            jobs: Arc::new(Jobs::new()),
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             state: Mutex::new(State {
@@ -257,7 +257,14 @@ impl Session {
                 updated_at_ms: runtime.now_ms(),
             }),
             runtime,
-        }))
+        });
+        let woken = Arc::downgrade(&shared);
+        shared.jobs.set_ready(Some(Arc::new(move || {
+            if let Some(shared) = woken.upgrade() {
+                shared.wake();
+            }
+        })));
+        Self(shared)
     }
 
     fn admit(&self, submit: SubmitRequest) -> Result<(MessageSubmitResponse, EventStream), Error> {
@@ -277,30 +284,11 @@ impl Session {
         let id: RunId = shared.runtime.new_id("run").into();
         let response = shared.admission(submit.request, id.clone(), model_id.clone(), &placement);
         let stream = shared.journal.follow(id.as_str(), 0);
-        state.runs.push(Run {
-            events: RunEvents::new(
-                shared.runtime.clone(),
-                shared.id.clone(),
-                id.clone(),
-                model_id,
-            )
-            .with_catalog(shared.tools.catalog.clone())
-            .with_provided(shared.tools.provided.clone())
-            .with_choice(choice.clone()),
-            model,
-            cancel: Cancel::new(),
-            answer: None,
-            settle: None,
-            choice,
-            guidance: Arc::default(),
-            admitted_steers: Vec::new(),
-            compaction: None,
-            id,
-            submit_id: submit.envelope_id,
-            prompt,
-            status: RunStatus::QUEUED,
-            sequence: 0,
-        });
+        let mut run = shared.queued(id, model, model_id, prompt);
+        run.events = run.events.with_choice(choice.clone());
+        run.choice = choice;
+        run.submit_id = submit.envelope_id;
+        state.runs.push(run);
         self.enqueue(&mut state, &placement);
         Ok((response, stream))
     }
@@ -402,6 +390,57 @@ impl Session {
 }
 
 impl Shared {
+    fn queued(&self, id: RunId, model: Model, model_id: String, prompt: String) -> Run {
+        Run {
+            events: RunEvents::new(self.runtime.clone(), self.id.clone(), id.clone(), model_id)
+                .with_catalog(self.tools.catalog.clone())
+                .with_provided(self.tools.provided.clone()),
+            model,
+            cancel: Cancel::new(),
+            answer: None,
+            settle: None,
+            choice: None,
+            guidance: Arc::default(),
+            admitted_steers: Vec::new(),
+            compaction: None,
+            id,
+            submit_id: EnvelopeId::default(),
+            prompt,
+            status: RunStatus::QUEUED,
+            sequence: 0,
+        }
+    }
+
+    fn admit_notice(&self, state: &mut State) {
+        if state.closed || self.dropped.is_cancelled() {
+            return;
+        }
+        let Some(notice) = self.jobs.take_notice() else {
+            return;
+        };
+        let id: RunId = self.runtime.new_id("run").into();
+        let (model, model_id) = (state.model.clone(), model_ref(&state.model));
+        let mut run = self.queued(id, model, model_id, notice.text);
+        run.events = run.events.with_task_trigger(notice.task_id);
+        let first_waiting = state.runs.iter().position(Run::queued);
+        state
+            .runs
+            .insert(first_waiting.unwrap_or(state.runs.len()), run);
+    }
+
+    fn wake(self: &Arc<Self>) {
+        let mut state = self.lock();
+        if state.busy() {
+            return;
+        }
+        self.admit_notice(&mut state);
+        let Some(started) = self.promote(&mut state) else {
+            return;
+        };
+        let shared = self.clone();
+        thread::spawn(move || shared.work(Some(started)));
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -752,6 +791,7 @@ impl Shared {
     fn settle(&self, turn: Turn, outcome: Outcome) -> Option<Turn> {
         let mut state = self.lock();
         self.end(&mut state, turn.index, outcome);
+        self.admit_notice(&mut state);
         self.promote(&mut state)
     }
 
@@ -830,6 +870,11 @@ impl Shared {
                 Err(_unmeasurable_on_this_model_leaves_the_run_uncompacted) => None,
             };
         }
+        let jobs = self.jobs.clone();
+        config.notice = Some(Arc::new(move || {
+            let notice = jobs.take_notice()?;
+            Some(LoopMessage::User(UserContent::Text(notice.text)))
+        }));
         let host = config.steering_messages.take();
         config.steering_messages = Some(run.events.steering(host, run.guidance.clone()));
         if let Some(choice) = choice.clone() {

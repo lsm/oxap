@@ -57,6 +57,7 @@ pub struct RunEvents {
     owners: Arc<Mutex<VecDeque<bool>>>,
     after_tool: bool,
     compaction_id: Option<CompactionId>,
+    trigger: Option<Trigger>,
 }
 
 impl RunEvents {
@@ -82,7 +83,17 @@ impl RunEvents {
             owners: Arc::default(),
             after_tool: false,
             compaction_id: None,
+            trigger: None,
         }
+    }
+
+    pub fn with_task_trigger(mut self, task_id: String) -> Self {
+        self.trigger = Some(Trigger {
+            kind: "background_task".into(),
+            task_id,
+            ..Trigger::default()
+        });
+        self
     }
 
     pub fn with_catalog(mut self, catalog: Arc<[ToolDefinition]>) -> Self {
@@ -137,7 +148,7 @@ impl RunEvents {
             status: RunStatus::RUNNING,
             model_id: self.model_id.clone(),
             started_at_ms: self.runtime.now_ms(),
-            trigger: None,
+            trigger: self.trigger.clone(),
         };
         self.event(EnvelopeType::RUN_STARTED, payload)
     }

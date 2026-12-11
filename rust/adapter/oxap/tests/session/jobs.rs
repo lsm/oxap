@@ -8,9 +8,14 @@ use super::shell::{alive, tool_texts, tooled, workspace};
 use super::*;
 
 fn background(root: &Path, command: &str) -> Turn {
-    let arguments = json!({"workspace_root": root, "command": command, "run_in_background": true});
+    shell_call("call-1", root, command, true)
+}
+
+fn shell_call(id: &str, root: &Path, command: &str, background: bool) -> Turn {
+    let arguments =
+        json!({"workspace_root": root, "command": command, "run_in_background": background});
     let call = ToolCall {
-        id: "call-1".into(),
+        id: id.into(),
         name: "Shell".into(),
         arguments: arguments.to_string(),
         thought_signature: None,
@@ -103,5 +108,75 @@ fn the_host_reads_a_background_task_output_and_cancels_it_once() {
     assert!(block_on(reader.task_output(task, None)).unwrap().ended);
     let unknown = block_on(canceller.cancel_task("job-9-000000000000".into()));
     assert!(matches!(unknown, Err(Error::InvalidSubmission)));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+fn task_of(answer: &str) -> String {
+    let task = answer["started background job ".len()..].split(';').next();
+    task.unwrap().to_owned()
+}
+
+fn woken(session: &dyn Session, first: &RunId) -> Vec<Envelope> {
+    let by = Instant::now() + WAIT;
+    let run = loop {
+        let state = block_on(session.state()).unwrap();
+        let settled = state.as_of.unwrap_or_default().settled;
+        let runs = settled.into_iter().map(|run| run.run_id);
+        if let Some(run) = runs.chain(state.active_run_id).find(|run| run != first) {
+            break run;
+        }
+        assert!(Instant::now() < by, "no run started");
+        thread::sleep(Duration::from_millis(10));
+    };
+    let (_, mut stream) = replay(session, Some(&run), 0).unwrap();
+    drain(&mut stream, WAIT)
+}
+
+#[test]
+fn a_background_job_ending_on_an_idle_session_starts_a_run_that_names_it() {
+    let root = workspace("jobs-woken");
+    let command = "while [ ! -e go ]; do sleep 0.05; done; echo finished";
+    let turns = vec![background(&root, command), answers("ok"), answers("noted")];
+    let (config, heard) = recorded(turns);
+    let adapter = tooled(config, &root);
+    let session = open(&adapter);
+    let first = run(&adapter, session.as_ref(), "hi", "submit-1");
+    let first = first.last().unwrap().run_id.clone().unwrap();
+    let task = task_of(&tool_texts(&heard.try_iter().last().unwrap()).remove(0));
+    fs::write(root.join("go"), "").unwrap();
+    let events = woken(session.as_ref(), &first);
+    assert_eq!(kinds(&events).first(), Some(&"run.started"));
+    assert_eq!(kinds(&events).last(), Some(&"run.completed"));
+    let trigger = &payload(&events[0])["trigger"];
+    assert_eq!(
+        trigger,
+        &json!({"kind": "background_task", "task_id": task})
+    );
+    let told = said(&heard.recv_timeout(WAIT).unwrap());
+    let notice = told.last().unwrap();
+    assert!(notice.starts_with("user: [SYSTEM NOTIFICATION"), "{told:?}");
+    assert!(notice.contains(&format!("Background job {task} exited with code 0")));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_background_job_ending_during_a_run_reaches_its_next_request_and_starts_no_run() {
+    let root = workspace("jobs-folded");
+    let turns = vec![
+        background(&root, "echo early"),
+        shell_call("call-2", &root, "sleep 1", false),
+        answers("ok"),
+    ];
+    let (config, heard) = recorded(turns);
+    let adapter = tooled(config, &root);
+    let session = open(&adapter);
+    let events = run(&adapter, session.as_ref(), "hi", "submit-1");
+    assert_eq!(kinds(&events).last(), Some(&"run.completed"));
+    let told = said(&heard.try_iter().last().unwrap());
+    let notice = told.last().unwrap();
+    assert!(notice.starts_with("user: [SYSTEM NOTIFICATION"), "{told:?}");
+    thread::sleep(Duration::from_millis(200));
+    let state = block_on(session.state()).unwrap();
+    assert_eq!(state.as_of.unwrap_or_default().settled.len(), 1);
     fs::remove_dir_all(&root).unwrap();
 }

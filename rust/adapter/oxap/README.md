@@ -224,9 +224,16 @@ character is refused, and a running job's split character waits for its last
 byte. `session.task.cancel` ends a running job and what it started, answering
 `requested`, or `already_ended` for a job that had ended.
 
+A job that ends, or writes a line its `ShellJob` `wake_on` rule matches, tells
+the model, as Zig does. During a run the notice joins the run's next model
+request. On an idle session it starts a run of its own, ahead of any queued
+run, whose prompt is the notice and whose `run.started` carries the trigger
+`{"kind": "background_task", "task_id": ...}`. A job the model or the host
+killed tells nothing. The hub learns of that run only from the session's state:
+a host finds it among the settled or active runs and follows it by `run_id`.
+
 Not connected yet, and not advertised: session task events and tasks in
-session state, a run a finished job starts (a `ShellJob` `wake_on` rule is
-kept but wakes nothing), and reopening a saved session.
+session state, and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:
