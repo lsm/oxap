@@ -13,7 +13,7 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-adapter-oxap --test session settings::)
 ```
 
-Require eight passing tests. They must show that:
+Require nine passing tests. They must show that:
 
 - the probe advertises `session.reasoning` as native with the modes
   `session_open` and `session_live`;
@@ -26,6 +26,9 @@ Require eight passing tests. They must show that:
 - malformed metadata is ignored and leaves the defaults;
 - under `auto`, a reply cut off at the limit is retried with the model's own
   limit, as in Zig; under a token count it is not;
+- a `context_window` of 10000 sends an output limit between 8000 and 8976, the
+  room the prompt leaves, one of 1000 sends 1024, and one of 1000000 leaves
+  32768, as Zig's `outputLimit` does;
 - an open whose `reasoning_level` is `minimal`, `ultra` or unknown is refused
   naming `session.reasoning` and the field `reasoning_level`;
 - `session.settings.update` answers with the new level and the previous one, the
