@@ -185,9 +185,9 @@ The repository's Rust server, `oxap-rust-hub serve --config F`, reads the same
 document in JSON or, for a `.yaml` or `.yml` file, the same strict YAML subset,
 with the same refusals at the same line and column, and serves its Agent section on any of the three Agent
 bindings. A file without a service section is still read as an adapter
-registry; a YAML file is always a service document. It never parks a session and saves no built-in loop sessions. It
+registry; a YAML file is always a service document. It never parks a session, and saves built-in loop sessions as `oxap serve` does. It
 answers `unavailable` and exits 1 before listening or writing state for a
-Provider section, a nonzero `park_after`, `save_sessions: true`,
+Provider section, a nonzero `park_after`,
 `session_tool_sources`, an entry's `model_provider` or `model_endpoint`, and a
 tool source's `auth` or `headers`. Like the other two trees, it locks the
 session history and refuses one another hub holds.

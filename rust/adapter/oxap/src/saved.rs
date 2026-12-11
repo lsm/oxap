@@ -2,6 +2,9 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+use std::thread;
+
+use crossbeam_channel::{bounded, SendError, Sender};
 
 use oxap_agent::{compacted_history, Compaction, Event, Termination};
 use oxap_provider::{
@@ -14,6 +17,49 @@ type Fields = Vec<(&'static str, Value)>;
 
 const PAYLOAD_BUDGET: usize = 4 * 1024 * 1024;
 const UNBUDGETED: [&str; 5] = ["type", "role", "stop_reason", "outcome", "reason"];
+
+type Queued = Box<dyn FnOnce() + Send>;
+
+#[derive(Clone)]
+pub(crate) struct Store {
+    pub(crate) dir: PathBuf,
+    writes: Sender<Queued>,
+}
+
+impl Store {
+    pub(crate) fn new(dir: PathBuf) -> Self {
+        let (writes, queued) = bounded::<Queued>(256);
+        let writer = thread::Builder::new().name("oxap-session-store".into());
+        let _written_inline_without_one =
+            writer.spawn(move || queued.iter().for_each(|write| write()));
+        Self { dir, writes }
+    }
+
+    pub(crate) fn write(&self, write: impl FnOnce() + Send + 'static) {
+        if let Err(SendError(write)) = self.writes.send(Box::new(write)) {
+            write();
+        }
+    }
+
+    pub(crate) fn flush(&self) {
+        let (done, written) = bounded(1);
+        self.write(move || {
+            let _or_the_flusher_is_gone = done.send(());
+        });
+        let _or_the_writer_is_gone = written.recv();
+    }
+}
+
+pub(crate) fn kept(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::MessageEnd { .. }
+            | Event::TurnEnd(_)
+            | Event::CompactionEnd(Compaction::Completed { .. })
+            | Event::AgentEnd(_)
+            | Event::RunFailed(_)
+    )
+}
 
 pub(crate) struct Recorder {
     dir: PathBuf,

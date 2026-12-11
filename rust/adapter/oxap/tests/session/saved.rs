@@ -27,6 +27,7 @@ fn a_saved_session_appends_each_message_once_in_the_record_shape_zig_reads() {
     run(&adapter, session.as_ref(), "read it", "submit-1");
     run(&adapter, session.as_ref(), "once more", "submit-2");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let first =
         r#"{"metadata":{"session_id":"session-1","model":"m","provider":"local","last_active":"#;
@@ -121,6 +122,7 @@ fn a_compaction_is_saved_where_zig_looks_for_it_and_counts_no_transcript() {
     let session = block_on(adapter.open(opening)).unwrap();
     run(&adapter, session.as_ref(), "use the tool", "submit-1");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let marker = r#""event":{"type":"compaction_end","outcome":"completed","in_run":true,"text":"This conversation was compacted."#;
     let at = text.find(marker).unwrap_or_else(|| panic!("{text}"));
@@ -140,6 +142,7 @@ fn a_record_over_zigs_budget_is_left_out_and_later_ones_are_saved() {
     run(&adapter, session.as_ref(), &"x".repeat(400_000), "submit-1");
     run(&adapter, session.as_ref(), "short", "submit-2");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let saved: Vec<Value> = text
         .lines()
@@ -176,6 +179,7 @@ fn a_session_id_that_is_not_a_file_name_saves_nothing() {
     };
     let (_, mut stream) = submit(session.as_ref(), request, "submit-1").unwrap();
     drain(&mut stream, WAIT);
+    block_on(session.close()).unwrap();
     assert!(!store.join("escaped.jsonl").exists());
     assert_eq!(std::fs::read_dir(store.join("nested")).unwrap().count(), 0);
 }
@@ -208,6 +212,7 @@ fn a_model_switched_within_a_run_is_saved_with_the_reply_it_wrote() {
     let session = open(&adapter);
     run(&adapter, session.as_ref(), "read it", "submit-1");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let authors: Vec<Value> = text
         .lines()
@@ -238,6 +243,7 @@ fn an_index_is_staged_in_a_file_of_its_own_and_never_through_one_left_in_the_sto
     let session = open(&adapter);
     run(&adapter, session.as_ref(), "hi", "submit-1");
 
+    block_on(session.close()).unwrap();
     assert_eq!(std::fs::read_to_string(&outside).unwrap(), "left alone");
     std::fs::remove_file(&outside).unwrap();
     assert_eq!(index(&store)["model"], "m");
@@ -258,6 +264,7 @@ fn an_index_that_cannot_be_read_is_left_as_it_is_and_messages_are_still_saved() 
     let session = open(&adapter);
     run(&adapter, session.as_ref(), "hi", "submit-1");
 
+    block_on(session.close()).unwrap();
     let index = std::fs::read_to_string(store.join("session-1.meta.json")).unwrap();
     assert_eq!(index, "{\"title\":");
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
@@ -271,6 +278,7 @@ fn a_run_whose_loop_dies_is_saved_as_ended_in_error() {
     let session = open(&adapter);
     run(&adapter, session.as_ref(), "read it", "submit-1");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let last: Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
     assert_eq!(said(&last), r#"agent_end: "error""#, "{text}");
@@ -286,6 +294,7 @@ fn a_record_is_kept_or_left_out_at_the_same_size_zig_keeps_or_leaves_it() {
     run(&adapter, session.as_ref(), &at_budget, "submit-1");
     run(&adapter, session.as_ref(), &"x".repeat(349_512), "submit-2");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let saved: Vec<Value> = text
         .lines()
@@ -324,6 +333,7 @@ fn a_requested_compaction_is_saved_as_zig_saves_one_outside_a_run() {
     drain(&mut stream, WAIT);
     run(&adapter, session.as_ref(), "and now", "submit-2");
 
+    block_on(session.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     let marker = r#""event":{"type":"compaction_end","outcome":"completed","text":"This conversation was compacted."#;
     let at = text.find(marker).unwrap_or_else(|| panic!("{text}"));
@@ -340,4 +350,20 @@ fn a_requested_compaction_is_saved_as_zig_saves_one_outside_a_run() {
         after,
         [r#"user: "and now""#, r#"assistant: "again""#, ended]
     );
+}
+
+#[test]
+fn a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go() {
+    let store = store("saved-held");
+    std::fs::create_dir_all(&store).unwrap();
+    let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
+    held.lock().unwrap();
+    let adapter = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "go", "submit-1");
+    held.unlock().unwrap();
+
+    block_on(session.close()).unwrap();
+    let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+    assert_eq!(text.lines().count(), 3, "{text}");
 }

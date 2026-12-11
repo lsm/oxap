@@ -22,5 +22,5 @@ pub use projection::RunEvents;
 pub use session::model_ref;
 
 pub const ENDPOINT_ID: &str = "oxap.agent";
-pub const CAPABILITY_REVISION: &str = "oxap-agent-rust-v8";
+pub const CAPABILITY_REVISION: &str = "oxap-agent-rust-v9";
 pub const NATIVE_SOURCE: &str = "oxap";

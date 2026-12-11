@@ -80,7 +80,7 @@ pub struct Adapter {
     workspace_root: String,
     permission_mode: PermissionMode,
     permission_store: Option<PathBuf>,
-    pub(crate) session_store: Option<PathBuf>,
+    pub(crate) session_store: Option<saved::Store>,
     reach: Reach,
 }
 
@@ -128,7 +128,7 @@ impl Adapter {
     }
 
     pub fn with_session_store(mut self, store: impl Into<PathBuf>) -> Self {
-        self.session_store = Some(store.into());
+        self.session_store = Some(saved::Store::new(store.into()));
         self
     }
 
@@ -181,10 +181,13 @@ impl AdapterContract for Adapter {
         Box::pin(async move {
             admit(&request, self.session_store.is_some())?;
             let saved = match (&self.session_store, request.reopen) {
-                (Some(store), true) => match saved::load(store, request.session_id.as_str()) {
-                    Ok(Some(history)) => Some(history),
-                    _ => return Err(Error::UnknownSession(request.session_id)),
-                },
+                (Some(store), true) => {
+                    store.flush();
+                    match saved::load(&store.dir, request.session_id.as_str()) {
+                        Ok(Some(history)) => Some(history),
+                        _ => return Err(Error::UnknownSession(request.session_id)),
+                    }
+                }
                 _ => None,
             };
             let mut settings = Settings::opened(&self.agent, &request)?;

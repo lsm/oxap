@@ -32,6 +32,7 @@ fn main() -> ExitCode {
     };
     let mut stdio = agent;
     let mut history = None;
+    let mut sessions = None;
     let mut backend = "memory".to_owned();
     let mut config = None;
     let mut addr = None;
@@ -91,6 +92,18 @@ fn main() -> ExitCode {
             (_, Some(path)) => Some(path.clone()),
             _ => home().map(|home| format!("{home}/.oxap/sessions.jsonl")),
         };
+        sessions = match (&service.binding, service.save_sessions, home()) {
+            (Binding::Raw { .. }, ..) | (_, Some(false), _) => None,
+            (_, _, Some(home)) => Some(Path::new(&home).join(".oxap/sessions")),
+            (_, Some(true), None) => {
+                eprintln!("oxap-rust-hub: cannot open the oxap session store: HOME is not set");
+                return ExitCode::FAILURE;
+            }
+            (_, None, None) => {
+                eprintln!("oxap-rust-hub: HOME is not set, so served sessions are not saved");
+                None
+            }
+        };
         match &service.binding {
             Binding::Raw { adapter } => {
                 agent = true;
@@ -103,6 +116,7 @@ fn main() -> ExitCode {
     let history = history.filter(|path| !path.is_empty());
     let registry_options = RegistryOptions {
         ids: history.is_some().then(tagged_ids),
+        sessions,
     };
     let environ = |name: &str| std::env::var(name).ok();
     let registry = match (service, config) {

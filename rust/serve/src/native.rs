@@ -13,6 +13,7 @@ pub(crate) fn adapter(
     _: &[String],
     _: Option<&Value>,
     _: Option<String>,
+    _: Option<std::path::PathBuf>,
     _: Runtime,
 ) -> Result<Arc<dyn Adapter>, String> {
     Err("unavailable: the native Rust agent loop needs a Unix host".into())
@@ -25,6 +26,7 @@ pub(crate) fn adapter(
     environment: &[String],
     tool_sources: Option<&Value>,
     home: Option<String>,
+    sessions: Option<std::path::PathBuf>,
     runtime: Runtime,
 ) -> Result<Arc<dyn Adapter>, String> {
     use oxap_agent::{Config, ProviderStreamer};
@@ -95,6 +97,9 @@ pub(crate) fn adapter(
     .with_remote_sources(remotes.collect());
     if let Some(home) = home.filter(|home| !home.is_empty()) {
         adapter = adapter.with_permission_store(permission::home_permissions_path(home.as_ref()));
+    }
+    if let Some(sessions) = sessions {
+        adapter = adapter.with_session_store(sessions);
     }
     Ok(Arc::new(adapter))
 }

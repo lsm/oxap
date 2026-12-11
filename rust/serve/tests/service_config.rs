@@ -80,7 +80,6 @@ fn a_document_the_shared_rules_refuse_exits_before_serving() {
 fn a_document_this_server_cannot_serve_is_unavailable_before_serving() {
     for (member, value) in [
         ("park_after", json!(1)),
-        ("save_sessions", json!(true)),
         ("session_tool_sources", json!("grants")),
     ] {
         let mut config = json!({"agent": {"stdio": "multi_session", "session_history": "h"}});
@@ -419,7 +418,7 @@ fn turn(request: &Value) -> String {
         let call = json!({"index": 0, "id": "call-shell", "type": "function",
                           "function": {"name": "Shell", "arguments": arguments.to_string()}});
         (json!({"tool_calls": [call]}), "tool_calls")
-    } else if answered || request.to_string().contains("was compacted") {
+    } else if answered || asked.contains("remember") || asked.contains("was compacted") {
         (json!({"content": "done"}), "stop")
     } else if request["tools"].to_string().contains("lookup") {
         (
@@ -1212,6 +1211,79 @@ fn a_served_native_session_compacts_on_request_in_a_run_of_its_own() {
         completed["final_response"]["content"], "done",
         "{completed}"
     );
+}
+
+#[test]
+fn a_served_native_session_is_saved_and_reopens_on_a_restarted_server() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, seen) = peers();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}},
+    }});
+    let start = |opening: Value| {
+        let mut command = server(home.path(), &config, &[]);
+        command
+            .env("OPENAI_API_KEY", "fixture")
+            .env("OPENAI_BASE_URL", &base);
+        let mut served = Served::start(command);
+        let opening = envelope("session.open.request", opening);
+        served.ask("open", json!({"adapter": "native", "request": opening}));
+        served.ask("events", json!({"session_id": "s"}));
+        served
+    };
+    let prompt = |served: &mut Served, text: &str| {
+        let message = json!({"role": "user", "content": [{"type": "text", "text": text}]});
+        let asked = json!({"session_id": "s", "delivery": "auto", "messages": [message]});
+        let submit = envelope("session.message.submit.request", asked);
+        served.send("submit", json!({"session_id": "s", "request": submit}));
+        served.until(|line| line["envelope"]["type"] == "run.completed");
+    };
+    let mut served = start(json!({"session_id": "s"}));
+    prompt(&mut served, "remember the first");
+    served.ask("close", json!({"session_id": "s"}));
+    drop(served);
+    let saved = std::fs::read_to_string(home.path().join(".oxap/sessions/s.jsonl")).unwrap();
+    assert!(
+        saved.contains(r#""type":"message_end","role":"user""#),
+        "{saved}"
+    );
+    assert!(home.path().join(".oxap/sessions/s.meta.json").exists());
+
+    let mut served = start(json!({"session_id": "s", "reopen": true}));
+    prompt(&mut served, "remember the second");
+    let asked = seen
+        .try_iter()
+        .filter(|(asked, _)| asked == "POST /v1/chat/completions");
+    let told = asked.last().unwrap().1["messages"].to_string();
+    let said = ["remember the first", "done", "remember the second"].map(|text| told.find(text));
+    assert!(
+        said.iter().all(Option::is_some) && said.is_sorted(),
+        "{told}"
+    );
+}
+
+#[test]
+fn without_a_home_sessions_go_unsaved_unless_the_document_asks_for_saving() {
+    let home = tempfile::tempdir().unwrap();
+    for (save, code, said) in [
+        (None, 0, "HOME is not set, so served sessions are not saved"),
+        (
+            Some(true),
+            1,
+            "cannot open the oxap session store: HOME is not set",
+        ),
+    ] {
+        let mut config = json!({"agent": {"stdio": "multi_session", "adapters": {"memory": {}}}});
+        if let Some(save) = save {
+            config["agent"]["save_sessions"] = json!(save);
+        }
+        let mut command = server(home.path(), &config, &[]);
+        let output = command.env_remove("HOME").output().unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(code), "{stderr}");
+        assert!(stderr.contains(said), "{stderr}");
+    }
 }
 
 fn provider() -> (String, Receiver<String>) {

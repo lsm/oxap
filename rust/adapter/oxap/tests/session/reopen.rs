@@ -52,6 +52,7 @@ fn a_reopened_session_asks_the_model_with_the_history_it_saved_and_saves_it_once
             "user: once more"
         ]
     );
+    block_on(reopened.close()).unwrap();
     let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     assert_eq!(text.matches(r#""text":"read it""#).count(), 1, "{text}");
     assert_eq!(text.matches(r#""text":"once more""#).count(), 1, "{text}");

@@ -845,7 +845,7 @@ restart. It refuses `withdraw_held` with `invalid_request`, naming the first
 id, before the backend opens. Zig: `a reopen withdrawing a prompt the endpoint does not hold is
 refused naming it before the backend opens`.
 
-`oxap serve` (Zig only) saves each
+`oxap serve` saves each
 session of an `oxap` entry by default the way the terminal UI saves its own, under
 `~/.oxap/sessions`, and load it back when the session is reopened, so such a
 session outlives the hub process and advertises `session.open.reopen`. Such a
@@ -860,6 +860,14 @@ hub's memory as before. Pinned by `a served oxap session's events are saved,
 read back without adopting it, and load back as its conversation once the store
 is opened again` and `a native read is offered only with a history reader, and
 reads each saved user message and the last reply before the next`.
+
+`oxap-rust-hub serve --config` saves and reopens an `oxap` session on the same
+setting, store and defaults, and refuses or reports a missing `HOME` the same
+way. It differs in three ways, recorded here rather than closed: its session
+reports no native id, `work.read` reads it from the hub's memory and not from
+the saved transcript, and its writer appends each record as it comes rather
+than in batches. Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`
+and `a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go`.
 
 The served-session recorder copies event payloads and metadata into a bounded
 256-item queue. One writer consumes up to 64 queued items at a time. A full

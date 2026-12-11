@@ -212,7 +212,7 @@ lists it there, which the shared validator reports as
 `session_state_mismatch`.
 An idle session with no history, or one already compacted, refuses it, as do
 `steer` delivery and `continue`. Unlike Zig, no transcript of the compacted
-history is saved, since Rust has no session store yet.
+history is saved, since the Rust store writes no transcript file.
 
 A session owns its background `Shell` jobs: a `Shell` call with
 `run_in_background` starts a job that outlives the call, `ShellJob` reports or
@@ -239,7 +239,12 @@ completed compaction (offset only; no transcript is written, so `compactions`
 stays at zero) and the end of each run. Messages a run re-sends from the
 session's history are not saved again. As in Zig, a record whose text exceeds
 Zig's 4 MiB budget is left out, and a session id that is not a plain file name
-saves nothing. The server does not wire it yet.
+saves nothing. Records are written on a writer thread of the store's own, through
+a queue of 256 that holds a run back only when full, so a slow or locked file
+never stalls the loop; a reopen and a session's close wait for the records
+queued before them. `oxap-rust-hub serve --config` gives each `oxap` entry the
+store `~/.oxap/sessions` on a multi-session binding unless `agent.save_sessions`
+is false, as Zig does.
 
 Each job is a `command` task, as Zig reports it (`session.tasks`). Once the
 `Shell` call that started it returns, the session publishes
