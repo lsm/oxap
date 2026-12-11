@@ -482,12 +482,12 @@ const ServedSessions = struct {
         self.flush();
         self.recorders_mutex.lockUncancelable(hubIo());
         defer self.recorders_mutex.unlock(hubIo());
+        try self.store.beginConversation(session_id);
         if (self.store.loadIndex(session_id)) |held| {
             var index = held;
             index.deinit(self.store.allocator);
             return;
         } else |_| {}
-        try self.store.beginConversation(session_id);
         try self.store.saveIndex(.{
             .session_id = @constCast(session_id),
             .model = @constCast(if (model) |held| held.id else ""),
@@ -7912,7 +7912,7 @@ test "validate names the code of a refusal whose pack id is longer than any fixe
     try std.testing.expect(std.mem.indexOf(u8, short_run.judged, "\"valid\": true") == null);
 }
 
-test "a served oxap session that never ran loads back empty and unlisted, one that lost its transcript or was never opened does not load, and opening a saved one again keeps its index" {
+test "a served oxap session that never ran loads back empty and unlisted, one that lost its transcript or was never opened does not load until it is opened again, and opening a saved one again keeps its index" {
     const allocator = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -7940,6 +7940,8 @@ test "a served oxap session that never ran loads back empty and unlisted, one th
     try std.testing.expectEqual(@as(u64, 42), kept.compaction_offset);
     try tmp.dir.deleteFile(std.testing.io, "idle-session.jsonl");
     try std.testing.expectError(error.FileNotFound, ServedSessions.load(&saved, live.allocator(), "idle-session"));
+    try ServedSessions.opened(&saved, "idle-session", model);
+    try std.testing.expectEqual(@as(usize, 0), (try ServedSessions.load(&saved, live.allocator(), "idle-session")).?.len);
     try ServedSessions.opened(&saved, "ran-later", model);
     try std.testing.expectEqual(@as(usize, 0), (try ServedSessions.load(&saved, live.allocator(), "ran-later")).?.len);
     const OwnedText = @FieldType(@FieldType(tui_app.SessionEvent, "text_delta"), "delta");

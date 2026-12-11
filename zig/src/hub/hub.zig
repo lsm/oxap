@@ -2703,7 +2703,10 @@ pub const Hub = struct {
         const store = self.bindings orelse return;
         var scratch = std.heap.ArenaAllocator.init(self.allocator);
         defer scratch.deinit();
-        const policy: ?binding.CompactionPolicy = if (bound.compaction_policy.len == 0) null else std.json.parseFromSliceLeaky(binding.CompactionPolicy, scratch.allocator(), bound.compaction_policy, .{ .ignore_unknown_fields = true }) catch null;
+        const policy: ?binding.CompactionPolicy = if (bound.compaction_policy.len == 0) null else std.json.parseFromSliceLeaky(binding.CompactionPolicy, scratch.allocator(), bound.compaction_policy, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => null,
+        };
         return store.append(.{ .action = action, .time_ms = time_ms, .record = .{
             .session_id = bound.session_id,
             .adapter = bound.adapter_name,
