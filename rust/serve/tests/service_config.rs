@@ -537,3 +537,77 @@ fn a_served_native_session_lists_the_served_catalog_and_opens_on_the_model_it_na
     assert_eq!(refused["ok"], false, "{refused}");
     assert!(refused.to_string().contains("elsewhere"), "{refused}");
 }
+
+fn provider() -> (String, Receiver<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (sender, seen) = channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut head, mut line) = (String::new(), String::new());
+            while reader.read_line(&mut line).unwrap() > 2 {
+                head.push_str(&line.to_ascii_lowercase());
+                line.clear();
+            }
+            let delta = json!({"choices": [{"delta": {"content": "done"}}]});
+            let stop = json!({"choices": [{"delta": {}, "finish_reason": "stop"}]});
+            let reply = format!("data: {delta}\n\ndata: {stop}\n\ndata: [DONE]\n\n");
+            sender.send(head).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\
+                 content-length: {}\r\n\r\n{reply}",
+                reply.len()
+            )
+            .unwrap();
+        }
+    });
+    (base, seen)
+}
+
+#[test]
+fn a_served_native_session_runs_on_a_custom_provider_from_the_home_provider_file() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, seen) = provider();
+    let declared = json!({"providers": [{
+        "id": "gateway", "base_url": format!("{base}/v1/"),
+        "auth": {"env": "GATEWAY_KEY"}, "headers": {"X-Tenant": {"env": "TENANT"}},
+        "models": [{"id": "local", "name": "Local Model"}],
+    }]});
+    std::fs::create_dir(home.path().join(".oxap")).unwrap();
+    let file = home.path().join(".oxap/providers.json");
+    std::fs::write(file, declared.to_string()).unwrap();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "gateway/openai-completions@local"}},
+    }});
+    let mut command = server(home.path(), &config, &[]);
+    command
+        .env("GATEWAY_KEY", "fixture-gateway-key")
+        .env("TENANT", "acme");
+    let mut served = Served::start(command);
+    let opening = envelope("session.open.request", json!({"session_id": "s"}));
+    served.ask("open", json!({"adapter": "native", "request": opening}));
+    let opted = json!({"session_id": "s", "allow_degraded_features": ["models.list"]});
+    let listed = served.ask("models", opted)["payload"].clone();
+    let mut models = listed["models"].as_array().unwrap().iter();
+    let local = models.find(|model| model["id"] == "gateway/openai-completions@local");
+    assert_eq!(local.unwrap()["display_name"], "Local Model", "{listed}");
+
+    served.ask("events", json!({"session_id": "s"}));
+    let message = json!({"role": "user", "content": [{"type": "text", "text": "go"}]});
+    let submit = envelope(
+        "session.message.submit.request",
+        json!({"session_id": "s", "delivery": "auto", "messages": [message]}),
+    );
+    served.send("submit", json!({"session_id": "s", "request": submit}));
+    let events = served.until(|line| line["envelope"]["type"] == "run.completed");
+    let head = seen.recv_timeout(WAIT).unwrap();
+    assert!(head.starts_with("post /v1/chat/completions "), "{head}");
+    assert!(head.contains("authorization: bearer fixture-gateway-key\r\n"));
+    assert!(head.contains("x-tenant: acme\r\n"), "{head}");
+    let said = serde_json::to_string(&events).unwrap();
+    assert!(!said.contains("fixture-gateway-key"));
+}
