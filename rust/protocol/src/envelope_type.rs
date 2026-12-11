@@ -24,6 +24,8 @@ vocabulary!(EnvelopeType {
     SESSION_STATE_REQUEST = "session.state.request",
     SESSION_STATE_RESPONSE = "session.state.response",
     SESSION_STATE_UPDATED = "session.state.updated",
+    SESSION_TASK_STARTED = "session.task.started",
+    SESSION_TASK_ENDED = "session.task.ended",
     SESSION_LIST_REQUEST = "session.list.request",
     SESSION_LIST_RESPONSE = "session.list.response",
     TRANSCRIPT_LOAD_REQUEST = "transcript.load.request",

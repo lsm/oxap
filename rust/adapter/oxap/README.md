@@ -241,8 +241,15 @@ session's history are not saved again. As in Zig, a record whose text exceeds
 Zig's 4 MiB budget is left out, and a session id that is not a plain file name
 saves nothing. The server does not wire it yet.
 
-Not connected yet, and not advertised: session task events and tasks in
-session state, and reopening a saved session.
+Each job is a `command` task, as Zig reports it (`session.tasks`). Once the
+`Shell` call that started it returns, the session publishes
+`session.task.started` with the run and call; when the job ends, by finishing,
+expiring, a host's cancel or the session's close, it publishes
+`session.task.ended` with its status and cause, before the run its notice
+starts. Session state lists every task, running ones last, keeping at most 256
+ended ones and setting `tasks_truncated` past that.
+
+Not connected yet, and not advertised: reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:
