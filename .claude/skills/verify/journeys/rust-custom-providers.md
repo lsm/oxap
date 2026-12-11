@@ -3,19 +3,22 @@
 The Rust server reads `~/.oxap/providers.json` as Zig's
 `zig/src/custom_providers.zig` does and serves each declared provider's models.
 The end-to-end test starts the real `oxap-rust-hub serve --config` against a
-loopback fake provider; it needs no credential and no network. Adding or
-deleting a provider from the command line is not ported yet.
+loopback fake provider; it needs no credential and no network. Adding and
+deleting a provider are library functions in `oxap_provider::custom`; the Rust
+tree has no `/provider` command, so the served test edits the file through
+them.
 
 Run from the repository root:
 
 ```sh
 (cd rust && cargo test -p oxap-provider --test custom)
 (cd rust && cargo test -p oxap-serve --test service_config custom_provider)
+(cd rust && cargo test -p oxap-serve --test service_config file_editor)
 (cd rust && cargo test -p oxap-serve --test service_config overrid)
 (cd rust && cargo test -p oxap-inference-serve --test send overridden_address)
 ```
 
-Require fifteen passing tests. They must show that:
+Require twenty passing tests. They must show that:
 
 - every refusal Zig's loader makes is made, with the same reason, and refuses
   the whole file: a missing or malformed id, a catalogued id or credential
@@ -57,7 +60,17 @@ Require fifteen passing tests. They must show that:
   an `openai-codex` override lists the models it names;
 - a stored `anthropic` login reaches an overridden address only when the
   override says `forwards_credential: true`, and is otherwise refused before
-  any request.
+  any request;
+- adding a provider writes it after the rows the file already holds, keeping
+  its overrides, and refuses with the loader's reason what the loader would
+  refuse, leaving the file as it was; deleting drops only that provider's row
+  and refuses an id the file does not declare; both refuse without a `HOME` and
+  leave the file readable only by its owner (0600), as Zig writes it;
+- a served session on a file where one provider was added and another deleted
+  lists and runs only the one kept.
+
+To see editing bite, make `delete_provider` skip its `replace`: the served
+file-editor test must list the deleted provider's models.
 
 To see discovery bite, make `custom_listing` in
 `rust/provider/src/discovery.rs` return `None`: the listing test must fail.

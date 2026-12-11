@@ -7,6 +7,8 @@ use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
+use oxap_provider::custom::{add_provider, delete_provider, NewAuth, NewProvider};
+use oxap_provider_catalog::{Catalog, EnvironmentValue};
 use serde_json::{json, Value};
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -871,6 +873,15 @@ fn provider_turn(
 ) -> (Vec<String>, Value, String) {
     std::fs::create_dir_all(home.join(".oxap")).unwrap();
     std::fs::write(home.join(".oxap/providers.json"), file.to_string()).unwrap();
+    served_turn(home, seen, model, environment)
+}
+
+fn served_turn(
+    home: &Path,
+    seen: &Receiver<String>,
+    model: &str,
+    environment: &[(&str, &str)],
+) -> (Vec<String>, Value, String) {
     let config = json!({"agent": {
         "stdio": "multi_session",
         "adapters": {"native": {"type": "oxap", "model": model}},
@@ -986,6 +997,43 @@ fn a_served_native_session_runs_on_a_custom_provider_from_the_home_provider_file
     assert!(head.contains("authorization: bearer fixture-gateway-key\r\n"));
     assert!(head.contains("x-tenant: acme\r\n"), "{head}");
     assert!(!said.contains("fixture-gateway-key"));
+}
+
+#[test]
+fn a_provider_added_and_another_deleted_through_the_file_editor_serve_only_the_one_kept() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, seen) = provider();
+    let environment = [EnvironmentValue::new("HOME", home.path().to_str().unwrap())];
+    let catalog = Catalog::embedded();
+    for id in ["gateway", "spare"] {
+        let base_url = format!("{base}/v1");
+        let auth = NewAuth::Env("GATEWAY_KEY");
+        let new = NewProvider {
+            id,
+            base_url: &base_url,
+            api: None,
+            auth,
+        };
+        add_provider(&new, catalog, &environment).unwrap();
+    }
+    delete_provider("spare", catalog, &environment).unwrap();
+    let keyed = [("GATEWAY_KEY", "fixture-gateway-key")];
+    let model = "gateway/openai-completions@local";
+    let (heads, listed, said) = served_turn(home.path(), &seen, model, &keyed);
+    let models = listed["models"].as_array().unwrap().iter();
+    let mut ids: Vec<_> = models.filter_map(|model| model["id"].as_str()).collect();
+    ids.retain(|id| id.starts_with("gateway/") || id.starts_with("spare/"));
+    assert_eq!(
+        ids,
+        [
+            "gateway/openai-completions@local",
+            "gateway/openai-completions@other"
+        ]
+    );
+    let head = heads.last().unwrap();
+    assert!(head.starts_with("post /v1/chat/completions "), "{head}");
+    assert!(head.contains("authorization: bearer fixture-gateway-key\r\n"));
+    assert!(said.contains("run.completed") && !said.contains("fixture-gateway-key"));
 }
 
 #[test]
