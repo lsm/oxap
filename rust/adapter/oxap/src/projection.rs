@@ -24,10 +24,12 @@ pub struct RunEvents {
     catalog: Arc<[ToolDefinition]>,
     message_id: Option<MessageId>,
     open_call: Option<ToolCall>,
+    cancelling: bool,
     open_request: Option<PermissionRequestedPayload>,
     sequence: u64,
     spent: LoopUsage,
     context_tokens: u64,
+    choice: Option<ToolChoice>,
 }
 
 impl RunEvents {
@@ -40,15 +42,22 @@ impl RunEvents {
             catalog: Arc::default(),
             message_id: None,
             open_call: None,
+            cancelling: false,
             open_request: None,
             sequence: 0,
             spent: LoopUsage::default(),
             context_tokens: 0,
+            choice: None,
         }
     }
 
     pub fn with_catalog(mut self, catalog: Arc<[ToolDefinition]>) -> Self {
         self.catalog = catalog;
+        self
+    }
+
+    pub(crate) fn with_choice(mut self, choice: Option<ToolChoice>) -> Self {
+        self.choice = choice;
         self
     }
 
@@ -77,6 +86,7 @@ impl RunEvents {
                 ..ContentPart::default()
             }),
             Event::ReplyEnd(usage) => vec![self.reply_end(&usage)],
+            Event::ToolCallGated(_) | Event::ToolCallRequested(_) if self.cancelling => Vec::new(),
             Event::ToolCallRequested(call) if self.is_open(&call) => Vec::new(),
             Event::ToolCallGated(call) | Event::ToolCallRequested(call) => self.call_started(call),
             Event::ToolCallResolved { result, usage, .. } => match self.open_call.take() {
@@ -111,6 +121,7 @@ impl RunEvents {
     }
 
     pub(crate) fn cancelling(&mut self) -> Vec<Envelope> {
+        self.cancelling = true;
         let payload = RunStatusUpdatedPayload {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
@@ -341,7 +352,11 @@ impl RunEvents {
     ) -> Envelope {
         if result.is_error {
             let error = ProtocolError {
-                code: "tool_failed".into(),
+                code: match self.choice.as_ref() {
+                    Some(choice) if !choice.permits(&call.name, &[], false) => "refused_by_policy",
+                    _ => "tool_failed",
+                }
+                .into(),
                 message: text.unwrap_or_else(|| "the tool failed".into()),
                 details: match result.details {
                     Some(Value::Object(details)) => details.into_iter().collect(),

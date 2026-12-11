@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use oxap_provider::{ToolCall, ToolResult};
 use oxap_tools::{
     jobs::{Cause, Jobs, Status},
-    tool::execute_in,
+    tool::{execute_in, execute_in_cancellable},
 };
 use serde_json::json;
 
@@ -112,4 +112,37 @@ fn a_runs_cancel_leaves_a_background_job_it_started_alone() {
     shell(&jobs, &root, true);
     jobs.end_moved();
     assert!(still_running(&jobs));
+}
+
+fn alive(pid: &str) -> bool {
+    let probe = std::process::Command::new("kill")
+        .args(["-0", pid])
+        .output();
+    probe.unwrap().status.success()
+}
+
+#[test]
+fn a_cancel_ends_a_foreground_command_and_what_it_started() {
+    let (_dir, root) = root();
+    let arguments = json!({
+        "workspace_root": root,
+        "command": "sleep 30 & echo $! > started; mv started child; wait",
+    });
+    let call = ToolCall {
+        id: "call-run".into(),
+        name: "Shell".into(),
+        arguments: arguments.to_string(),
+        thought_signature: None,
+    };
+    let child = root.join("child");
+    let started = Instant::now();
+    let result = execute_in_cancellable(&Jobs::new(), &call, &|| child.exists()).unwrap();
+    assert!(result.is_error);
+    assert!(started.elapsed() < Duration::from_secs(10));
+    let pid = std::fs::read_to_string(&child).unwrap();
+    let by = Instant::now() + Duration::from_secs(5);
+    while alive(pid.trim()) && Instant::now() < by {
+        sleep(Duration::from_millis(10));
+    }
+    assert!(!alive(pid.trim()));
 }

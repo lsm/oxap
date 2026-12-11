@@ -346,7 +346,7 @@ fn a_run_on_its_own_model_leaves_the_sessions_model_as_it_was() {
     };
     assert_eq!(named("run.started"), CHOSEN);
     assert_eq!(named("run.completed"), CHOSEN);
-    valid_on(&adapter, on_model(CHOSEN), admission, events);
+    valid_as(&adapter, on_model(CHOSEN), admission, events);
     assert_eq!(models.recv_timeout(WAIT).unwrap(), CHOSEN);
 
     assert_eq!(block_on(session.state()).unwrap().current_model_id, MODEL);

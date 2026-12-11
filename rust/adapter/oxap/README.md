@@ -22,7 +22,9 @@ Only the text of user messages reaches the model.
 with `run.cancelled`. A running one reports `cancelling`, closes its open tool
 call, signals the tool, cancels its open permission request, and ends with
 `run.cancelled` once the loop stops; a tool that ignores the signal holds that
-back, and its result is dropped. The next run still sees the conversation so
+back, and its result is dropped. A tool runner that calls
+`oxap_tools::tool::execute_cancellable` with the signal, and with an artifact store for output too large to return, ends a running `Shell`
+command and everything it started. The next run still sees the conversation so
 far.
 
 `resume` repeats a run's events after a cursor and follows the run if it is
@@ -31,9 +33,11 @@ refused with `ReplayGap`.
 
 The model is told its default workspace root: the `workspace_root` in the
 `oxap` metadata of the open, or else the one given to
-`Adapter::with_workspace_root`. It follows any `Config::system_prompt`. Zig
-carries a `cd` in a command over to later calls and says so in that prompt; this
-adapter does not, so its prompt says every call starts in the directory it names.
+`Adapter::with_workspace_root`. It follows any `Config::system_prompt`. As in
+Zig, a `cd` in a `Shell` call moves the session into a directory inside that
+root, judged by real paths so a link out of the root moves nothing: the call's result ends with a `cwd:` line, and a later call naming the
+default root as its `workspace_root` and no absolute path starts there instead.
+The prompt says so.
 
 Each session checks its tool calls against a permission policy of its own, for
 its own workspace root. In `bypass` mode, the default, every call runs. In `ask`
@@ -85,6 +89,13 @@ runs on `Config::model`. Zig does the same. A fixed `Config::api_key` belongs to
 the provider of `Config::model`, so a session on another provider's model does
 not send it and relies on `Config::get_api_key`.
 
+A submit's `tool_choice` limits the tools offered to the model for that run
+alone, attached ones included. A choice that is not the typed policy refuses the
+submit. A name outside the tool list is admitted and offers nothing, because the
+descriptor publishes no catalog and the validator then holds every name
+satisfiable; Zig refuses it. A call to a tool the run left out fails with
+`refused_by_policy` and does not run.
+
 `session.model.switch` moves the session's model to another catalog model, named
 the same two ways, for the runs after it; it is refused with `RunActive` while a
 run is running or queued, and with `ModelNotFound` outside the catalog. A
@@ -95,8 +106,8 @@ named by its wire, where Zig echoes the name as given. The fixed key follows the
 model each turn is sent to.
 
 Not connected yet, and not advertised: input requests, provided tools, steering,
-compaction on request, tool selection for one run, live settings, background
-tasks and reopening a saved session.
+compaction on request, live settings, background tasks and reopening a saved
+session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

@@ -13,12 +13,13 @@ use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
     FEATURE_DELIVERY_QUEUE, FEATURE_MODELS_LIST, FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN,
-    FEATURE_SESSION_MODEL_SWITCH, FEATURE_TOOLS_LIST, FEATURE_TOOL_SOURCES_ATTACH, PROFILE,
-    VERSION,
+    FEATURE_SESSION_MODEL_SWITCH, FEATURE_TOOLS_LIST, FEATURE_TOOL_SELECTION,
+    FEATURE_TOOL_SOURCES_ATTACH, PROFILE, VERSION,
 };
 use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
 
+use crate::cwd::carried;
 use crate::permission::{gate, FEATURE_PERMISSIONS};
 use crate::session::{model_ref, Session};
 use crate::tools::{attach_support, native_source, Reach, SessionTools};
@@ -133,10 +134,11 @@ impl Adapter {
             "" => None,
             root => Some(format!(
                 "Default workspace root: {root}\n\
-                 Pass the default workspace root as `workspace_root`, or name another directory \
-                 inside the root to work there instead; an absolute path is used as written. A \
-                 `cd` inside a command does not persist: every call starts in the directory it \
-                 names."
+                 Pass the default workspace root as `workspace_root` to work in the session's \
+                 current working directory, or name another directory inside the root to work \
+                 there instead; an absolute path is used as written. A `cd` in a `Shell` call \
+                 that exits changes the working directory, and its result reports the \
+                 directory as a `cwd:` line; a command killed or timed out changes nothing."
             )),
         };
         let parts: Vec<String> = self
@@ -176,15 +178,17 @@ impl AdapterContract for Adapter {
                 asks,
             );
             let system_prompt = self.system_prompt(root);
-            let id = match request.session_id.as_str() {
-                "" => self.runtime.new_id("session").into(),
-                _ => request.session_id,
-            };
+            let foreign = tools.mcp.tools().iter().map(|tool| tool.name.clone());
             let agent = Config {
                 model,
                 system_prompt,
                 gate: Some(gate),
                 ..self.agent.clone()
+            };
+            let agent = carried(agent, root, foreign.collect());
+            let id = match request.session_id.as_str() {
+                "" => self.runtime.new_id("session").into(),
+                _ => request.session_id,
             };
             let session = Session::new(id, request.participant.id, agent, tools, asked, self);
             Ok(Box::new(session) as Box<dyn SessionContract>)
@@ -229,11 +233,10 @@ fn admit(request: &OpenRequest) -> Result<(), Error> {
     refuse_unadvertised_settings(request, &descriptor().capabilities)
 }
 
-fn run_model() -> FeatureSupport {
+fn run_scoped() -> FeatureSupport {
     FeatureSupport {
         level: SupportLevel::NATIVE,
         scope: "run".into(),
-        reason: "a submit's model_id runs that run on the model and leaves the session's model as it was".into(),
         ..FeatureSupport::default()
     }
 }
@@ -252,10 +255,9 @@ fn descriptor() -> Descriptor {
             };
             (key.to_owned(), support)
         })
-        .chain([
-            (FEATURE_TOOL_SOURCES_ATTACH.to_owned(), attach_support()),
-            (FEATURE_MODEL_SELECTION.to_owned(), run_model()),
-        ])
+        .chain([(FEATURE_TOOL_SOURCES_ATTACH.to_owned(), attach_support())])
+        .chain([(FEATURE_TOOL_SELECTION.to_owned(), run_scoped())])
+        .chain([(FEATURE_MODEL_SELECTION.to_owned(), run_scoped())])
         .collect();
     Descriptor {
         capabilities: CapabilityDescriptor {
