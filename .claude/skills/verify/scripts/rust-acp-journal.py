@@ -8,6 +8,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('cancel', Path(__file__).with_name('rust-acp-cancel.py'))
@@ -126,7 +127,7 @@ def main():
         previous = os.environ.get('OXAP_ACP_CORPUS_EVIDENCE')
         os.environ['OXAP_ACP_CORPUS_EVIDENCE'] = str(rust/'native')
         try:
-            observed = json.loads(peer.run([str(ROOT/'rust/target/debug/examples/journal'), mode], rust/'result.json'))
+            observed = json.loads(peer.run([str(TARGET/'debug/examples/journal'), mode], rust/'result.json'))
         finally:
             if previous is None:
                 os.environ.pop('OXAP_ACP_CORPUS_EVIDENCE', None)
@@ -164,7 +165,7 @@ def main():
         frames[2]['payload']['messages'] = [dict(role='user', content='hello')]
         path = case/'trace.json'
         path.write_text(json.dumps(frames, ensure_ascii=False, indent=2))
-        for language, command in [('go',[str(output/'goxap'),'validate']),('rust',[str(ROOT/'rust/target/debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
+        for language, command in [('go',[str(output/'goxap'),'validate']),('rust',[str(TARGET/'debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
             checked = subprocess.run(command+[str(path)], cwd=ROOT, capture_output=True, text=True, timeout=90)
             raw = checked.stdout + checked.stderr
             (case/f'validate-{language}.log').write_text(raw)

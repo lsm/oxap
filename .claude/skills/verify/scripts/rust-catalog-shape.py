@@ -5,6 +5,7 @@ import copy
 import json
 from pathlib import Path
 import subprocess
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "rust/validation/src/state/models.rs"
@@ -90,7 +91,7 @@ def replay(language, output, label, case):
     path.write_text(json.dumps(trace, indent=2) + "\n")
     command = {
         "go": [str(output / "goxap"), "validate", "--format", "json"],
-        "rust": [str(ROOT / "rust/target/debug/examples/validate")],
+        "rust": [str(TARGET / "debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],
     }[language]
     result = run(command + [str(path)], output, label)

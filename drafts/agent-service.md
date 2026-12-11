@@ -87,7 +87,7 @@ memory reference adapter alone; with it, every entry is constructed at startup
 and an entry whose own requirements are not met is refused before the hub
 serves anything, named by its entry name.
 
-The Rust hub takes this registry or a JSON service document, whose Agent section
+The Rust hub takes this registry or a JSON or strict YAML service document, whose Agent section
 holds the same two members. [Service configuration](cli.md#service-configuration-for-02)
 lists what it answers `unavailable`, pinned by `rust/serve/tests/service_config.rs`.
 

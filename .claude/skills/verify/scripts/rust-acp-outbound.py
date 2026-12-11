@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('ownership', Path(__file__).with_name('rust-acp-session-bridge.py'))
@@ -68,7 +69,7 @@ def main():
         for mode in ['complete','error','notify-cancel','reply-cancel','error-cancel','notify-close','reply-close','notify-drop','reply-drop','notify-deadline','queue']:
             case=output/mode
             case.mkdir()
-            child=subprocess.Popen([str(ROOT/'rust/target/debug/examples/outbound'),mode,sys.executable,'-u',str(agent),mode,str(case)],cwd=ROOT,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)
+            child=subprocess.Popen([str(TARGET/'debug/examples/outbound'),mode,sys.executable,'-u',str(agent),mode,str(case)],cwd=ROOT,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)
             observations=[]
             communicated=False
             try:

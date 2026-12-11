@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 CODES = {
@@ -51,19 +52,20 @@ def main():
         '[package]\nname="pack-stage-consumer"\nversion="0.0.0"\nedition="2021"\n'
         f'[dependencies]\noxap-validation={{path={json.dumps(str(ROOT / "rust/validation"))}}}\nserde_json="1"\n')
     (project / "src/main.rs").write_text(CONSUMER)
+    pin(project)
     build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"),
-                 "--target-dir", str(ROOT / "rust/target")], output, "consumer-build")
+                 "--target-dir", str(TARGET)], output, "consumer-build")
     assert build.returncode == 0, build.stderr
     documentation = run(["cargo", "doc", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation", "--no-deps"], output, "docs-build")
     assert documentation.returncode == 0, documentation.stderr
-    page = (ROOT / "rust/target/doc/oxap_validation/pack/struct.PackLoader.html").read_text()
+    page = (TARGET / "doc/oxap_validation/pack/struct.PackLoader.html").read_text()
     (output / "pack-loader.html").write_text(page)
     words = html.unescape(re.sub(r"<[^>]+>", "", page))
     assert "Staged pack-loader construction" in words and "six loader slices" in words, words
     goxap = output / "goxap"
     build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], output, "go-build")
     assert build.returncode == 0, build.stderr
-    consumer = ROOT / "rust/target/debug/pack-stage-consumer"
+    consumer = TARGET / "debug/pack-stage-consumer"
     manifest = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
     cases = [{"id": f["id"], "codes": f["codes"],
               "directories": [ROOT / "fixtures" / p for p in [f["path"], *f.get("packs", [])]]}
