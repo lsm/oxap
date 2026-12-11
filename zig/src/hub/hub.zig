@@ -148,6 +148,10 @@ pub const OpenRequest = struct {
     }
 };
 
+fn opensWith(descriptor: contract.Descriptor, key: []const u8) bool {
+    return descriptor.level(key) != .unavailable and descriptor.disclosesMode(key, contract.mode_session_open);
+}
+
 const Bound = struct {
     session_id: []const u8,
     adapter_name: []const u8,
@@ -1117,8 +1121,8 @@ pub const Hub = struct {
         adapter_request.native_session_id = native_session_id;
         adapter_request.bound_model_id = bound_model_id;
         adapter_request.adopted = adopted_native;
-        if (adapter_request.reasoning_level == null) adapter_request.reasoning_level = bound_level;
-        if (adapter_request.compaction_policy_json == null) adapter_request.compaction_policy_json = bound_policy;
+        if (adapter_request.reasoning_level == null and opensWith(descriptor, contract.feature_session_reasoning)) adapter_request.reasoning_level = bound_level;
+        if (adapter_request.compaction_policy_json == null and opensWith(descriptor, contract.feature_compaction_policy)) adapter_request.compaction_policy_json = bound_policy;
         if (prepared) |attachments| try attachments.claim(&refused.reason);
         var session = placed.adapter.open(arena, adapter_request, &refused.reason) catch |err| {
             if (request.reopen and err == error.UnknownSession) return refused.reason.unsupported(contract.feature_open_reopen, contract.reason_unsatisfiable);
@@ -1128,7 +1132,7 @@ pub const Hub = struct {
         errdefer if (!adopted) session.teardown();
         if (self.findSession(session.id()) != null) return error.SessionExists;
         const opened_state = try session.state(arena, &refused.reason);
-        var record = try self.boundFor(adapter_name, placed.directory, session, descriptor.endpoint.version orelse "", opened_state.current_model_id orelse "", adapter_request.reasoning_level orelse "", adapter_request.compaction_policy_json orelse "");
+        var record = try self.boundFor(adapter_name, placed.directory, session, descriptor.endpoint.version orelse "", opened_state.current_model_id orelse "", opened_state.reasoning_level orelse "", opened_state.compaction_policy_json orelse "");
         record.adopted = adopted_native;
         var kept = false;
         errdefer if (!kept) record.deinit(self.allocator);
@@ -6169,6 +6173,7 @@ const Flaky = struct {
     wait_len: usize = 0,
     reported: bool = true,
     features: []const contract.Feature = &.{},
+    default_reasoning: ?[]const u8 = null,
 
     fn adapter(self: *Flaky) contract.Adapter {
         return .{ .ptr = self, .vtable = &.{ .probe = flakyProbe, .open = flakyOpen } };
@@ -6228,7 +6233,7 @@ fn flakyOpen(ptr: *anyopaque, arena: std.mem.Allocator, request: contract.OpenRe
     self.saw_reopen = request.reopen;
     self.saw_reasoning = request.reasoning_level;
     self.saw_policy = request.compaction_policy_json;
-    self.reasoning = request.reasoning_level;
+    self.reasoning = request.reasoning_level orelse self.default_reasoning;
     self.policy = request.compaction_policy_json;
     const id = try self.keep.allocator().dupe(u8, if (request.session_id.len > 0) request.session_id else "flaky");
     self.session = .{ .ptr = self, .vtable = &.{
@@ -7148,7 +7153,7 @@ test "a session opened by adopting a native id is reopened as adopted, from the 
     try testing.expect(!native.handed_adopted);
 }
 
-test "a reopen that names no settings runs under those the session last held, from the hub's binding and after a restart from its store" {
+test "a reopen that names no settings runs under those the session last held, chosen or defaulted, from the hub's binding and after a restart from its store" {
     var flaky = Flaky{ .allocator = testing.allocator, .features = &.{
         .{ .key = contract.feature_open_reopen, .level = .native },
         .{ .key = contract.feature_session_reasoning, .level = .native, .modes = &.{contract.mode_session_open} },
@@ -7180,6 +7185,11 @@ test "a reopen that names no settings runs under those the session last held, fr
         try testing.expectEqualStrings("xhigh", flaky.saw_reasoning.?);
         try testing.expectEqualStrings(policy, flaky.saw_policy.?);
         try hub.close(arena, "kept");
+        flaky.default_reasoning = "medium";
+        _ = try hub.open(arena, "flaky", .{ .session_id = "defaulted" });
+        try testing.expect(flaky.saw_reasoning == null);
+        try hub.close(arena, "defaulted");
+        flaky.default_reasoning = null;
     }
     flaky.saw_reasoning = null;
     flaky.saw_policy = null;
@@ -7191,6 +7201,8 @@ test "a reopen that names no settings runs under those the session last held, fr
     _ = try restarted.open(arena, "flaky", .{ .session_id = "kept", .reopen = true });
     try testing.expectEqualStrings("xhigh", flaky.saw_reasoning.?);
     try testing.expectEqualStrings(policy, flaky.saw_policy.?);
+    _ = try restarted.open(arena, "flaky", .{ .session_id = "defaulted", .reopen = true });
+    try testing.expectEqualStrings("medium", flaky.saw_reasoning.?);
     _ = try restarted.open(arena, "flaky", .{ .session_id = "other", .reasoning_level = "low" });
     try testing.expectEqualStrings("low", flaky.saw_reasoning.?);
     try testing.expect(flaky.saw_policy == null);
