@@ -699,7 +699,7 @@ fn a_served_native_session_reads_and_cancels_a_background_job_the_host_names() {
 }
 
 #[test]
-fn a_served_native_session_waits_on_a_provided_tool_and_gives_the_model_the_openers_result() {
+fn a_served_native_session_refuses_a_misnamed_provided_tool_and_waits_on_one_it_admits() {
     let home = tempfile::tempdir().unwrap();
     let (base, seen) = peers();
     let config = json!({"agent": {
@@ -714,6 +714,17 @@ fn a_served_native_session_waits_on_a_provided_tool_and_gives_the_model_the_open
     let lookup = json!({"name": "lookup", "description": "Look a word up.",
                         "input_schema": {"type": "object"}, "execution_owner": "user",
                         "source": "oxap"});
+    let mut spaced = lookup.clone();
+    spaced["name"] = json!("look up");
+    let refusing = envelope(
+        "session.open.request",
+        json!({"session_id": "s", "tools": [spaced]}),
+    );
+    served.send("open", json!({"adapter": "native", "request": refusing}));
+    let answered = served.until(|line| line["id"] == served.asked && line.get("ok").is_some());
+    let refused = answered.last().unwrap();
+    assert_eq!(refused["error"]["code"], "unsupported_feature", "{refused}");
+    assert_eq!(refused["error"]["details"]["tool"], "look up", "{refused}");
     let opening = json!({"session_id": "s", "tools": [lookup]});
     let opening = envelope("session.open.request", opening);
     served.ask("open", json!({"adapter": "native", "request": opening}));
