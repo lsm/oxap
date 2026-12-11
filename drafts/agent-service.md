@@ -2171,6 +2171,26 @@ hold is read through its latest binding, closed ones included. Over HTTP it is
   `TestCompactionIsAdmittedOnTheSubmitOpAndItsRunReachesSubscribers` and
   `TestACompactionTheAdapterRefusesAnswersWithTheSubmitOpsRefusal`, and in
   Zig's HTTP hub by the daemon's two compaction tests.
+- **a steer's events wait for its answer:** no subscriber sees the steer's
+  `run.steer.applied` or `run.steer.dropped`, or the steered run's later events,
+  before the transport has written the response that admits or refuses the
+  steer. From the steer's arrival the hub withholds the target run's events
+  and any settlement naming the request. Once the adapter answers, it publishes
+  what lies up to the answer's `target_sequence` (an admission's, or a
+  refusal's when it carries one). It waits a bounded time for those to arrive,
+  then holds the rest until the response is written. A close, or a response never
+  written within 30 seconds, releases them all, in order. One steer is held at a
+  time per session. Go: `TestASteeredAdmissionAdoptsNoRunAndHoldsTheTargetStream`,
+  `TestASteerRefusalPublishesOnlyUpToItsBoundary`,
+  `TestASteerRefusalWithoutABoundaryWithholdsEverythingEmittedSinceArming`,
+  `TestASteerAdmissionRetargetsTheGateToTheAdmittedRun` and
+  `TestASteerGateIsLiftedWhenTheSessionCloses`. Rust (`rust/serve/tests/hub_steer.rs`):
+  `a_steer_settlement_waits_for_the_response_that_admits_it`,
+  `a_refused_steer_publishes_up_to_its_boundary_and_holds_the_rest`,
+  `a_refused_steer_without_a_boundary_holds_everything_since_it_was_armed`,
+  `a_steer_admission_holds_the_run_it_admitted_as_well_as_the_one_it_named`,
+  `closing_the_session_publishes_what_a_steer_held` and, end to end on stdio,
+  `a_steer_response_reaches_stdout_before_the_settlement_it_admits`.
 
 ### `resolve`
 

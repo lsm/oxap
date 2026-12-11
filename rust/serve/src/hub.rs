@@ -20,6 +20,10 @@ use crate::Registry;
 
 pub const DEFAULT_PARTICIPANT: &str = "user";
 
+const GATE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
+
+const STEER_DRAIN_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[derive(Debug, thiserror::Error)]
 pub enum HubError {
     #[error("serve: this hub keeps no session history")]
@@ -235,10 +239,29 @@ pub struct Opened {
 
 pub struct Held {
     _gates: Vec<std::sync::mpsc::Sender<()>>,
+    _published: Option<Published>,
 }
 
 impl Held {
     pub fn release(self) {}
+
+    pub(crate) fn published(session: Arc<HubSession>, request: oxap_protocol::EnvelopeId) -> Held {
+        Held {
+            _gates: Vec::new(),
+            _published: Some(Published { session, request }),
+        }
+    }
+}
+
+struct Published {
+    session: Arc<HubSession>,
+    request: oxap_protocol::EnvelopeId,
+}
+
+impl Drop for Published {
+    fn drop(&mut self) {
+        self.session.published(&self.request);
+    }
 }
 
 struct Reservation<'a> {
@@ -405,6 +428,7 @@ impl Hub {
             options: self.shared.options.clone(),
             record: Mutex::new(record),
             live: Mutex::default(),
+            gate_moved: std::sync::Condvar::new(),
             created_ms: now_ms(),
             admitting: futures_util::lock::Mutex::new(()),
             holding: Mutex::default(),
@@ -435,7 +459,10 @@ impl Hub {
             .settle_interrupted(&entry.id, &left_open, state);
         let (state, runs) = entry.redeliver(&left_open, &withdraw, state).await;
         Ok(Opened {
-            held: Held { _gates: runs },
+            held: Held {
+                _gates: runs,
+                _published: None,
+            },
             session: entry,
             state,
         })
@@ -704,6 +731,7 @@ pub struct HubSession {
     options: HubOptions,
     record: Mutex<Record>,
     live: Mutex<Live>,
+    pub(crate) gate_moved: std::sync::Condvar,
     created_ms: i64,
     admitting: futures_util::lock::Mutex<()>,
     holding: Mutex<Vec<RunId>>,
@@ -871,6 +899,9 @@ impl HubSession {
 
     pub(crate) fn mark_closed(&self) {
         if !self.closed.swap(true, Ordering::SeqCst) {
+            let capacity = self.stream_queue();
+            self.with_live(|live| live.lift(None, capacity));
+            self.gate_moved.notify_all();
             live::finish(self.with_live(Live::close));
             match self.hub.upgrade() {
                 Some(hub) => hub.release(self),
@@ -994,6 +1025,100 @@ impl HubSession {
         submit: SubmitRequest,
     ) -> Result<MessageSubmitResponse, HubError> {
         Ok(self.submit_replacing(submit, "").await?.0)
+    }
+
+    pub async fn submit_until_published(
+        self: &Arc<Self>,
+        submit: SubmitRequest,
+    ) -> Result<MessageSubmitResponse, HubError> {
+        if submit.request.delivery != oxap_protocol::RequestedDeliveryMode::STEER {
+            return self.submit(submit).await;
+        }
+        let serial = self.arm_gate(
+            submit.request.target_run_id.clone(),
+            submit.envelope_id.clone(),
+        );
+        let admitted = self.submit(submit).await;
+        let (run, boundary) = match &admitted {
+            Ok(admission) => (admission.run_id.clone(), admission.target_sequence),
+            Err(HubError::Adapter(Error::InvalidSteerTarget {
+                run_id,
+                target_sequence,
+                ..
+            })) => (Some(run_id.clone()), *target_sequence),
+            Err(_) => (None, None),
+        };
+        if let Some(serial) = serial {
+            let capacity = self.stream_queue();
+            self.with_live(|live| live.release_to(serial, run.as_ref(), boundary, capacity));
+            if let (Some(run), Some(boundary)) = (&run, boundary) {
+                self.await_published_to(run, boundary);
+            }
+        }
+        admitted
+    }
+
+    pub fn published(&self, request: &oxap_protocol::EnvelopeId) {
+        let capacity = self.stream_queue();
+        if self.with_live(|live| live.lift(Some(request), capacity)) {
+            self.gate_moved.notify_all();
+        }
+    }
+
+    fn arm_gate(
+        self: &Arc<Self>,
+        run: Option<RunId>,
+        request: oxap_protocol::EnvelopeId,
+    ) -> Option<u64> {
+        let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        while live.gated() && !self.closed.load(Ordering::SeqCst) {
+            live = self
+                .gate_moved
+                .wait(live)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        if self.closed.load(Ordering::SeqCst) {
+            return None;
+        }
+        let serial = live.arm(run, request);
+        drop(live);
+        let entry = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            std::thread::sleep(GATE_DEADLINE);
+            if let Some(entry) = entry.upgrade() {
+                let capacity = entry.stream_queue();
+                if entry.with_live(|live| live.lift_expired(serial, capacity)) {
+                    entry.gate_moved.notify_all();
+                }
+            }
+        });
+        Some(serial)
+    }
+
+    fn await_published_to(&self, run: &RunId, boundary: u64) {
+        let deadline = std::time::Instant::now() + STEER_DRAIN_DEADLINE;
+        let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        while live.seen(run) < boundary && !self.closed.load(Ordering::SeqCst) {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            live = self
+                .gate_moved
+                .wait_timeout(live, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
+    pub(crate) fn await_gate(&self, run: &RunId) {
+        let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        while live.gates(run) {
+            live = self
+                .gate_moved
+                .wait(live)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
     }
 
     async fn submit_replacing(
