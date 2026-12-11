@@ -30,7 +30,8 @@ endpoint mints, while a call naming no tool stays unreported because the wire
 requires a name; that a finished call's `extensions.oxap.tool_usage` carries
 its sizes before and after the output middleware, its estimated tokens and its
 artifacts; and that the terminal's `extensions.oxap.context_tokens` is the
-estimate for the last request, as in Zig.
+estimate for the last request, as in Zig. A compaction end whose start was
+never seen has no event.
 
 To see these bite, delete `self.emit(Event::ReplyEnd(usage));` in
 `rust/agent/src/run.rs`: the four tests that read tokens must fail. Delete

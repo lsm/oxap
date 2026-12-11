@@ -33,8 +33,9 @@ Require eleven passing tests. They must show that:
   naming `session.reasoning` and the field `reasoning_level`;
 - `session.settings.update` answers with the new level and the previous one, the
   state and the next turn follow it;
-- an update to `minimal` or `ultra`, one carrying a compaction policy, one with
-  no level, and one naming another session are refused and leave the level as it
+- an update to `minimal` or `ultra`, one carrying a compaction policy it cannot
+  measure, one with no level and no policy, and one naming another session are
+  refused and leave the level as it
   was; a closed session refuses it with `SessionClosed`, and a live run with
   `RunActive` until it ends;
 - an update whose `oxap` extensions carry `context_window` and `output` sends

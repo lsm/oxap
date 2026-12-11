@@ -1,12 +1,16 @@
 use oxap_adapter::{Error, OpenRequest, UnsupportedControl, CONTROL_UNSATISFIABLE};
 use oxap_agent::Config;
-use oxap_protocol::{ReasoningLevel, FEATURE_SESSION_REASONING};
+use oxap_protocol::{
+    CompactionPolicy, ReasoningLevel, FEATURE_COMPACTION_POLICY, FEATURE_SESSION_REASONING,
+};
 use oxap_provider::Model;
 use serde_json::{Map, Value};
 
 use crate::input;
 
 const DEFAULT_OUTPUT_TOKENS: u32 = 32_768;
+const SUMMARY_TOKENS: u64 = 20_000;
+const REPLY_ROOM_TOKENS: u32 = 32_000;
 const LEVELS: [ReasoningLevel; 6] = [
     ReasoningLevel::OFF,
     ReasoningLevel::LOW,
@@ -26,6 +30,7 @@ enum Output {
 #[derive(Clone)]
 pub(crate) struct Settings {
     pub(crate) reasoning: ReasoningLevel,
+    pub(crate) policy: Option<CompactionPolicy>,
     context_window: Option<u32>,
     output: Output,
     pub(crate) asks_input: bool,
@@ -48,6 +53,7 @@ impl Settings {
         let host = base.options.max_tokens.map(Output::Tokens);
         Ok(Self {
             reasoning: reasoning.unwrap_or(ReasoningLevel::LOW),
+            policy: request.compaction_policy.clone(),
             context_window: named("context_window").and_then(tokens),
             output: output.or(host).unwrap_or(Output::Auto),
             asks_input: input::offered(&request.metadata),
@@ -89,6 +95,7 @@ impl Settings {
             reasoning,
             context_window,
             output,
+            ..self.clone()
         })
     }
 
@@ -108,6 +115,39 @@ impl Settings {
         config.raise_max_tokens_on_cut_off = matches!(self.output, Output::Auto);
         config.options.reasoning_effort = Some(self.reasoning.as_str().to_owned());
     }
+
+    pub(crate) fn compact_at(
+        &self,
+        policy: &CompactionPolicy,
+        model: &Model,
+    ) -> Result<Option<u64>, Error> {
+        let window = u64::from(self.context_window.unwrap_or(model.context_window));
+        let reply = match model.max_tokens {
+            0 => REPLY_ROOM_TOKENS,
+            most => most.min(REPLY_ROOM_TOKENS),
+        };
+        let reserve = (window / 5).max(SUMMARY_TOKENS + u64::from(reply));
+        let (share, tokens) = (policy.share_percent, policy.tokens);
+        let at = match policy.kind.as_str() {
+            "off" => return Ok(None),
+            "tokens" if tokens > 0 => tokens as u64,
+            "auto" if window > 0 => window - reserve.min(window / 2),
+            "share" if window > 0 && (1..=100).contains(&share) => {
+                (window * share as u64).div_ceil(100)
+            }
+            _ => return Err(unmeasurable()),
+        };
+        Ok(Some(at))
+    }
+}
+
+fn unmeasurable() -> Error {
+    Error::UnsupportedControl(Box::new(UnsupportedControl {
+        feature: FEATURE_COMPACTION_POLICY.into(),
+        reason: CONTROL_UNSATISFIABLE,
+        field: "compaction_policy".into(),
+        ..UnsupportedControl::default()
+    }))
 }
 
 pub(crate) fn level(asked: &ReasoningLevel) -> Result<ReasoningLevel, Error> {
