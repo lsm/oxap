@@ -3,13 +3,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use crossbeam_channel::{select, Receiver, Sender};
-use oxap_adapter::journal::Journal;
+use oxap_adapter::journal::{closed, Journal};
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
     refuse_unadvertised_controls, refuse_unadvertised_live_settings, BoxFuture, Catalog, Error,
     EventStream, InteractionResolution, ModelLister, ModelSwitcher, Recovery, ResumeRequest,
     Session as SessionContract, SettingsUpdater, SubmitRequest, ToolCatalog, ToolLister,
-    UnsupportedControl, CONTROL_UNSATISFIABLE,
+    UnsupportedControl, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE, STEER_NO_ACTIVE_RUN,
+    STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
 };
 use oxap_agent::{Cancel, Compaction, Config, Event, Gate, Run as LoopRun, Termination};
 use oxap_protocol::*;
@@ -23,6 +24,7 @@ use crate::adapter::{
     descriptor, unadvertised, Adapter, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY,
 };
 use crate::permission::{decide, Ask};
+use crate::projection::Steer;
 use crate::settings::{level, Settings};
 use crate::tools::SessionTools;
 use crate::{RunEvents, CAPABILITY_REVISION};
@@ -41,6 +43,8 @@ struct Run {
     cancel: Cancel,
     answer: Option<Sender<Approval>>,
     choice: Option<ToolChoice>,
+    guidance: Arc<Mutex<Vec<LoopMessage>>>,
+    admitted_steers: Vec<EnvelopeId>,
 }
 
 impl Run {
@@ -120,6 +124,27 @@ impl State {
             return Err(Error::RunActive);
         }
         Ok(Placement { busy, queued })
+    }
+
+    fn steerable(&self, target: &RunId) -> Result<usize, &'static str> {
+        let (index, unknown) = match target.as_str() {
+            "" => (
+                self.runs.iter().position(Run::executing),
+                STEER_NO_ACTIVE_RUN,
+            ),
+            _ => (
+                self.runs.iter().position(|run| run.id == *target),
+                STEER_UNKNOWN_TARGET,
+            ),
+        };
+        let index = index.ok_or(unknown)?;
+        let run = &self.runs[index];
+        match () {
+            _ if !run.live() => Err(STEER_TERMINAL),
+            _ if run.queued() => Err(STEER_QUEUED),
+            _ if run.status == RunStatus::CANCELLING => Err(STEER_NOT_STEERABLE),
+            _ => Ok(index),
+        }
     }
 
     fn cancellation(&self, run_id: &RunId) -> Result<(usize, Cancellation), Error> {
@@ -217,6 +242,9 @@ impl Session {
         let shared = &self.0;
         let (prompt, choice) = shared.prompt_of(&submit.request)?;
         let mut state = shared.lock();
+        if submit.request.delivery == RequestedDeliveryMode::STEER {
+            return shared.steer(&mut state, prompt, submit);
+        }
         let placement = state.place(&submit.request.delivery)?;
         let model = match &submit.request.model_id {
             Some(wanted) => listed(&shared.models, wanted)?,
@@ -240,6 +268,8 @@ impl Session {
             cancel: Cancel::new(),
             answer: None,
             choice,
+            guidance: Arc::default(),
+            admitted_steers: Vec::new(),
             id,
             submit_id: submit.envelope_id,
             prompt,
@@ -270,12 +300,24 @@ impl Shared {
     ) -> Result<(String, Option<ToolChoice>), Error> {
         let offered = [
             FEATURE_DELIVERY_QUEUE,
+            FEATURE_DELIVERY_STEER,
             FEATURE_TOOL_SELECTION,
             FEATURE_MODEL_SELECTION,
         ];
         refuse_unadvertised_controls(request, &offered)?;
         if request.skill_choice.is_some() {
             return Err(unadvertised(FEATURE_SKILL_SELECTION));
+        }
+        let steer = request.delivery == RequestedDeliveryMode::STEER;
+        if steer && request.model_id.is_some() {
+            return Err(Error::UnsupportedControl(Box::new(UnsupportedControl {
+                feature: FEATURE_MODEL_SELECTION.into(),
+                reason: CONTROL_UNSATISFIABLE,
+                ..UnsupportedControl::default()
+            })));
+        }
+        if steer && request.tool_choice.is_some() {
+            return Err(unsatisfiable(String::new()));
         }
         if request.session_id.as_str().is_empty() || request.messages.is_empty() {
             return Err(Error::InvalidSubmission);
@@ -292,6 +334,59 @@ impl Shared {
             .tool_choice_policy()
             .map_err(|error| unsatisfiable(error.to_string()))?;
         Ok((prompt, choice))
+    }
+
+    fn steer(
+        &self,
+        state: &mut State,
+        prompt: String,
+        submit: SubmitRequest,
+    ) -> Result<(MessageSubmitResponse, EventStream), Error> {
+        if state.closed {
+            return Err(Error::SessionClosed);
+        }
+        let target = submit.request.target_run_id.unwrap_or_default();
+        let index = state
+            .steerable(&target)
+            .map_err(|reason| Error::InvalidSteerTarget {
+                run_id: target,
+                reason,
+                target_sequence: None,
+            })?;
+        let new_id = || self.runtime.new_id("message").into();
+        let message_ids: Vec<MessageId> = submit
+            .request
+            .messages
+            .into_iter()
+            .map(|message| message.id.unwrap_or_else(new_id))
+            .collect();
+        let submission_id: SubmissionId = self.runtime.new_id("submission").into();
+        let run = &mut state.runs[index];
+        run.events.admit_steer(Steer {
+            submission_id: submission_id.clone(),
+            request_id: submit.envelope_id.clone(),
+            message_ids: message_ids.clone(),
+        });
+        run.admitted_steers.push(submit.envelope_id);
+        let guided = LoopMessage::User(UserContent::Text(prompt));
+        let mut guidance = run.guidance.lock().unwrap_or_else(PoisonError::into_inner);
+        guidance.push(guided);
+        drop(guidance);
+        let response = MessageSubmitResponse {
+            session_id: self.id.clone(),
+            accepted: true,
+            submission_id,
+            requested_delivery: RequestedDeliveryMode::STEER,
+            effective_delivery: EffectiveDeliveryMode::STEER,
+            admission: Admission::STEERED,
+            run_id: Some(run.id.clone()),
+            status: run.status.clone(),
+            message_ids,
+            target_sequence: Some(run.sequence),
+            ..MessageSubmitResponse::default()
+        };
+        state.updated_at_ms = self.runtime.now_ms();
+        Ok((response, closed()))
     }
 
     fn admission(
@@ -419,7 +514,7 @@ impl Shared {
         }
         let requested = run.events.permission_requested(&self.responder, ask.call);
         run.answer = Some(ask.answer);
-        self.publish(&mut state, index, vec![requested]);
+        self.publish(&mut state, index, requested);
     }
 
     fn resolve(&self, resolution: InteractionResolution) -> Result<(), Error> {
@@ -499,15 +594,18 @@ impl Shared {
         let prompt = std::mem::take(&mut state.runs[index].prompt);
         let mut prompts = state.history.clone();
         prompts.push(LoopMessage::User(UserContent::Text(prompt)));
-        let choice = state.runs[index].choice.clone();
-        let mut config = self.agent_on(state.runs[index].model.clone());
+        let run = &state.runs[index];
+        let choice = run.choice.clone();
+        let mut config = self.agent_on(run.model.clone());
         state.settings.apply(&mut config);
+        let host = config.steering_messages.take();
+        config.steering_messages = Some(run.events.steering(host, run.guidance.clone()));
         if let Some(choice) = choice.clone() {
             config
                 .tools
                 .retain(|tool| choice.permits(&tool.name, &[], false));
             config.gate = Some(Arc::new(Chosen {
-                choice,
+                choice: choice.clone(),
                 gate: config.gate.take(),
             }));
         }
@@ -894,7 +992,11 @@ fn active_run((run, place): (&Run, i64)) -> ActiveRun {
         relationship: RELATIONSHIP_PRIMARY.into(),
         queue_position: run.queued().then_some(place),
         as_of_sequence: Some(run.sequence),
-        admitted_submit_requests: submit_of(run).into_iter().collect(),
+        admitted_submit_requests: submit_of(run)
+            .into_iter()
+            .chain(run.admitted_steers.iter().cloned())
+            .collect(),
+        pending_steers: run.events.pending_steers(),
         pending_interactions: asked.map(|asked| asked.interaction_id.clone()).collect(),
         ..ActiveRun::default()
     }

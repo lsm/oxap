@@ -48,8 +48,10 @@ of remembered decisions, read at each open. A `Config::gate` still has to agree
 in either mode, and is asked first. The policy needs Unix, and so does this
 crate.
 
-When the policy asks, the run reports `action.permission.requested` and waits
-for the participant that opened the session, who answers through `resolve` with
+When the policy asks, the run reports `action.permission.requested`, then
+`run.status.updated` to `waiting_for_input`, and waits for the participant that
+opened the session; an answer is followed by `run.status.updated` back to
+`running`. Zig publishes neither update. The participant answers through `resolve` with
 `approve`, `approve_always`, `deny` or `reject_always`. An answer from anyone
 else, for another request, or with `granted` contradicting its choice is refused
 and leaves the request open; so is one that edits the arguments. An always answer
@@ -89,6 +91,20 @@ runs on `Config::model`. Zig does the same. A fixed `Config::api_key` belongs to
 the provider of `Config::model`, so a session on another provider's model does
 not send it and relies on `Config::get_api_key`.
 
+A `steer` submit adds guidance to the running run, or to the one it names, and
+opens no stream of its own. The loop takes it after its current tool result or
+turn, and the run reports `run.steer.applied` with that boundary; guidance still
+waiting when the run ends is reported as `run.steer.dropped` before the run's
+last event. A steer to no running run, a queued or finished one, or one being
+cancelled is refused with the reason, and a steer can choose neither tools nor
+a model. Zig does the same, except that its steer response always says
+`running`. A steer to a Zig run waiting on a permission therefore names a status
+the run does not hold, which the validator reports as `illegal_run_transition`,
+as the fixture `steer-status-mismatch` pins;
+here the response names the run's status.
+A `Config::steering_messages` the host gives still reaches the loop, ahead of the
+steers taken at the same boundary, and settles no steer.
+
 A submit's `tool_choice` limits the tools offered to the model for that run
 alone, attached ones included. A choice that is not the typed policy refuses the
 submit. A name outside the tool list is admitted and offers nothing, because the
@@ -122,7 +138,7 @@ the same, and also takes a live window, output limit, permission mode and
 workspace from the request envelope's `oxap` extensions; the Rust hub does not
 hand those to the adapter yet.
 
-Not connected yet, and not advertised: input requests, provided tools, steering,
+Not connected yet, and not advertised: input requests, provided tools,
 compaction on request, compaction policy, background tasks and reopening a saved
 session.
 

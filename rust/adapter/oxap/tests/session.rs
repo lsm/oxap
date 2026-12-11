@@ -8,6 +8,8 @@ mod models;
 mod settings;
 #[path = "session/shell.rs"]
 mod shell;
+#[path = "session/steer.rs"]
+mod steer;
 mod support;
 #[path = "session/tool_choice.rs"]
 mod tool_choice;
@@ -150,6 +152,15 @@ fn valid_as(
     admission: MessageSubmitResponse,
     events: Vec<Envelope>,
 ) {
+    trace(adapter, submitted, admission, events).assert_valid();
+}
+
+fn trace(
+    adapter: &Adapter,
+    submitted: MessageSubmitRequest,
+    admission: MessageSubmitResponse,
+    events: Vec<Envelope>,
+) -> RunTrace {
     let descriptor = block_on(adapter.probe()).unwrap();
     RunTrace {
         cancelled: kinds(&events).last() == Some(&"run.cancelled"),
@@ -157,7 +168,6 @@ fn valid_as(
         submitted: Some(submitted),
         ..RunTrace::new(admission, descriptor, events)
     }
-    .assert_valid();
 }
 
 fn payload(event: &Envelope) -> Value {
@@ -612,13 +622,13 @@ fn a_session_refuses_what_it_does_not_offer_and_every_submit_once_closed() {
     let adapter = adapter(config(Vec::new()));
     let session = open(&adapter);
     let refusal = |request| submit(session.as_ref(), request, "submit-1").err().unwrap();
-    let steer = MessageSubmitRequest {
-        delivery: RequestedDeliveryMode::STEER,
+    let aside = MessageSubmitRequest {
+        delivery: RequestedDeliveryMode::BTW,
         ..prompt("hi")
     };
     assert_eq!(
-        refused_feature(refusal(steer)),
-        "session.message.delivery.steer"
+        refused_feature(refusal(aside)),
+        "session.message.delivery.btw"
     );
     let elsewhere = MessageSubmitRequest {
         session_id: "session-2".into(),
@@ -985,12 +995,21 @@ fn answered(adapter: &Adapter, session: &dyn Session, choice: &str, granted: boo
     block_on(session.resolve(resolution)).unwrap();
     events.extend(drain(&mut stream, WAIT));
     valid(adapter, admission, events.clone());
-    assert_eq!(kinds(&events)[asked], "action.permission.resolved");
-    let resolved = payload(&events[asked]);
+    assert_eq!(
+        kinds(&events)[asked..asked + 3],
+        [
+            "run.status.updated",
+            "action.permission.resolved",
+            "run.status.updated"
+        ]
+    );
+    assert_eq!(payload(&events[asked])["status"], "waiting_for_input");
+    assert_eq!(payload(&events[asked + 2])["status"], "running");
+    let resolved = payload(&events[asked + 1]);
     assert_eq!(resolved["outcome"], "resolved");
     assert_eq!(resolved["choice_id"], choice);
     assert_eq!(resolved["granted"], granted);
-    kinds(&events)[asked + 1].to_owned()
+    kinds(&events)[asked + 3].to_owned()
 }
 
 #[test]
@@ -1059,8 +1078,13 @@ fn a_prompted_call_waits_for_its_declared_responder_and_runs_once_approved() {
     assert_eq!(again, Err(Error::InteractionNotFound));
     events.extend(drain(&mut stream, WAIT));
     assert_eq!(
-        kinds(&events)[asked_at..asked_at + 2],
-        ["action.permission.resolved", "action.call.completed"]
+        kinds(&events)[asked_at..asked_at + 4],
+        [
+            "run.status.updated",
+            "action.permission.resolved",
+            "run.status.updated",
+            "action.call.completed"
+        ]
     );
     valid(&adapter, admission, events);
 }
@@ -1117,12 +1141,14 @@ fn cancelling_a_run_closes_its_open_permission_request_and_the_call_never_runs()
         kinds(&events)[asked_at..],
         [
             "run.status.updated",
+            "run.status.updated",
             "action.call.cancelled",
             "action.permission.resolved",
             "run.cancelled"
         ]
     );
-    assert_eq!(payload(&events[asked_at + 2])["outcome"], "cancelled");
+    assert_eq!(payload(&events[asked_at + 1])["status"], "cancelling");
+    assert_eq!(payload(&events[asked_at + 3])["outcome"], "cancelled");
     valid(&adapter, admission, events);
     let events = run(&adapter, session.as_ref(), "more", "submit-2");
     assert_eq!(kinds(&events).last(), Some(&"run.completed"));
@@ -1166,6 +1192,7 @@ fn dropping_a_session_closes_its_open_permission_request_before_failing_the_run(
     assert_eq!(
         kinds(&events)[asked_at..],
         [
+            "run.status.updated",
             "action.call.cancelled",
             "action.permission.resolved",
             "run.failed"
