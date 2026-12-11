@@ -275,10 +275,10 @@ ended ones and setting `tasks_truncated` past that.
 With a store, the adapter advertises `session.open.reopen` as emulated, as Zig
 does: a reopen loads the saved messages into a fresh loop, starting from the
 last completed compaction's summary, and the session's state reports it
-recovered. No run is resumed. A fresh open writes the session's index, so a
-session closed before its first turn reopens with an empty history, as in Zig;
-the index alone does not list it. A session the store does not hold, or cannot
-read, is refused as unknown. A wait for queued records returns at once when
+recovered. No run is resumed. A fresh open writes an empty transcript and the
+session's index, so a session closed before its first turn reopens with an
+empty history, as in Zig, while one whose transcript was lost is still refused.
+A session the store does not hold, or cannot read, is refused as unknown. A wait for queued records returns at once when
 nothing is queued. Only records carrying `content_json` are read
 back, which is every message either tree saves today; Zig also rebuilds older
 records from their deltas and tool executions.

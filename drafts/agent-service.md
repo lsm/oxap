@@ -885,11 +885,13 @@ from a transcript that may be missing them, and a fresh open under the id of a
 saved conversation is refused `invalid_request` instead of appending to it;
 Zig waits without a bound and appends. In both trees a reopen naming no reasoning
 level or compaction policy runs under the ones the session last held, a settings
-update included, and an open saves the session's index, so a session that never
-ran reopens with an empty history; its index alone does not list it. The Rust
-server pins these with
-`a_session_that_never_ran_reopens_on_a_restarted_server_under_the_settings_it_last_held`
-and `a_session_that_never_ran_reopens_with_no_history_and_saves_its_first_turn`.
+update included, and a session that never ran reopens with an empty history. The
+Rust server writes an empty transcript and the session's index at open, so a
+session whose transcript was lost is still refused. The Rust server pins these
+with
+`a_session_that_never_ran_reopens_on_a_restarted_server_under_the_settings_it_last_held`,
+`a_session_that_never_ran_reopens_with_no_history_and_saves_its_first_turn` and
+`a_session_that_lost_its_transcript_is_not_reopened_as_one_that_never_ran`.
 A dropped
 session that was closed first does not wait again, and a streamed delta is
 queued to the writer only while a user message waits for the run to keep it,

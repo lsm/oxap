@@ -433,9 +433,7 @@ fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<(u64, Value)>>> {
         return Ok(None);
     };
     let bytes = match fs::read(recorder.path(".jsonl")) {
-        Err(absent) if absent.kind() == io::ErrorKind::NotFound => {
-            return Ok(recorder.path(".meta.json").exists().then(Vec::new))
-        }
+        Err(absent) if absent.kind() == io::ErrorKind::NotFound => return Ok(None),
         read => read?,
     };
     let mut offset = 0;
@@ -471,6 +469,11 @@ pub(crate) fn begin(dir: &Path, id: &str, model: &Model, at_ms: i64) -> io::Resu
         return Ok(());
     }
     fs::create_dir_all(dir)?;
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(recorder.path(".jsonl"))?;
     recorder.index(&(model.id.clone(), model.provider.clone()), at_ms, None)
 }
 
