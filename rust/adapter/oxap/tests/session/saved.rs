@@ -182,6 +182,33 @@ fn a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved() {
 }
 
 #[test]
+fn an_open_naming_no_session_is_saved_under_the_id_it_is_given_unless_that_cannot_be_stored() {
+    let store = store("saved-generated");
+    let unnamed = OpenRequest {
+        session_id: "".into(),
+        ..opening()
+    };
+    let named = |id: &'static str| {
+        let runtime = oxap_adapter::runtime::Runtime::default().with_ids(move |_| id.into());
+        let adapter = adapter(config(vec![answers("done")])).with_runtime(runtime);
+        adapter.with_session_store(&store)
+    };
+    let refused = block_on(named("a/b").open(unnamed.clone())).err();
+    assert!(matches!(refused, Some(Error::InvalidRequest)));
+    let adapter = named("generated-1");
+    let session = block_on(adapter.open(unnamed)).unwrap();
+    let request = MessageSubmitRequest {
+        session_id: "generated-1".into(),
+        ..prompt("hi")
+    };
+    let (_, mut stream) = submit(session.as_ref(), request, "submit-1").unwrap();
+    drain(&mut stream, WAIT);
+    block_on(session.close()).unwrap();
+    let text = std::fs::read_to_string(store.join("generated-1.jsonl")).unwrap();
+    assert_eq!(text.lines().count(), 3, "{text}");
+}
+
+#[test]
 fn a_model_switched_within_a_run_is_saved_with_the_reply_it_wrote() {
     let store = store("saved-switched");
     let switched = Model {

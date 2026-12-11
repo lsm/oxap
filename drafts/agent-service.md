@@ -868,11 +868,13 @@ each record as it comes rather than in batches. Two differences close silent
 losses Zig still has: with `save_sessions: true` it creates the store and
 writes a probe file at startup, exiting 1 when it cannot, where Zig fails only
 on a missing `HOME`; and it refuses, as an invalid request, an open whose
-session id is not a plain file name (empty, or containing `/`, `\` or `..`),
-which Zig opens and never saves. Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`,
+session id is not a plain file name (containing `/`, `\` or `..`), which Zig
+opens and never saves. An open naming no session is given an id, checked the
+same way. Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`,
 `a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go`,
-`a_server_asked_to_save_sessions_exits_when_its_store_cannot_be_written` and
-`a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved`.
+`a_server_asked_to_save_sessions_exits_when_its_store_cannot_be_written`,
+`a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved` and
+`an_open_naming_no_session_is_saved_under_the_id_it_is_given_unless_that_cannot_be_stored`.
 
 The served-session recorder copies event payloads and metadata into a bounded
 256-item queue. One writer consumes up to 64 queued items at a time. A full

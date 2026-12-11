@@ -181,6 +181,13 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             admit(&request, self.session_store.is_some())?;
+            let id: oxap_protocol::SessionId = match request.session_id.as_str() {
+                "" => self.runtime.new_id("session").into(),
+                _ => request.session_id.clone(),
+            };
+            if self.session_store.is_some() && !saved::storable(id.as_str()) {
+                return Err(Error::InvalidRequest);
+            }
             let saved = match (&self.session_store, request.reopen) {
                 (Some(store), true) => {
                     store.flush();
@@ -236,10 +243,6 @@ impl AdapterContract for Adapter {
                 ..self.agent.clone()
             };
             let agent = carried(agent, root, foreign);
-            let id = match request.session_id.as_str() {
-                "" => self.runtime.new_id("session").into(),
-                _ => request.session_id,
-            };
             let responder = request.participant.id;
             let mut session = Session::new(id, responder, agent, settings, tools, asked, self);
             if let Some(history) = saved {
@@ -297,9 +300,6 @@ pub(crate) fn unadvertised(feature: &str) -> Error {
 fn admit(request: &OpenRequest, saves: bool) -> Result<(), Error> {
     if request.participant.id.as_str().is_empty() {
         return Err(Error::InvalidParticipant);
-    }
-    if saves && !saved::storable(request.session_id.as_str()) {
-        return Err(Error::InvalidRequest);
     }
     if request.reopen && !saves {
         return Err(unadvertised(FEATURE_OPEN_REOPEN));
