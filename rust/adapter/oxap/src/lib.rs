@@ -15,6 +15,7 @@ mod settings;
 #[cfg(test)]
 mod task_race;
 mod tools;
+mod transcript;
 
 pub use adapter::Adapter;
 pub use permission::PermissionMode;

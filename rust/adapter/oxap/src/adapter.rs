@@ -5,18 +5,19 @@ use std::sync::Arc;
 use crossbeam_channel::unbounded;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
-    refuse_unadvertised_settings, Adapter as AdapterContract, BoxFuture, Descriptor, Error,
-    JournalDescriptor, NativeReadRequest, NativeReader, NativeTurn, OpenRequest,
-    Session as SessionContract, UnsupportedControl,
+    refuse_unadvertised_settings, transcript_page, Adapter as AdapterContract, BoxFuture,
+    Descriptor, Error, JournalDescriptor, NativeReadRequest, NativeReader, NativeTurn, OpenRequest,
+    Session as SessionContract, TranscriptLoader, TranscriptRequest, UnsupportedControl,
 };
 use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
-    FEATURE_COMPACTION_POLICY, FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_MODELS_LIST,
-    FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN, FEATURE_RUN_COMPACTION, FEATURE_SESSION_COMPACT,
-    FEATURE_SESSION_MODEL_SWITCH, FEATURE_SESSION_REASONING, FEATURE_TOOLS_LIST,
-    FEATURE_TOOLS_PROVIDE, FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_LIVE,
-    MODE_SESSION_OPEN, PROFILE, VERSION,
+    TranscriptLoadResponse, FEATURE_COMPACTION_POLICY, FEATURE_DELIVERY_QUEUE,
+    FEATURE_DELIVERY_STEER, FEATURE_MODELS_LIST, FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN,
+    FEATURE_RUN_COMPACTION, FEATURE_SESSION_COMPACT, FEATURE_SESSION_MODEL_SWITCH,
+    FEATURE_SESSION_REASONING, FEATURE_TOOLS_LIST, FEATURE_TOOLS_PROVIDE, FEATURE_TOOL_SELECTION,
+    FEATURE_TOOL_SOURCES_ATTACH, FEATURE_TRANSCRIPT_LOAD, MODE_SESSION_LIVE, MODE_SESSION_OPEN,
+    PROFILE, VERSION,
 };
 use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::artifact::ArtifactStore;
@@ -258,6 +259,23 @@ impl AdapterContract for Adapter {
         self.session_store
             .as_ref()
             .map(|_| self as &dyn NativeReader)
+    }
+
+    fn transcript_loader(&self) -> Option<&dyn TranscriptLoader> {
+        let store = self.session_store.as_ref();
+        store.map(|_| self as &dyn TranscriptLoader)
+    }
+}
+
+impl TranscriptLoader for Adapter {
+    fn transcript_load(&self, request: TranscriptRequest) -> BoxFuture<'_, TranscriptLoadResponse> {
+        Box::pin(async move {
+            let store = self.session_store.as_deref();
+            let store = store.ok_or_else(|| unadvertised(FEATURE_TRANSCRIPT_LOAD))?;
+            let unreadable = |_| Error::Harness("the saved session could not be read".into());
+            let items = saved::entries(store, &request.native_id).map_err(unreadable)?;
+            transcript_page(&request, &items)
+        })
     }
 }
 

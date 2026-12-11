@@ -3,13 +3,15 @@ use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use oxap_adapter::NativeTurn;
+use oxap_adapter::{NativeTurn, TranscriptItem};
 use oxap_agent::{compacted_history, Compaction, Event, Termination};
 use oxap_provider::{
     AssistantContent, ContentPart, ImagePart, Message, Model, StopReason, TextPart, ThinkingPart,
     ToolCall, ToolResult, UserContent,
 };
 use serde_json::{json, Value};
+
+use crate::transcript;
 
 type Fields = Vec<(&'static str, Value)>;
 
@@ -274,7 +276,7 @@ fn agent_end(termination: Termination, stop_reason: &StopReason) -> Fields {
     vec![("type", "agent_end".into()), ("reason", reason.into())]
 }
 
-fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<Value>>> {
+fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<(u64, Value)>>> {
     let Some(recorder) = Recorder::new(dir, id) else {
         return Ok(None);
     };
@@ -282,10 +284,42 @@ fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<Value>>> {
         Err(absent) if absent.kind() == io::ErrorKind::NotFound => return Ok(None),
         read => read?,
     };
-    let parsed = text
-        .lines()
-        .filter_map(|line| serde_json::from_str(line).ok());
-    Ok(Some(parsed.collect()))
+    let mut offset = 0;
+    let mut parsed = Vec::new();
+    for line in text.split_inclusive('\n') {
+        parsed.extend(
+            serde_json::from_str(line)
+                .ok()
+                .map(|record| (offset, record)),
+        );
+        offset += line.len() as u64;
+    }
+    Ok(Some(parsed))
+}
+
+pub(crate) fn entries(dir: &Path, id: &str) -> io::Result<Vec<TranscriptItem>> {
+    let mut items = Vec::new();
+    for (offset, record) in records(dir, id)?.unwrap_or_default() {
+        let event = &record["event"];
+        let field = |key: &str| event[key].as_str().unwrap_or_default();
+        let item = match (field("type"), field("outcome"), field("text")) {
+            ("message_end", ..) => match saved_message(event, &Model::default()) {
+                Ok(Some(message)) => TranscriptItem {
+                    at_ms: event["at_ms"].as_i64().unwrap_or_default(),
+                    message: Some(transcript::wire(&message)),
+                    ..TranscriptItem::default()
+                },
+                _ => continue,
+            },
+            ("compaction_end", "completed", text) if !text.is_empty() => TranscriptItem {
+                compaction: transcript::summary_of(text).into(),
+                ..TranscriptItem::default()
+            },
+            _ => continue,
+        };
+        items.push(TranscriptItem { offset, ..item });
+    }
+    Ok(items)
 }
 
 pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
@@ -294,7 +328,7 @@ pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
     };
     let mut author = Model::default();
     let mut history = Vec::new();
-    for record in &records {
+    for (_, record) in &records {
         let said = |key: &str| record["metadata"][key].as_str().map(str::to_owned);
         author.id = said("model").unwrap_or(author.id);
         author.provider = said("provider").unwrap_or(author.provider);
@@ -322,7 +356,7 @@ pub(crate) fn turns(dir: &Path, id: &str, max_turns: usize) -> Vec<NativeTurn> {
     };
     let mut found = Vec::new();
     let mut reply = None;
-    for event in records.iter().map(|record| &record["event"]) {
+    for event in records.iter().map(|(_, record)| &record["event"]) {
         if event["type"] != "message_end" {
             continue;
         }
