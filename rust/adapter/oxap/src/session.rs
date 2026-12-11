@@ -1088,7 +1088,7 @@ fn summarizer(config: &Config, at: u64) -> Arc<dyn Compactor> {
 
 fn task_error(error: JobError) -> Error {
     match error {
-        JobError::UnknownJob => Error::InvalidSubmissionDetail("the task does not exist"),
+        JobError::UnknownJob => Error::InvalidSubmission,
         JobError::InvalidOffset => Error::InvalidRequest,
         _ => Error::harness("the task output could not be read"),
     }
