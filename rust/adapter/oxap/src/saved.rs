@@ -2,6 +2,8 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -29,6 +31,7 @@ type Queued = Box<dyn FnOnce() + Send>;
 pub(crate) struct Store {
     pub(crate) dir: PathBuf,
     writes: Sender<Queued>,
+    pending: Arc<AtomicUsize>,
 }
 
 impl Store {
@@ -37,16 +40,30 @@ impl Store {
         let writer = thread::Builder::new().name("oxap-session-store".into());
         let _written_inline_without_one =
             writer.spawn(move || queued.iter().for_each(|write| write()));
-        Self { dir, writes }
+        let pending = Arc::default();
+        Self {
+            dir,
+            writes,
+            pending,
+        }
     }
 
     pub(crate) fn write(&self, write: impl FnOnce() + Send + 'static) {
-        if let Err(SendError(write)) = self.writes.send(Box::new(write)) {
+        let pending = Arc::clone(&self.pending);
+        pending.fetch_add(1, Ordering::SeqCst);
+        let counted = move || {
+            write();
+            pending.fetch_sub(1, Ordering::SeqCst);
+        };
+        if let Err(SendError(write)) = self.writes.send(Box::new(counted)) {
             write();
         }
     }
 
     pub(crate) fn flush(&self) -> bool {
+        if self.pending.load(Ordering::SeqCst) == 0 {
+            return true;
+        }
         let by = Instant::now() + FLUSH_WAIT;
         let (done, written) = bounded(1);
         let barrier: Queued = Box::new(move || {
@@ -416,7 +433,9 @@ fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<(u64, Value)>>> {
         return Ok(None);
     };
     let bytes = match fs::read(recorder.path(".jsonl")) {
-        Err(absent) if absent.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(absent) if absent.kind() == io::ErrorKind::NotFound => {
+            return Ok(recorder.path(".meta.json").exists().then(Vec::new))
+        }
         read => read?,
     };
     let mut offset = 0;
@@ -442,6 +461,17 @@ fn replayed(dir: &Path, id: &str) -> io::Result<Replay> {
 
 pub(crate) fn entries(dir: &Path, id: &str) -> io::Result<Vec<TranscriptItem>> {
     Ok(replayed(dir, id)?.items)
+}
+
+pub(crate) fn begin(dir: &Path, id: &str, model: &Model, at_ms: i64) -> io::Result<()> {
+    let Some(recorder) = Recorder::new(dir, id) else {
+        return Ok(());
+    };
+    if recorder.path(".meta.json").exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(dir)?;
+    recorder.index(&(model.id.clone(), model.provider.clone()), at_ms, None)
 }
 
 pub(crate) fn conversation(dir: &Path, id: &str) -> bool {

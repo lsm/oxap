@@ -11,8 +11,10 @@ use oxap_protocol::{
     ActiveRun, Admission, EnvelopeType, InterruptedRun, MessageSubmitRequest,
     MessageSubmitResponse, RecoveryMetadata, RedeliveredRun, RunCancelResponse, RunId, RunStatus,
     SessionCompactResponse, SessionId, SessionState, SessionStatus, SessionTaskCancelResponse,
-    SessionTaskOutputResponse, FEATURE_OPEN_REOPEN, FEATURE_SESSION_COMPACT, FEATURE_SKILLS_LIST,
-    FEATURE_SKILL_SELECTION, INTERRUPTED_BY_RESTART, RELATIONSHIP_PRIMARY, SETTLED_BY_INFERRED,
+    SessionTaskOutputResponse, FEATURE_COMPACTION_POLICY, FEATURE_OPEN_REOPEN,
+    FEATURE_SESSION_COMPACT, FEATURE_SESSION_REASONING, FEATURE_SKILLS_LIST,
+    FEATURE_SKILL_SELECTION, INTERRUPTED_BY_RESTART, MODE_SESSION_OPEN, RELATIONSHIP_PRIMARY,
+    SETTLED_BY_INFERRED,
 };
 
 use crate::live::{self, Live, Subscription, DEFAULT_STREAM_QUEUE};
@@ -277,6 +279,19 @@ impl Drop for Reservation<'_> {
     }
 }
 
+fn opens_with(descriptor: &oxap_adapter::Descriptor) -> impl Fn(&str) -> bool + '_ {
+    |key| {
+        descriptor
+            .capabilities
+            .effective_support(key)
+            .is_some_and(|support| {
+                !support.level.is_empty()
+                    && support.level != oxap_protocol::SupportLevel::UNAVAILABLE
+                    && support.discloses_mode(MODE_SESSION_OPEN)
+            })
+    }
+}
+
 impl Hub {
     pub fn new(registry: Registry) -> Self {
         Self::with_options(registry, HubOptions::default())
@@ -330,6 +345,14 @@ impl Hub {
             request.native_session_id = bound.record.native_session_id.clone();
             request.bound_model_id = bound.record.model.clone();
             request.adopted = bound.record.adopted;
+            let descriptor = implementation.probe().await?;
+            let takes = opens_with(&descriptor);
+            if request.reasoning_level.is_empty() && takes(FEATURE_SESSION_REASONING) {
+                request.reasoning_level = bound.record.reasoning_level.as_str().into();
+            }
+            if request.compaction_policy.is_none() && takes(FEATURE_COMPACTION_POLICY) {
+                request.compaction_policy = bound.record.compaction_policy.clone();
+            }
             directory = bound.record.directory.clone();
         }
         let left_open = match (&self.shared.options.runs, request.reopen) {
@@ -396,9 +419,14 @@ impl Hub {
                 &directory,
                 &sources,
             );
-            record.reasoning_level = asked.reasoning_level.as_str().into();
+            let level = match state.reasoning_level.is_empty() {
+                true => &asked.reasoning_level,
+                false => &state.reasoning_level,
+            };
+            record.reasoning_level = level.as_str().into();
             record.adopted = asked.adopted;
-            record.compaction_policy = asked.compaction_policy.clone();
+            let policy = state.compaction_policy.as_ref();
+            record.compaction_policy = policy.or(asked.compaction_policy.as_ref()).cloned();
             record.native_session_id = session.native_session_id().unwrap_or_default();
             record
         };
@@ -1484,6 +1512,14 @@ impl HubSession {
             ))
             .into());
         }
+        let mut record = self.record();
+        if !self.is_closed() {
+            record.reasoning_level = state.reasoning_level.as_str().into();
+            record.compaction_policy = state.compaction_policy.clone();
+            self.options
+                .record(&record, Action::Opened, state.updated_at_ms);
+        }
+        drop(record);
         Ok((response, state))
     }
 
