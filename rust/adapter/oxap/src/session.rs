@@ -1329,6 +1329,10 @@ impl SessionContract for Session {
         Box::pin(async move { self.0.replay(request) })
     }
 
+    fn native_session_id(&self) -> Option<String> {
+        self.0.saved.as_ref().map(|_| self.0.id.as_str().to_owned())
+    }
+
     fn close(&self) -> BoxFuture<'_, ()> {
         Box::pin(async { self.0.close() })
     }

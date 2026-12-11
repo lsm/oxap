@@ -863,10 +863,9 @@ reads each saved user message and the last reply before the next`.
 
 `oxap-rust-hub serve --config` saves and reopens an `oxap` session on the same
 setting, store and defaults, and refuses or reports a missing `HOME` the same
-way. It differs in three ways, recorded here rather than closed: its session
-reports no native id, `work.read` reads it from the hub's memory and not from
-the saved transcript, and its writer appends each record as it comes rather
-than in batches. Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`
+way, and `work.read` waits for the records queued before it. It differs in one
+way, recorded here rather than closed: its writer appends each record as it
+comes rather than in batches. Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`
 and `a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go`.
 
 The served-session recorder copies event payloads and metadata into a bounded
