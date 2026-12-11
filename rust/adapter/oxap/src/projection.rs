@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::value::{to_raw_value, RawValue};
 use serde_json::{json, Value};
 
+use crate::input::Prompt;
 use crate::permission::{choices, grants};
 use crate::{CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
 
@@ -34,6 +35,7 @@ pub struct RunEvents {
     open_call: Option<ToolCall>,
     cancelling: bool,
     open_request: Option<PermissionRequestedPayload>,
+    open_input: Option<UserInputRequestedPayload>,
     sequence: u64,
     spent: LoopUsage,
     context_tokens: u64,
@@ -55,6 +57,7 @@ impl RunEvents {
             open_call: None,
             cancelling: false,
             open_request: None,
+            open_input: None,
             sequence: 0,
             spent: LoopUsage::default(),
             context_tokens: 0,
@@ -211,6 +214,68 @@ impl RunEvents {
         self.open_request.as_ref()
     }
 
+    pub(crate) fn open_input(&self) -> Option<&UserInputRequestedPayload> {
+        self.open_input.as_ref()
+    }
+
+    pub(crate) fn pending_interaction(&self) -> Option<&InteractionId> {
+        let permission = self
+            .open_request
+            .as_ref()
+            .map(|asked| &asked.interaction_id);
+        permission.or(self.open_input.as_ref().map(|asked| &asked.interaction_id))
+    }
+
+    pub(crate) fn input_requested(
+        &mut self,
+        responder: &ParticipantId,
+        prompt: Prompt,
+    ) -> Vec<Envelope> {
+        let asked = UserInputRequestedPayload {
+            interaction_id: self.runtime.new_id("interaction").into(),
+            requested_by: ENDPOINT_ID.into(),
+            responded_by: responder.clone(),
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            tool_call_id: self.open_call.as_ref().map(|call| call.id.as_str().into()),
+            title: prompt.title,
+            questions: prompt.questions,
+            ..UserInputRequestedPayload::default()
+        };
+        self.open_input = Some(asked.clone());
+        let requested = Envelope {
+            tool_call_id: asked.tool_call_id.clone(),
+            ..self.event(EnvelopeType::USER_INPUT_REQUESTED, asked)
+        };
+        vec![requested, self.status(RunStatus::WAITING_FOR_INPUT)]
+    }
+
+    pub(crate) fn input_resolved(&mut self, answers: Option<Vec<InputAnswer>>) -> Vec<Envelope> {
+        let Some(asked) = self.open_input.take() else {
+            return Vec::new();
+        };
+        let resolved = UserInputResolvedPayload {
+            interaction_id: asked.interaction_id,
+            requested_by: asked.requested_by,
+            responded_by: asked.responded_by,
+            session_id: asked.session_id,
+            run_id: asked.run_id,
+            status: match answers {
+                Some(_) => UserInputResolutionStatus::SUBMITTED,
+                None => UserInputResolutionStatus::CANCELLED,
+            },
+            answers: answers.clone().unwrap_or_default(),
+        };
+        let resolved = Envelope {
+            tool_call_id: asked.tool_call_id,
+            ..self.event(EnvelopeType::USER_INPUT_RESOLVED, resolved)
+        };
+        match answers {
+            Some(_) => vec![resolved, self.status(RunStatus::RUNNING)],
+            None => vec![resolved],
+        }
+    }
+
     pub(crate) fn permission_requested(
         &mut self,
         responder: &ParticipantId,
@@ -271,6 +336,7 @@ impl RunEvents {
     fn close_open(&mut self) -> Vec<Envelope> {
         let mut events = self.cancel_open_call();
         events.extend(self.permission_resolved(None));
+        events.extend(self.input_resolved(None));
         for steer in std::mem::take(&mut self.steers) {
             let dropped = RunSteerDroppedPayload {
                 session_id: self.session_id.clone(),

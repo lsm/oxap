@@ -8,6 +8,8 @@ use oxap_protocol::{PermissionChoice, PermissionRequestedPayload};
 use oxap_provider::ToolCall;
 use oxap_tools::permission::{Approval, Call, Engine, Operation};
 
+use crate::input;
+
 pub(crate) const FEATURE_PERMISSIONS: &str = "action.permissions";
 
 const CHOICES: [(&str, &str, Approval); 4] = [
@@ -102,7 +104,9 @@ struct SessionGate {
 
 impl Gate for SessionGate {
     fn approves(&self, call: &ToolCall) -> bool {
-        self.host.as_ref().is_none_or(|host| host.approves(call)) && self.session.approves(call)
+        call.name == input::TOOL
+            || self.host.as_ref().is_none_or(|host| host.approves(call))
+                && self.session.approves(call)
     }
 
     fn approves_operation(&self, call: &ToolCall, operation: Operation) -> bool {

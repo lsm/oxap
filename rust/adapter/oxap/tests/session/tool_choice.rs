@@ -52,9 +52,10 @@ fn a_run_is_offered_only_the_tools_it_chose_and_the_next_run_all_of_them() {
     let no_write = choosing("again", json!({"disallowed": ["Write"]}));
     let (_, mut stream) = submit(session.as_ref(), no_write, "submit-2").unwrap();
     drain(&mut stream, WAIT);
-    assert_eq!(offered.recv_timeout(WAIT).unwrap(), ["Read"]);
+    let asks = "request_user_input";
+    assert_eq!(offered.recv_timeout(WAIT).unwrap(), ["Read", asks]);
     run(&adapter, session.as_ref(), "all", "submit-3");
-    assert_eq!(offered.recv_timeout(WAIT).unwrap(), ["Read", "Write"]);
+    assert_eq!(offered.recv_timeout(WAIT).unwrap(), ["Read", "Write", asks]);
 }
 
 #[test]

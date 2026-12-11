@@ -36,7 +36,12 @@ other answer and runs once approved; that a one-time answer is asked again while
 always answer also settles later sessions, except that it lasts only the session
 when the store could not be read, whose file stays as it was; that cancelling a run
 or dropping the session closes its open request; that a call reaching the policy
-after a cancel asks nothing; and that an open or a submit asking for a feature the descriptor does not offer is
+after a cancel asks nothing; that a model's `request_user_input` call waits for
+the declared responder, refuses an answer that misses a required question,
+picks an option not offered or answers twice, and returns the accepted answers
+to the model, while malformed questions fail the call without asking, a cancel
+resolves the question `cancelled`, and an open setting `user_input` to `false`
+is not offered the tool; and that an open or a submit asking for a feature the descriptor does not offer is
 refused.
 
 To see these bite, in `rust/adapter/oxap/src/session.rs` delete `state.history =

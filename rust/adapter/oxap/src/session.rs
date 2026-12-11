@@ -2,7 +2,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use crossbeam_channel::{select, Receiver, Sender};
+use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_adapter::journal::{closed, Journal};
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
@@ -20,6 +20,7 @@ use oxap_provider::{
 use oxap_tools::permission::{Approval, Operation};
 
 use crate::adapter::{unadvertised, Adapter, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
+use crate::input;
 use crate::permission::{decide, Ask};
 use crate::projection::Steer;
 use crate::tools::SessionTools;
@@ -37,7 +38,7 @@ struct Run {
     events: RunEvents,
     model: Model,
     cancel: Cancel,
-    answer: Option<Sender<Approval>>,
+    answer: Option<Answer>,
     choice: Option<ToolChoice>,
     guidance: Arc<Mutex<Vec<LoopMessage>>>,
     admitted_steers: Vec<EnvelopeId>,
@@ -65,6 +66,11 @@ impl Run {
         self.cancel.cancel();
         self.answer = None;
     }
+}
+
+enum Answer {
+    Permission(Sender<Approval>),
+    Input(Sender<Vec<InputAnswer>>),
 }
 
 struct Placement {
@@ -181,6 +187,7 @@ impl State {
 struct Shared {
     id: SessionId,
     responder: ParticipantId,
+    asks_input: bool,
     asked: Receiver<Ask>,
     models: Vec<Model>,
     own_provider: String,
@@ -202,6 +209,7 @@ impl Session {
         agent: Config,
         tools: SessionTools,
         asked: Receiver<Ask>,
+        asks_input: bool,
         host: &Adapter,
     ) -> Self {
         let runtime = host.runtime.clone();
@@ -216,6 +224,7 @@ impl Session {
             id,
             responder,
             tools,
+            asks_input,
             asked,
             execute: host.execute.clone(),
             journal: Journal::new(JOURNAL_CAPACITY),
@@ -478,7 +487,10 @@ impl Shared {
             let asked = asked(&event);
             self.progress(turn.index, event);
             if let Some(call) = asked {
-                let result = self.run_tool(&call, &turn.cancel);
+                let result = match call.name == input::TOOL && self.asks_input {
+                    true => self.ask_input(turn.index, &call),
+                    false => self.run_tool(&call, &turn.cancel),
+                };
                 let _cancelled_meanwhile = run.resolve_tool(&call.id, result);
             }
         }
@@ -506,8 +518,35 @@ impl Shared {
             return;
         }
         let requested = run.events.permission_requested(&self.responder, ask.call);
-        run.answer = Some(ask.answer);
+        run.answer = Some(Answer::Permission(ask.answer));
         self.publish(&mut state, index, requested);
+    }
+
+    fn ask_input(&self, index: usize, call: &ToolCall) -> ToolResult {
+        let Some(prompt) = input::prompt(&call.arguments) else {
+            return refused(
+                "the questions are not a list of text or choice questions with distinct ids",
+            );
+        };
+        let (answer, answered) = bounded(1);
+        let mut state = self.lock();
+        let run = &mut state.runs[index];
+        if run.cancel.is_cancelled() {
+            return refused("the run was cancelled");
+        }
+        let requested = run.events.input_requested(&self.responder, prompt);
+        run.answer = Some(Answer::Input(answer));
+        self.publish(&mut state, index, requested);
+        drop(state);
+        match answered.recv() {
+            Ok(answers) => ToolResult {
+                parts: vec![LoopPart::Text(TextPart {
+                    text: serde_json::to_string(&answers).unwrap_or_default(),
+                })],
+                ..ToolResult::default()
+            },
+            Err(_cancelled) => refused("the question was cancelled"),
+        }
     }
 
     fn resolve(&self, resolution: InteractionResolution) -> Result<(), Error> {
@@ -515,12 +554,26 @@ impl Shared {
         let asking = state.runs.iter().position(|run| run.answer.is_some());
         let index = asking.ok_or(Error::InteractionNotFound)?;
         let run = &mut state.runs[index];
-        let asked = run.events.open_request();
-        let choice = decide(asked.ok_or(Error::InteractionNotFound)?, &resolution)?;
-        let resolved = run.events.permission_resolved(Some(choice));
-        let answer = run.answer.take();
+        let resolved = match &run.answer {
+            Some(Answer::Permission(answer)) => {
+                let asked = run
+                    .events
+                    .open_request()
+                    .ok_or(Error::InteractionNotFound)?;
+                let choice = decide(asked, &resolution)?;
+                let _loop_already_gone = answer.send(choice.1);
+                run.events.permission_resolved(Some(choice))
+            }
+            Some(Answer::Input(answer)) => {
+                let asked = run.events.open_input().ok_or(Error::InteractionNotFound)?;
+                let answers = input::decide(asked, &resolution)?;
+                let _loop_already_gone = answer.send(answers.clone());
+                run.events.input_resolved(Some(answers))
+            }
+            None => return Err(Error::InteractionNotFound),
+        };
+        run.answer = None;
         self.publish(&mut state, index, resolved);
-        let _loop_already_gone = answer.map(|answer| answer.send(choice.1));
         Ok(())
     }
 
@@ -652,7 +705,7 @@ impl Shared {
             session_id: self.id.clone(),
             status: match (state.closed, running) {
                 (true, _) => SessionStatus::CLOSED,
-                (_, Some(run)) if run.events.open_request().is_some() => {
+                (_, Some(run)) if run.events.pending_interaction().is_some() => {
                     SessionStatus::WAITING_FOR_INPUT
                 }
                 (_, Some(_)) => SessionStatus::RUNNING,
@@ -874,6 +927,14 @@ impl Gate for Chosen {
     }
 }
 
+fn refused(text: &str) -> ToolResult {
+    ToolResult {
+        parts: vec![LoopPart::Text(TextPart { text: text.into() })],
+        is_error: true,
+        ..ToolResult::default()
+    }
+}
+
 fn unsatisfiable(detail: String) -> Error {
     Error::UnsupportedControl(Box::new(UnsupportedControl {
         feature: FEATURE_TOOL_SELECTION.into(),
@@ -891,6 +952,11 @@ fn status_after(kind: &EnvelopeType) -> Option<RunStatus> {
             RunStatus::WAITING_FOR_INPUT,
         ),
         (EnvelopeType::ACTION_PERMISSION_RESOLVED, RunStatus::RUNNING),
+        (
+            EnvelopeType::USER_INPUT_REQUESTED,
+            RunStatus::WAITING_FOR_INPUT,
+        ),
+        (EnvelopeType::USER_INPUT_RESOLVED, RunStatus::RUNNING),
         (EnvelopeType::RUN_COMPLETED, RunStatus::COMPLETED),
         (EnvelopeType::RUN_FAILED, RunStatus::FAILED),
         (EnvelopeType::RUN_CANCELLED, RunStatus::CANCELLED),
@@ -932,7 +998,7 @@ fn submit_of(run: &Run) -> Option<EnvelopeId> {
 }
 
 fn active_run((run, place): (&Run, i64)) -> ActiveRun {
-    let asked = run.events.open_request().into_iter();
+    let asked = run.events.pending_interaction().into_iter();
     ActiveRun {
         run_id: run.id.clone(),
         status: run.status.clone(),
@@ -944,7 +1010,7 @@ fn active_run((run, place): (&Run, i64)) -> ActiveRun {
             .chain(run.admitted_steers.iter().cloned())
             .collect(),
         pending_steers: run.events.pending_steers(),
-        pending_interactions: asked.map(|asked| asked.interaction_id.clone()).collect(),
+        pending_interactions: asked.cloned().collect(),
         ..ActiveRun::default()
     }
 }

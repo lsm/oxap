@@ -20,6 +20,7 @@ use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
 
 use crate::cwd::carried;
+use crate::input;
 use crate::permission::{gate, FEATURE_PERMISSIONS};
 use crate::session::{model_ref, Session};
 use crate::tools::{attach_support, native_source, Reach, SessionTools};
@@ -44,7 +45,8 @@ const NATIVE: [&str; 13] = [
     FEATURE_SESSION_MODEL_SWITCH,
 ];
 
-const EXPLAINED: [(&str, &str); 3] = [
+const EXPLAINED: [(&str, &str); 4] = [
+    input::FEATURE,
     ("run.cancel", "cancelling a run leaves its session open"),
     (FEATURE_DELIVERY_STEER, "guidance joins the running loop after its current tool result or turn; guidance still waiting when the run ends is dropped"),
     (FEATURE_PERMISSIONS, "ask mode waits for the declared responder, and approve_always or reject_always settles a call that names a path or a command for the rest of the session; bypass mode skips prompts"),
@@ -165,8 +167,10 @@ impl AdapterContract for Adapter {
                 Some(wanted) => chosen(&self.catalog(), wanted)?,
                 None => self.agent.model.clone(),
             };
-            let tools =
-                SessionTools::attach(&self.agent.tools, &request.tool_sources, &self.reach)?;
+            let asks_input = input::offered(&request.metadata);
+            let mut native = self.agent.tools.clone();
+            native.extend(asks_input.then(input::tool));
+            let tools = SessionTools::attach(&native, &request.tool_sources, &self.reach)?;
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
             let root = root.unwrap_or(&self.workspace_root);
             let mode = named(&request, "permission_mode").and_then(PermissionMode::named);
@@ -184,6 +188,7 @@ impl AdapterContract for Adapter {
                 model,
                 system_prompt,
                 gate: Some(gate),
+                tools: native,
                 ..self.agent.clone()
             };
             let agent = carried(agent, root, foreign.collect());
@@ -191,7 +196,8 @@ impl AdapterContract for Adapter {
                 "" => self.runtime.new_id("session").into(),
                 _ => request.session_id,
             };
-            let session = Session::new(id, request.participant.id, agent, tools, asked, self);
+            let participant = request.participant.id;
+            let session = Session::new(id, participant, agent, tools, asked, asks_input, self);
             Ok(Box::new(session) as Box<dyn SessionContract>)
         })
     }
