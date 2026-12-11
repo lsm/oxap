@@ -175,12 +175,18 @@ fn a_steer_with_no_running_loop_to_take_it_names_why() {
         model_id: Some("fixture/openai-completions@other".into()),
         ..steer(None)
     };
-    match refusal(elsewhere) {
-        Error::UnsupportedControl(control) => {
-            assert_eq!(control.feature, "run.model_selection");
-            assert_eq!(control.reason, "unsatisfiable");
+    let both = MessageSubmitRequest {
+        tool_choice: Some(serde_json::value::to_raw_value(&json!({"allowed": []})).unwrap()),
+        ..elsewhere.clone()
+    };
+    for request in [elsewhere, both] {
+        match refusal(request) {
+            Error::UnsupportedControl(control) => {
+                assert_eq!(control.feature, "run.model_selection");
+                assert_eq!(control.reason, "unsatisfiable");
+            }
+            other => panic!("{other}, want an unsatisfiable control"),
         }
-        other => panic!("{other}, want an unsatisfiable control"),
     }
     release.send_timeout((), WAIT).unwrap();
 }
