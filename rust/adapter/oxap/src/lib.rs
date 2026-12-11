@@ -9,6 +9,7 @@ mod projection;
 #[cfg(test)]
 mod projection_race;
 mod provided;
+mod replay;
 mod saved;
 mod session;
 mod settings;

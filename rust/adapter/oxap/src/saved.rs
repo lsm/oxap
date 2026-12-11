@@ -11,7 +11,7 @@ use oxap_provider::{
 };
 use serde_json::{json, Value};
 
-use crate::transcript;
+use crate::replay::Replay;
 
 type Fields = Vec<(&'static str, Value)>;
 
@@ -335,15 +335,15 @@ fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<(u64, Value)>>> {
     let Some(recorder) = Recorder::new(dir, id) else {
         return Ok(None);
     };
-    let text = match fs::read_to_string(recorder.path(".jsonl")) {
+    let bytes = match fs::read(recorder.path(".jsonl")) {
         Err(absent) if absent.kind() == io::ErrorKind::NotFound => return Ok(None),
         read => read?,
     };
     let mut offset = 0;
     let mut parsed = Vec::new();
-    for line in text.split_inclusive('\n') {
+    for line in bytes.split_inclusive(|byte| *byte == b'\n') {
         parsed.extend(
-            serde_json::from_str(line)
+            serde_json::from_slice(line)
                 .ok()
                 .map(|record| (offset, record)),
         );
@@ -353,28 +353,11 @@ fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<(u64, Value)>>> {
 }
 
 pub(crate) fn entries(dir: &Path, id: &str) -> io::Result<Vec<TranscriptItem>> {
-    let mut items = Vec::new();
+    let mut replay = Replay::default();
     for (offset, record) in records(dir, id)?.unwrap_or_default() {
-        let event = &record["event"];
-        let field = |key: &str| event[key].as_str().unwrap_or_default();
-        let item = match (field("type"), field("outcome"), field("text")) {
-            ("message_end", ..) => match saved_message(event, &Model::default()) {
-                Ok(Some(message)) => TranscriptItem {
-                    at_ms: event["at_ms"].as_i64().unwrap_or_default(),
-                    message: Some(transcript::wire(&message)),
-                    ..TranscriptItem::default()
-                },
-                _ => continue,
-            },
-            ("compaction_end", "completed", text) if !text.is_empty() => TranscriptItem {
-                compaction: transcript::summary_of(text).into(),
-                ..TranscriptItem::default()
-            },
-            _ => continue,
-        };
-        items.push(TranscriptItem { offset, ..item });
+        replay.apply(offset, &record);
     }
-    Ok(items)
+    Ok(replay.items)
 }
 
 pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
@@ -448,7 +431,7 @@ fn text_of(part: &ContentPart) -> Option<&str> {
     }
 }
 
-fn saved_message(event: &Value, author: &Model) -> io::Result<Option<Message>> {
+pub(crate) fn saved_message(event: &Value, author: &Model) -> io::Result<Option<Message>> {
     let field = |key: &str| event[key].as_str().unwrap_or_default();
     let parts = match field("content_json") {
         "" => None,
@@ -492,7 +475,7 @@ fn saved_message(event: &Value, author: &Model) -> io::Result<Option<Message>> {
     })
 }
 
-fn saved_parts(content: &str) -> io::Result<Vec<ContentPart>> {
+pub(crate) fn saved_parts(content: &str) -> io::Result<Vec<ContentPart>> {
     let parts: Vec<Value> = serde_json::from_str(content)?;
     let text = |part: &Value, key: &str| part[key].as_str().unwrap_or_default().to_owned();
     let read = parts.iter().map(|part| match part["type"].as_str() {

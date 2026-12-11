@@ -122,3 +122,55 @@ fn an_unreadable_saved_session_fails_and_no_store_has_no_loader() {
     assert!(unsaved.transcript_loader().is_none());
     assert_eq!(offered(&unsaved), None);
 }
+
+#[test]
+fn an_older_saved_session_replays_its_deltas_and_tool_executions_and_skips_an_invalid_utf8_line() {
+    let lines: [&[u8]; 10] = [
+        br#"{"metadata":{"session_id":"legacy"},"message":{"role":"user","text":"old prompt"}}"#,
+        br#"{"event":{"type":"message_start","role":"assistant"}}"#,
+        br#"{"event":{"type":"text_delta","delta":"streamed "}}"#,
+        br#"{"event":{"type":"text_delta","delta":"reply"}}"#,
+        br#"{"event":{"type":"message_end","role":"assistant","at_ms":7}}"#,
+        br#"{"event":{"type":"message_end","role":"assistant","tool_call_id":"call-1","tool_name":"Read","args_json":"{\"path\":\"a\"}"}}"#,
+        br#"{"event":{"type":"tool_execution_end","tool_call_id":"call-1","tool_name":"Read","result_json":"fallback"}}"#,
+        br#"{"event":{"type":"message_end","role":"tool_result","tool_call_id":"call-1","tool_name":"Read","content_json":"[{\"type\":\"text\",\"text\":\"rich\"}]","at_ms":9}}"#,
+        b"{\"event\":{\"type\":\"message_end\",\"role\":\"user\",\"text\":\"\xff\"}}",
+        br#"{"event":{"type":"message_end","role":"user","text":"after the bad line","at_ms":11}}"#,
+    ];
+    let mut offsets = Vec::new();
+    let mut file = Vec::new();
+    for line in lines {
+        offsets.push(file.len());
+        file.extend_from_slice(line);
+        file.push(b'\n');
+    }
+    let store = store("transcript-legacy");
+    std::fs::create_dir_all(&store).unwrap();
+    std::fs::write(store.join("legacy.jsonl"), file).unwrap();
+    let adapter = adapter(config(Vec::new())).with_session_store(&store);
+
+    let entries = listed(&load(&adapter, "legacy", "").unwrap());
+    let ids: Vec<Value> = entries
+        .iter()
+        .map(|entry| entry["entry_id"].clone())
+        .collect();
+    let expected: Vec<Value> = [0, 4, 5, 6, 9]
+        .map(|line| json!(format!("e{}", offsets[line])))
+        .into();
+    assert_eq!(ids, expected);
+    let content = |index: usize| &entries[index]["message"]["content"];
+    assert_eq!(content(0), &json!([{"type": "text", "text": "old prompt"}]));
+    assert_eq!(
+        content(1),
+        &json!([{"type": "text", "text": "streamed reply"}])
+    );
+    assert_eq!(entries[1]["at_ms"], 7);
+    assert_eq!(content(2)[0]["tool_call_id"], "call-1");
+    assert_eq!(content(2)[0]["arguments_json"], json!({"path": "a"}));
+    assert_eq!(entries[3]["message"]["role"], "tool");
+    assert_eq!(content(3)[0]["result"], "rich");
+    assert_eq!(
+        content(4),
+        &json!([{"type": "text", "text": "after the bad line"}])
+    );
+}
