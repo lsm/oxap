@@ -239,3 +239,32 @@ fn a_fresh_open_under_the_id_of_a_saved_session_is_refused() {
     let saved = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
     assert_eq!(saved.lines().count(), 3, "{saved}");
 }
+
+#[test]
+fn a_session_that_never_ran_reopens_with_no_history_and_saves_its_first_turn() {
+    let store = store("reopen-never-ran");
+    let first = adapter(config(Vec::new())).with_session_store(&store);
+    let session = open(&first);
+    block_on(session.close()).unwrap();
+    assert!(!store.join("session-1.jsonl").exists());
+
+    let (config, asked) = recorded(vec![answers("hello")]);
+    let second = adapter(config).with_session_store(&store);
+    let reopened = block_on(second.open(reopening("session-1"))).unwrap();
+    assert!(
+        block_on(reopened.state())
+            .unwrap()
+            .recovery
+            .unwrap()
+            .recovered
+    );
+    run(&second, reopened.as_ref(), "first words", "submit-1");
+    assert_eq!(
+        said(&asked.recv_timeout(WAIT).unwrap()),
+        ["user: first words"]
+    );
+    block_on(reopened.close()).unwrap();
+    let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+    assert!(text.starts_with(r#"{"metadata":"#), "{text}");
+    assert_eq!(text.matches(r#""text":"first words""#).count(), 1, "{text}");
+}
