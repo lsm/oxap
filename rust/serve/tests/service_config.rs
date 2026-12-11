@@ -844,6 +844,9 @@ fn a_served_native_session_reports_a_background_job_as_a_session_task_until_it_e
     assert_eq!(started["session_id"], "s", "{started}");
     assert_eq!(started.get("run_id"), None, "{started}");
     assert_eq!(started["sequence"], 1, "{started}");
+    let revision = &ran.last().unwrap()["envelope"]["capability_revision"];
+    assert!(revision.is_string(), "{revision}");
+    assert_eq!(&started["capability_revision"], revision, "{started}");
     let task = &started["payload"]["task"];
     for (member, value) in [
         ("kind", json!("command")),
@@ -872,6 +875,7 @@ fn a_served_native_session_reports_a_background_job_as_a_session_task_until_it_e
     assert_eq!(answer["ok"], true, "{answer}");
     let ended = &seen.iter().find(|line| ends(line)).unwrap()["envelope"];
     assert_eq!(ended["sequence"], 2, "{ended}");
+    assert_eq!(&ended["capability_revision"], revision, "{ended}");
     let wanted = json!({"task_id": task["task_id"], "status": "cancelled",
                         "cause": "cancelled_by_host"});
     assert_eq!(ended["payload"], wanted, "{ended}");

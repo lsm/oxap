@@ -21,7 +21,7 @@ use oxap_provider::{
     ContentPart as LoopPart, Message as LoopMessage, Model, TextPart, ToolCall, ToolResult,
     UserContent,
 };
-use oxap_tools::jobs::{Cause, Error as JobError, Jobs, Status, Task};
+use oxap_tools::jobs::{Cause, Error as JobError, Jobs, Notice, Status, Task};
 use oxap_tools::permission::{Approval, Operation};
 use oxap_tools::tool::execute_job;
 
@@ -435,7 +435,7 @@ impl Shared {
         if state.closed || self.dropped.is_cancelled() {
             return;
         }
-        let Some(notice) = self.jobs.take_notice() else {
+        let Some(notice) = self.take_notice() else {
             return;
         };
         let id: RunId = self.runtime.new_id("run").into();
@@ -446,6 +446,11 @@ impl Shared {
         state
             .runs
             .insert(first_waiting.unwrap_or(state.runs.len()), run);
+    }
+
+    fn take_notice(&self) -> Option<Notice> {
+        self.settle_tasks();
+        self.jobs.take_notice()
     }
 
     fn wake(self: &Arc<Self>) {
@@ -613,7 +618,7 @@ impl Shared {
         })
     }
 
-    fn work(&self, started: Option<Turn>) {
+    fn work(self: &Arc<Self>, started: Option<Turn>) {
         let mut next = started.or_else(|| self.promote(&mut self.lock()));
         while let Some(turn) = next {
             let outcome = match turn.abandoned {
@@ -624,7 +629,7 @@ impl Shared {
         }
     }
 
-    fn drive(&self, turn: &Turn) -> Outcome {
+    fn drive(self: &Arc<Self>, turn: &Turn) -> Outcome {
         if let Some((history, summarizer)) = self.requested(turn.index) {
             return Outcome::Compacted(match summarizer.due(&history) {
                 true => summarizer.compact(&history, turn.cancel.done()),
@@ -908,7 +913,7 @@ impl Shared {
         self.publish(state, index, envelopes);
     }
 
-    fn prepare(&self, index: usize) -> (Vec<LoopMessage>, Config, Option<ToolChoice>) {
+    fn prepare(self: &Arc<Self>, index: usize) -> (Vec<LoopMessage>, Config, Option<ToolChoice>) {
         let mut state = self.lock();
         let prompt = std::mem::take(&mut state.runs[index].prompt);
         let mut prompts = state.history.clone();
@@ -923,9 +928,9 @@ impl Shared {
                 Err(_unmeasurable_on_this_model_leaves_the_run_uncompacted) => None,
             };
         }
-        let jobs = self.jobs.clone();
+        let shared = Arc::downgrade(self);
         config.notice = Some(Arc::new(move || {
-            let notice = jobs.take_notice()?;
+            let notice = shared.upgrade()?.take_notice()?;
             Some(LoopMessage::User(UserContent::Text(notice.text)))
         }));
         let host = config.steering_messages.take();
@@ -1022,6 +1027,7 @@ impl Shared {
         let envelope = Envelope {
             session_id: Some(self.id.clone()),
             timestamp_ms: Some(self.runtime.now_ms()),
+            capability_revision: Some(CAPABILITY_REVISION.into()),
             ..Envelope::new(kind, self.runtime.new_id("event"), payload)
                 .expect("a task event serializes")
         };
