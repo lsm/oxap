@@ -5,6 +5,8 @@ mod adapter;
 mod cwd;
 mod permission;
 mod projection;
+#[cfg(test)]
+mod projection_race;
 mod session;
 mod tools;
 
