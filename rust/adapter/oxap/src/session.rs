@@ -31,6 +31,7 @@ use crate::adapter::{
 use crate::input;
 use crate::permission::{decide, Ask};
 use crate::projection::Steer;
+use crate::saved::Recorder;
 use crate::settings::{level, Settings};
 use crate::tools::SessionTools;
 use crate::{RunEvents, CAPABILITY_REVISION};
@@ -215,6 +216,7 @@ struct Shared {
     runtime: Runtime,
     journal: Journal,
     dropped: Cancel,
+    saved: Option<Mutex<Recorder>>,
     state: Mutex<State>,
 }
 
@@ -232,6 +234,11 @@ impl Session {
     ) -> Self {
         let runtime = host.runtime.clone();
         let model = agent.model.clone();
+        let saved = host
+            .session_store
+            .as_deref()
+            .and_then(|dir| Recorder::new(dir, id.as_str()))
+            .map(Mutex::new);
         let shared = Arc::new(Shared {
             models: host.catalog(),
             own_provider: host.agent.model.provider.clone(),
@@ -248,6 +255,7 @@ impl Session {
             jobs: Arc::new(Jobs::new()),
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
+            saved,
             state: Mutex::new(State {
                 model,
                 settings,
@@ -612,6 +620,11 @@ impl Shared {
             });
         }
         let (prompts, config, choice) = self.prepare(turn.index);
+        let mut replayed = match self.saved {
+            Some(_) => prompts[..prompts.len() - 1].to_vec(),
+            None => Vec::new(),
+        };
+        let mut model = config.model.clone();
         let offered = |name: &str| choice.as_ref().is_none_or(|c| c.permits(name, &[], false));
         let run = self
             .tools
@@ -629,6 +642,22 @@ impl Shared {
                 }
             };
             remember(&mut history, &event);
+            if let Event::TurnEnd(reply) = &event {
+                if !reply.model.is_empty() {
+                    model.id.clone_from(&reply.model);
+                    model.provider.clone_from(&reply.provider);
+                }
+            }
+            let resent = match &event {
+                Event::MessageEnd { message, .. } => {
+                    replayed.iter().position(|sent| sent == message)
+                }
+                _ => None,
+            };
+            match resent {
+                Some(at) => drop(replayed.drain(..=at)),
+                None => self.save(&model, &event, true),
+            }
             if event.is_terminal() {
                 return Outcome::Ended(Box::new(event), history);
             }
@@ -648,6 +677,7 @@ impl Shared {
             }
         }
         let stopped = Event::RunFailed(LOOP_STOPPED.into());
+        self.save(&model, &stopped, true);
         Outcome::Ended(Box::new(stopped), history)
     }
 
@@ -665,6 +695,14 @@ impl Shared {
         let summarizer = summarizer(&config, None);
         summarizer.request_compaction(focus);
         summarizer
+    }
+
+    fn save(&self, model: &Model, event: &Event, in_run: bool) {
+        if let Some(saved) = &self.saved {
+            let mut recorder = saved.lock().unwrap_or_else(PoisonError::into_inner);
+            let at_ms = self.runtime.now_ms();
+            let _saving_is_best_effort = recorder.record(model, at_ms, event, in_run);
+        }
     }
 
     fn hear(&self, run: &LoopRun, held: &mut Option<Ask>) -> Option<Heard> {
@@ -816,6 +854,8 @@ impl Shared {
                 };
                 if let Compaction::Completed { history, .. } = &compaction {
                     state.history.clone_from(history);
+                    let saved = Event::CompactionEnd(compaction.clone());
+                    self.save(&run.model, &saved, false);
                 }
                 run.events.compacted(compaction)
             }

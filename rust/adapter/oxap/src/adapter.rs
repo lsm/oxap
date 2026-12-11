@@ -78,6 +78,7 @@ pub struct Adapter {
     workspace_root: String,
     permission_mode: PermissionMode,
     permission_store: Option<PathBuf>,
+    pub(crate) session_store: Option<PathBuf>,
     reach: Reach,
 }
 
@@ -94,6 +95,7 @@ impl Adapter {
             workspace_root: String::new(),
             permission_mode: PermissionMode::default(),
             permission_store: None,
+            session_store: None,
             reach: Reach::default(),
         }
     }
@@ -120,6 +122,11 @@ impl Adapter {
 
     pub fn with_permission_store(mut self, store: impl Into<PathBuf>) -> Self {
         self.permission_store = Some(store.into());
+        self
+    }
+
+    pub fn with_session_store(mut self, store: impl Into<PathBuf>) -> Self {
+        self.session_store = Some(store.into());
         self
     }
 

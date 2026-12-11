@@ -14,6 +14,8 @@ mod mcp;
 mod models;
 #[path = "session/provided.rs"]
 mod provided;
+#[path = "session/saved.rs"]
+mod saved;
 #[path = "session/settings.rs"]
 mod settings;
 #[path = "session/shell.rs"]
