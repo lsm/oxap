@@ -1,4 +1,7 @@
-use oxap_provider::custom::{parse, Config, ConfigError};
+use oxap_provider::custom::{
+    add_provider, delete_provider, load, parse, Config, ConfigError, EditError, NewAuth,
+    NewProvider,
+};
 use oxap_provider::{DiscoveredModel, ThinkingFormat};
 use oxap_provider_catalog::{Catalog, EnvironmentValue, HeaderValue, StoredCredential};
 use serde_json::{json, Value};
@@ -311,4 +314,180 @@ fn a_deepseek_override_lists_and_runs_through_the_endpoint_it_moves() {
     assert_eq!(listing, "https://proxy.test/v1/models");
     let request = catalog.request_url("deepseek", "openai-completions", "");
     assert_eq!(request.unwrap(), "https://proxy.test/v1/chat/completions");
+}
+
+fn edited(home: &std::path::Path) -> (Vec<EnvironmentValue>, std::path::PathBuf) {
+    let environment = vec![
+        EnvironmentValue::new("HOME", home.to_str().unwrap()),
+        EnvironmentValue::new("TENANT", "acme"),
+    ];
+    (environment, home.join(".oxap/providers.json"))
+}
+
+fn on_disk(path: &std::path::Path) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+#[test]
+fn adding_a_provider_keeps_what_the_file_declares_and_refuses_what_the_loader_would() {
+    let home = tempfile::tempdir().unwrap();
+    let (environment, path) = edited(home.path());
+    let catalog = Catalog::embedded();
+    let gateway = NewProvider {
+        id: "gateway",
+        base_url: "http://127.0.0.1:1/v1",
+        api: None,
+        auth: NewAuth::Env("GATEWAY_KEY"),
+    };
+    assert_eq!(
+        add_provider(&gateway, catalog, &environment),
+        Ok(path.clone())
+    );
+    let declared = json!({"id": "gateway", "base_url": "http://127.0.0.1:1/v1",
+                          "auth": {"env": "GATEWAY_KEY"}});
+    assert_eq!(on_disk(&path), json!({"providers": [declared]}));
+
+    let kept = json!({"providers": [declared],
+                      "overrides": [{"id": "openrouter", "headers": {"X-Tenant": {"env": "TENANT"}}}]});
+    std::fs::write(&path, kept.to_string()).unwrap();
+    let local = NewProvider {
+        id: "local",
+        base_url: "http://127.0.0.1:2",
+        api: Some("anthropic-messages"),
+        auth: NewAuth::None,
+    };
+    assert_eq!(
+        add_provider(&local, catalog, &environment),
+        Ok(path.clone())
+    );
+    let mut expected = kept.clone();
+    expected["providers"].as_array_mut().unwrap().push(json!({
+        "id": "local", "base_url": "http://127.0.0.1:2",
+        "api": "anthropic-messages", "auth": "none"}));
+    assert_eq!(on_disk(&path), expected);
+    let loaded = load(catalog, &environment);
+    let ids: Vec<_> = loaded
+        .providers
+        .iter()
+        .map(|held| held.row.id.as_str())
+        .collect();
+    assert_eq!((ids, loaded.overrides.len()), (vec!["gateway", "local"], 1));
+
+    let stored = NewProvider {
+        id: "spare",
+        base_url: "http://127.0.0.1:3",
+        api: None,
+        auth: NewAuth::Stored,
+    };
+    let refusals = [
+        (
+            NewProvider {
+                id: "gateway",
+                ..stored
+            },
+            ConfigError::DuplicateProviderId,
+        ),
+        (
+            NewProvider {
+                id: "openai",
+                ..stored
+            },
+            ConfigError::ReservedProviderId,
+        ),
+        (
+            NewProvider {
+                base_url: "not a url",
+                ..stored
+            },
+            ConfigError::InvalidBaseUrl,
+        ),
+        (
+            NewProvider {
+                api: Some("ollama"),
+                ..stored
+            },
+            ConfigError::UnsupportedApi,
+        ),
+    ];
+    for (new, refusal) in refusals {
+        let refused = add_provider(&new, catalog, &environment);
+        assert_eq!(refused, Err(EditError::Config(refusal)), "{}", new.id);
+        assert_eq!(on_disk(&path), expected);
+    }
+    std::fs::write(&path, "[]").unwrap();
+    let refused = add_provider(&stored, catalog, &environment);
+    assert_eq!(refused, Err(EditError::Config(ConfigError::InvalidConfig)));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "[]");
+    let left: Vec<_> = std::fs::read_dir(home.path().join(".oxap"))
+        .unwrap()
+        .collect();
+    assert_eq!(left.len(), 1);
+}
+
+#[test]
+fn deleting_a_provider_drops_only_its_row_and_refuses_one_the_file_does_not_declare() {
+    let home = tempfile::tempdir().unwrap();
+    let (environment, path) = edited(home.path());
+    let catalog = Catalog::embedded();
+    let refused = delete_provider("gateway", catalog, &environment);
+    assert_eq!(refused, Err(EditError::NotDeclared));
+    assert!(!path.exists());
+
+    let gateway = json!({"id": "gateway", "base_url": "http://127.0.0.1:1"});
+    let spare = json!({"id": "spare", "base_url": "http://127.0.0.1:2", "auth": "none"});
+    let overrides = json!([{"id": "openrouter", "base_url": "http://127.0.0.1:3"}]);
+    let file = json!({"providers": [gateway, spare], "overrides": overrides});
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, file.to_string()).unwrap();
+    assert_eq!(
+        delete_provider("spare", catalog, &environment),
+        Ok(path.clone())
+    );
+    let left = json!({"providers": [gateway], "overrides": overrides});
+    assert_eq!(on_disk(&path), left);
+    for absent in ["spare", "openrouter", "openai"] {
+        let refused = delete_provider(absent, catalog, &environment);
+        assert_eq!(refused, Err(EditError::NotDeclared), "{absent}");
+        assert_eq!(on_disk(&path), left);
+    }
+    std::fs::write(&path, json!({"overrides": overrides}).to_string()).unwrap();
+    let refused = delete_provider("gateway", catalog, &environment);
+    assert_eq!(refused, Err(EditError::NotDeclared));
+}
+
+#[test]
+fn editing_the_provider_file_without_a_home_is_refused() {
+    let new = NewProvider {
+        id: "gateway",
+        base_url: "http://127.0.0.1:1",
+        api: None,
+        auth: NewAuth::Stored,
+    };
+    let catalog = Catalog::embedded();
+    assert_eq!(add_provider(&new, catalog, &[]), Err(EditError::NoHome));
+    assert_eq!(
+        delete_provider("gateway", catalog, &[]),
+        Err(EditError::NoHome)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_edited_provider_file_is_readable_only_by_its_owner_as_zig_writes_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let (environment, path) = edited(home.path());
+    let catalog = Catalog::embedded();
+    let mode =
+        |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let new = NewProvider {
+        id: "gateway",
+        base_url: "http://127.0.0.1:1",
+        api: None,
+        auth: NewAuth::Stored,
+    };
+    add_provider(&new, catalog, &environment).unwrap();
+    assert_eq!(mode(&path), 0o600);
+    delete_provider("gateway", catalog, &environment).unwrap();
+    assert_eq!(mode(&path), 0o600);
 }
