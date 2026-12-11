@@ -33,7 +33,7 @@ use crate::{PermissionMode, CAPABILITY_REVISION, ENDPOINT_ID};
 pub(crate) const JOURNAL_CAPACITY: usize = 1 << 16;
 pub(crate) const QUEUE_CAPACITY: usize = 8;
 
-const NATIVE: [&str; 13] = [
+const NATIVE: [&str; 15] = [
     "protocol.initialize",
     "capabilities",
     "session.open",
@@ -47,6 +47,8 @@ const NATIVE: [&str; 13] = [
     "action.tools.execute",
     FEATURE_TOOLS_LIST,
     FEATURE_SESSION_MODEL_SWITCH,
+    "session.task.output",
+    "session.task.cancel",
 ];
 
 const EXPLAINED: [(&str, &str); 5] = [

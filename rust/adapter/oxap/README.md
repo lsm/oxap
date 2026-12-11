@@ -172,10 +172,15 @@ goes on from the summary. A session opened without a policy does not compact.
 A session owns its background `Shell` jobs: a `Shell` call with
 `run_in_background` starts a job that outlives the call, `ShellJob` reports or
 kills it, and closing or dropping the session ends every job and what it
-started. A foreground `Shell` call still goes to the host's executor.
+started. A foreground `Shell` call still goes to the host's executor. The host
+reads a job's output through `session.task.output`, a page of at most 32 KiB of
+whole characters from a raw byte offset, as Zig does: an offset inside a
+character is refused, and a running job's split character waits for its last
+byte. `session.task.cancel` ends a running job and what it started, answering
+`requested`, or `already_ended` for a job that had ended.
 
 Not connected yet, and not advertised: provided tools, compaction on request,
-session task events, task output and cancel, a run a finished job starts (a
+session task events and tasks in session state, a run a finished job starts (a
 `ShellJob` `wake_on` rule is kept but wakes nothing), and reopening a saved
 session.
 

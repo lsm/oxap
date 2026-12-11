@@ -25,6 +25,7 @@ const NOTICE_TAIL_BYTES: u64 = 2048;
 const SCAN_CHUNK_BYTES: usize = 64 * 1024;
 const WAKE_WINDOW_BYTES: usize = 4096;
 const WAKE_CONTEXT_LINES: usize = 3;
+const OUTPUT_PAGE_BYTES: usize = 32 * 1024;
 
 pub type Ready = Arc<dyn Fn() + Send + Sync>;
 
@@ -34,6 +35,8 @@ pub enum Error {
     WorkspaceRootMustBeAbsolute,
     #[error("no background job writes to that output path")]
     UnknownJob,
+    #[error("the offset is not an output boundary")]
+    InvalidOffset,
     #[error("the wake_on pattern is not one the RE2 subset compiles")]
     InvalidWakePattern,
     #[error(transparent)]
@@ -85,6 +88,13 @@ pub struct Task {
     pub status: Status,
     pub cause: Option<Cause>,
     pub ended_order: u64,
+}
+
+#[derive(Debug, Default)]
+pub struct Output {
+    pub text: String,
+    pub next: u64,
+    pub ended: bool,
 }
 
 #[derive(Debug)]
@@ -470,6 +480,46 @@ impl Jobs {
         Ok(requested)
     }
 
+    pub fn output_task(&self, task_id: &str, from: u64) -> Result<Output, Error> {
+        let (path, ended) = {
+            let list = self.list.lock().unwrap();
+            let job = list
+                .iter()
+                .find(|job| job.id == task_id)
+                .ok_or(Error::UnknownJob)?;
+            let ended = job.state.0.lock().unwrap().ended;
+            (job.root.join(&job.output), ended)
+        };
+        let mut file = match File::open(path) {
+            Err(err) if err.kind() == io::ErrorKind::NotFound && !ended && from == 0 => {
+                return Ok(Output::default())
+            }
+            opened => opened?,
+        };
+        let size = file.metadata()?.len();
+        let available = size.checked_sub(from).ok_or(Error::InvalidOffset)?;
+        let prefix = from.min(3) as usize;
+        let wanted = available.min(OUTPUT_PAGE_BYTES as u64 + 3);
+        file.seek(SeekFrom::Start(from - prefix as u64))?;
+        let mut bytes = Vec::new();
+        file.take(prefix as u64 + wanted).read_to_end(&mut bytes)?;
+        let cut = |at: usize| {
+            let (length, complete, valid) = sequence(&bytes[at..]);
+            at + length > prefix || (valid && !complete && !ended && at + length == prefix)
+        };
+        if bytes.len() < prefix || (0..prefix).any(cut) {
+            return Err(Error::InvalidOffset);
+        }
+        let whole = ended && bytes.len() as u64 == prefix as u64 + available;
+        let (text, consumed) = decode(&bytes[prefix..], whole);
+        let next = from + consumed as u64;
+        Ok(Output {
+            text,
+            next,
+            ended: ended && next == size,
+        })
+    }
+
     pub fn begin_run(&self) {
         self.runs.lock().unwrap().generation += 1;
     }
@@ -590,6 +640,50 @@ impl Drop for Jobs {
     fn drop(&mut self) {
         self.end_all();
     }
+}
+
+fn sequence(bytes: &[u8]) -> (usize, bool, bool) {
+    let first = bytes[0];
+    let length = match first {
+        0x00..=0x7F => 1,
+        0xC2..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        0xF0..=0xF4 => 4,
+        _ => return (1, true, false),
+    };
+    let mut at = 1;
+    while at < length && at < bytes.len() {
+        let byte = bytes[at];
+        let allowed = match (at, first) {
+            (1, 0xE0) => 0xA0..=0xBF,
+            (1, 0xED) => 0x80..=0x9F,
+            (1, 0xF0) => 0x90..=0xBF,
+            (1, 0xF4) => 0x80..=0x8F,
+            _ => 0x80..=0xBF,
+        };
+        if !allowed.contains(&byte) {
+            return (at, true, false);
+        }
+        at += 1;
+    }
+    (at, at == length, true)
+}
+
+fn decode(bytes: &[u8], whole: bool) -> (String, usize) {
+    let mut text = String::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let (length, complete, _) = sequence(&bytes[at..]);
+        if (!complete && !whole) || at + length > OUTPUT_PAGE_BYTES {
+            break;
+        }
+        match std::str::from_utf8(&bytes[at..at + length]) {
+            Ok(character) => text.push_str(character),
+            _ => text.push('\u{fffd}'),
+        }
+        at += length;
+    }
+    (text, at)
 }
 
 pub(crate) fn whole_characters(bytes: &[u8]) -> String {

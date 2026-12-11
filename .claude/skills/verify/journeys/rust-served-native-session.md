@@ -30,6 +30,13 @@ completes with the job's `sleep` still alive, and closing the session ends it.
 `(cd rust && cargo test -p oxap-adapter-oxap --test session jobs)` adds that
 a session offering `Shell` lists `ShellJob` beside it and that dropping a
 session ends its jobs too.
+The one named for reading and cancelling a background job must show that the
+host's `task_output` for the job the model started answers a
+`session.task.output.response` that has not ended, and that its
+`session.task.cancel.request` answers `requested` and ends the job's `sleep`.
+`(cd rust && cargo test -p oxap-tools --test tasks task)` adds the paging:
+raw offsets, whole characters, 32 KiB pages and offsets inside a character
+refused.
 Of the three named below, the second must show that an open naming the
 served model by its provider wire, `openai/openai-chat-completions@fixture`,
 opens on it: an opted-in `models` lists the served catalog with that model as

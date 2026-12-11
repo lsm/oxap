@@ -192,3 +192,62 @@ fn cancelling_a_task_that_already_ended_changes_nothing() {
     );
     assert!(jobs.notice_waiting());
 }
+
+#[test]
+fn task_output_pages_by_raw_offset_and_reads_only_whole_characters() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let written = r"printf 'A\303\251\377Z\342\202'";
+    let done = start(&jobs, &root, "call-out", written, json!({}));
+    settled(&jobs, &done);
+    let all = jobs.output_task(&done, 0).unwrap();
+    assert_eq!(
+        (all.text.as_str(), all.next, all.ended),
+        ("Aé\u{fffd}Z\u{fffd}", 7, true)
+    );
+    let rest = jobs.output_task(&done, 3).unwrap();
+    assert_eq!((rest.text.as_str(), rest.next), ("\u{fffd}Z\u{fffd}", 7));
+    for inside in [2, 8] {
+        let refused = jobs.output_task(&done, inside);
+        assert!(matches!(refused, Err(Error::InvalidOffset)), "{inside}");
+    }
+    let unknown = jobs.output_task("job-9-000000000000", 0);
+    assert!(matches!(unknown, Err(Error::UnknownJob)));
+}
+
+#[test]
+fn a_running_task_holds_back_a_split_character_and_a_finished_one_ends_after_its_last_page() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let split = start(
+        &jobs,
+        &root,
+        "call-split",
+        r"printf 'a\303'; sleep 30",
+        json!({}),
+    );
+    let by = Instant::now() + Duration::from_secs(5);
+    while jobs.output_task(&split, 0).unwrap().next == 0 && Instant::now() < by {
+        sleep(Duration::from_millis(20));
+    }
+    let held = jobs.output_task(&split, 0).unwrap();
+    assert_eq!((held.text.as_str(), held.next, held.ended), ("a", 1, false));
+    let long = start(
+        &jobs,
+        &root,
+        "call-long",
+        "head -c 40000 /dev/zero | tr '\\000' x",
+        json!({}),
+    );
+    settled(&jobs, &long);
+    let first = jobs.output_task(&long, 0).unwrap();
+    assert_eq!(
+        (first.text.len(), first.next, first.ended),
+        (32768, 32768, false)
+    );
+    let last = jobs.output_task(&long, first.next).unwrap();
+    assert_eq!(
+        (last.text.len(), last.next, last.ended),
+        (7232, 40000, true)
+    );
+}
