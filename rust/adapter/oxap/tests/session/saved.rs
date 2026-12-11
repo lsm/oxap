@@ -377,6 +377,25 @@ fn a_requested_compaction_is_saved_as_zig_saves_one_outside_a_run() {
 }
 
 #[test]
+fn a_dropped_session_returns_only_once_its_saved_turns_are_written() {
+    let store = store("saved-dropped");
+    std::fs::create_dir_all(&store).unwrap();
+    let held = std::fs::File::create(store.join("session-1.jsonl")).unwrap();
+    held.lock().unwrap();
+    let adapter = adapter(config(vec![answers("done")])).with_session_store(&store);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "go", "submit-1");
+    let dropping = std::thread::spawn(move || drop(session));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(!dropping.is_finished());
+    held.unlock().unwrap();
+
+    dropping.join().unwrap();
+    let text = std::fs::read_to_string(store.join("session-1.jsonl")).unwrap();
+    assert_eq!(text.lines().count(), 3, "{text}");
+}
+
+#[test]
 fn a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go() {
     let store = store("saved-held");
     std::fs::create_dir_all(&store).unwrap();

@@ -1302,6 +1302,60 @@ fn a_server_asked_to_save_sessions_exits_when_its_store_cannot_be_written() {
     );
 }
 
+#[test]
+fn a_saved_session_id_that_names_no_file_is_refused_as_an_invalid_request() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, _seen) = peers();
+    let config = json!({"agent": {"stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}}}});
+    let mut command = server(home.path(), &config, &[]);
+    command
+        .env("OPENAI_API_KEY", "fixture")
+        .env("OPENAI_BASE_URL", &base);
+    let mut served = Served::start(command);
+    let opening = envelope("session.open.request", json!({"session_id": "a/b"}));
+    served.send("open", json!({"adapter": "native", "request": opening}));
+    let seen = served.until(|line| line["id"] == served.asked && line.get("ok").is_some());
+    let refused = seen.last().unwrap();
+    assert_eq!(refused["error"]["code"], "invalid_request", "{refused}");
+}
+
+#[test]
+fn unnamed_sessions_saved_without_a_history_get_new_ids_after_a_restart() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, _seen) = peers();
+    let config = json!({"agent": {"stdio": "multi_session", "session_history": "",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}}}});
+    let opened = || {
+        let mut command = server(home.path(), &config, &[]);
+        command
+            .env("OPENAI_API_KEY", "fixture")
+            .env("OPENAI_BASE_URL", &base);
+        let mut served = Served::start(command);
+        let opening = envelope("session.open.request", json!({}));
+        let answer = served.ask("open", json!({"adapter": "native", "request": opening}));
+        answer["session_id"].as_str().unwrap().to_owned()
+    };
+    let first = opened();
+    assert_ne!(first, opened());
+}
+
+#[test]
+fn a_server_that_cannot_lock_its_history_leaves_no_session_store_behind() {
+    let home = tempfile::tempdir().unwrap();
+    let holding = json!({"agent": {"stdio": "multi_session", "session_history": "h",
+                                   "save_sessions": false, "adapters": {"memory": {}}}});
+    let mut held = Served::start(server(home.path(), &holding, &[]));
+    held.ask("adapters", json!({}));
+    let saving = json!({"agent": {"stdio": "multi_session", "session_history": "h",
+                                  "save_sessions": true, "adapters": {"memory": {}}}});
+    let output = server(home.path(), &saving, &[]).output().unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("session history"), "{stderr}");
+    assert!(!home.path().join(".oxap/sessions").exists());
+}
+
 fn provider() -> (String, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());

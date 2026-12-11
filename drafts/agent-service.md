@@ -866,14 +866,21 @@ setting, store and defaults, and refuses or reports a missing `HOME` the same
 way, and `work.read` waits for the records queued before it. Its writer appends
 each record as it comes rather than in batches. Two differences close silent
 losses Zig still has: with `save_sessions: true` it creates the store and
-writes a probe file at startup, exiting 1 when it cannot, where Zig fails only
-on a missing `HOME`; and it refuses, as an invalid request, an open whose
-session id is not a plain file name (containing `/`, `\` or `..`), which Zig
-opens and never saves. An open naming no session is given an id, checked the
-same way. Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`,
+writes a probe file once the registry is built and the session history locked,
+exiting 1 when it cannot, where Zig fails only on a missing `HOME`; and it
+refuses, with `invalid_request`, an open whose session id is not a plain file
+name (containing `/`, `\` or `..`), which Zig opens and never saves. An open
+naming no session is given an id, checked the same way. Its plain ids would
+repeat across starts, so a server saving sessions tags them as a history does.
+A session dropped without a close waits for its queued records to be written.
+Pinned by `a_served_native_session_is_saved_and_reopens_on_a_restarted_server`,
 `a_run_ends_while_another_writer_holds_the_session_file_and_is_saved_once_it_lets_go`,
+`a_dropped_session_returns_only_once_its_saved_turns_are_written`,
 `a_server_asked_to_save_sessions_exits_when_its_store_cannot_be_written`,
-`a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved` and
+`a_server_that_cannot_lock_its_history_leaves_no_session_store_behind`,
+`a_session_id_that_is_not_a_file_name_is_refused_when_sessions_are_saved`,
+`a_saved_session_id_that_names_no_file_is_refused_as_an_invalid_request`,
+`unnamed_sessions_saved_without_a_history_get_new_ids_after_a_restart` and
 `an_open_naming_no_session_is_saved_under_the_id_it_is_given_unless_that_cannot_be_stored`.
 
 The served-session recorder copies event payloads and metadata into a bounded

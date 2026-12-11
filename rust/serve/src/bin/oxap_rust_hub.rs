@@ -33,6 +33,7 @@ fn main() -> ExitCode {
     let mut stdio = agent;
     let mut history = None;
     let mut sessions = None;
+    let mut probe = None;
     let mut backend = "memory".to_owned();
     let mut config = None;
     let mut addr = None;
@@ -96,11 +97,7 @@ fn main() -> ExitCode {
             (Binding::Raw { .. }, ..) | (_, Some(false), _) => None,
             (_, save, Some(home)) => {
                 let store = Path::new(&home).join(".oxap/sessions");
-                let checked = save.map(|_| writable(&store)).transpose();
-                if let Err(err) = checked {
-                    eprintln!("oxap-rust-hub: cannot open the oxap session store: {err}");
-                    return ExitCode::FAILURE;
-                }
+                probe = save.map(|_| store.clone());
                 Some(store)
             }
             (_, Some(true), None) => {
@@ -123,7 +120,7 @@ fn main() -> ExitCode {
     }
     let history = history.filter(|path| !path.is_empty());
     let registry_options = RegistryOptions {
-        ids: history.is_some().then(tagged_ids),
+        ids: (history.is_some() || sessions.is_some()).then(tagged_ids),
         sessions,
     };
     let environ = |name: &str| std::env::var(name).ok();
@@ -170,6 +167,10 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+    }
+    if let Some(Err(err)) = probe.map(|store| writable(&store)) {
+        eprintln!("oxap-rust-hub: cannot open the oxap session store: {err}");
+        return ExitCode::FAILURE;
     }
     let hub = Hub::with_options(registry, options);
     let input = std::io::BufReader::new(std::io::stdin());

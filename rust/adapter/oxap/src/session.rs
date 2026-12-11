@@ -1444,6 +1444,9 @@ impl Drop for Session {
         drop(state);
         self.0.tools.mcp.close();
         self.0.jobs.end_all();
+        if let Some((store, _)) = &self.0.saved {
+            store.flush();
+        }
     }
 }
 
