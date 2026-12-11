@@ -7,13 +7,15 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{bounded, SendError, Sender};
 
-use oxap_adapter::NativeTurn;
+use oxap_adapter::{NativeTurn, TranscriptItem};
 use oxap_agent::{compacted_history, Compaction, Event, Termination, INPUT_DROPPED};
 use oxap_provider::{
     AssistantContent, ContentPart, ImagePart, Message, Model, StopReason, TextPart, ThinkingPart,
     ToolCall, ToolResult, UserContent,
 };
 use serde_json::{json, Value};
+
+use crate::replay::Replay;
 
 type Fields = Vec<(&'static str, Value)>;
 
@@ -372,18 +374,33 @@ fn agent_end(termination: Termination, stop_reason: &StopReason) -> Fields {
     vec![("type", "agent_end".into()), ("reason", reason.into())]
 }
 
-fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<Value>>> {
+fn records(dir: &Path, id: &str) -> io::Result<Option<Vec<(u64, Value)>>> {
     let Some(recorder) = Recorder::new(dir, id) else {
         return Ok(None);
     };
-    let text = match fs::read_to_string(recorder.path(".jsonl")) {
+    let bytes = match fs::read(recorder.path(".jsonl")) {
         Err(absent) if absent.kind() == io::ErrorKind::NotFound => return Ok(None),
         read => read?,
     };
-    let parsed = text
-        .lines()
-        .filter_map(|line| serde_json::from_str(line).ok());
-    Ok(Some(parsed.collect()))
+    let mut offset = 0;
+    let mut parsed = Vec::new();
+    for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+        parsed.extend(
+            serde_json::from_slice(line)
+                .ok()
+                .map(|record| (offset, record)),
+        );
+        offset += line.len() as u64;
+    }
+    Ok(Some(parsed))
+}
+
+pub(crate) fn entries(dir: &Path, id: &str) -> io::Result<Vec<TranscriptItem>> {
+    let mut replay = Replay::default();
+    for (offset, record) in records(dir, id)?.unwrap_or_default() {
+        replay.apply(offset, &record);
+    }
+    Ok(replay.items)
 }
 
 pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
@@ -392,7 +409,7 @@ pub(crate) fn load(dir: &Path, id: &str) -> io::Result<Option<Vec<Message>>> {
     };
     let mut author = Model::default();
     let mut history = Vec::new();
-    for record in &records {
+    for (_, record) in &records {
         let said = |key: &str| record["metadata"][key].as_str().map(str::to_owned);
         author.id = said("model").unwrap_or(author.id);
         author.provider = said("provider").unwrap_or(author.provider);
@@ -420,7 +437,7 @@ pub(crate) fn turns(dir: &Path, id: &str, max_turns: usize) -> Vec<NativeTurn> {
     };
     let mut found = Vec::new();
     let mut reply = None;
-    for event in records.iter().map(|record| &record["event"]) {
+    for event in records.iter().map(|(_, record)| &record["event"]) {
         if event["type"] != "message_end" {
             continue;
         }
@@ -457,7 +474,7 @@ fn text_of(part: &ContentPart) -> Option<&str> {
     }
 }
 
-fn saved_message(event: &Value, author: &Model) -> io::Result<Option<Message>> {
+pub(crate) fn saved_message(event: &Value, author: &Model) -> io::Result<Option<Message>> {
     let field = |key: &str| event[key].as_str().unwrap_or_default();
     let parts = match field("content_json") {
         "" => None,
@@ -501,7 +518,7 @@ fn saved_message(event: &Value, author: &Model) -> io::Result<Option<Message>> {
     })
 }
 
-fn saved_parts(content: &str) -> io::Result<Vec<ContentPart>> {
+pub(crate) fn saved_parts(content: &str) -> io::Result<Vec<ContentPart>> {
     let parts: Vec<Value> = serde_json::from_str(content)?;
     let text = |part: &Value, key: &str| part[key].as_str().unwrap_or_default().to_owned();
     let read = parts.iter().map(|part| match part["type"].as_str() {

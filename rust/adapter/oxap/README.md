@@ -286,7 +286,20 @@ at most `max_turns`, each stamped with its record's `at_ms`. Unlike Zig, which
 reads from the last compaction and so starts with the summary as a user turn,
 it reads every saved message, so the turns before a compaction stay and no
 summary appears. A session the store does not hold reads no turns.
-`transcript.load` is not offered yet.
+
+With a store, the adapter also loads a saved session's transcript, as Zig
+does: every `message_end` and completed `compaction_end` record in file order,
+each entry keyed by its line's byte offset and paged by the shared pager. A
+message keeps its text, reasoning, tool calls and images as parts, and a tool
+result becomes a `tool` message; a compaction carries its summary. Older
+records are replayed the way Zig replays them: an assistant reply from its
+text deltas or its legacy fields, a top-level `message` record, and a
+`tool_execution_end`, which a later `message_end` for the same call replaces
+in place. A line that is not valid UTF-8 or JSON is skipped. A session the
+store does not hold loads an empty page, and one it cannot read fails. The
+descriptor does not advertise `transcript.load` yet, because an advertised
+transcript obliges the session's state to carry a `transcript_cursor` the
+load accepts, and the state does not carry one.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:
