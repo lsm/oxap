@@ -206,7 +206,11 @@ entry naming no `model` opens on the default `oxap tui` saves in
 `~/.oxap/config.json`, as Zig does: the listed model with that `model` id,
 `provider` and `api`, then the same id and provider on any API, and otherwise
 the first model listed. An open may name
-another listed model; a run cannot. The loop works in the
+another listed model; a run cannot. An open sets the session's reasoning level
+from its `reasoning_level` or its `metadata.oxap` `thinking_level`, and its
+context window and output limit from that metadata's `context_window` and
+`output`; a settings update changes the reasoning level, but not, as Zig does,
+the window or the output limit. The loop works in the
 server's working directory, runs every call without asking, and may attach the
 document's `tool_sources`, a process inheriting only the variables its entry
 lists.

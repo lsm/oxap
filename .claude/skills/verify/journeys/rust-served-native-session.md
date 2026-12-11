@@ -17,6 +17,11 @@ saves (`model`, `provider`, `api`, the file the Zig TUI writes), falling back
 from a saved `api` the catalog no longer serves to the same id and provider,
 and to the first listed model when the file is missing or names a model the
 catalog lacks; an entry naming `model` opens on that one whatever is saved.
+The one named for the reasoning level and output limit must show that an open
+whose `reasoning_level` is `high` and whose `oxap` metadata sets `output` to
+4000 answers with a state reporting `high`; that `settings` updating the level
+to `max` answers with it and the previous `high`; and that every model request
+of the next run carries `max_tokens` 4000.
 Of the three named below, the second must show that an open naming the
 served model by its provider wire, `openai/openai-chat-completions@fixture`,
 opens on it: an opted-in `models` lists the served catalog with that model as

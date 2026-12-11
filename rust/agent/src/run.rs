@@ -19,6 +19,7 @@ use std::thread;
 use std::time::Duration;
 
 const EVENT_BUFFER: usize = 64;
+const FULL_WINDOW_OUTPUT_TOKENS: u64 = 1024;
 const CLOSED_WITHOUT_TERMINAL: &str = "the provider stream closed without a terminal event";
 const MAX_TURN_RETRIES: u32 = 2;
 const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
@@ -761,7 +762,15 @@ impl Looper {
             thinking_budgets: self.config.thinking_budgets,
             max_retry_delay: or_default(self.config.max_retry_delay, DEFAULT_MAX_RETRY_DELAY),
         };
-        self.emit(Event::ContextUsage(context_tokens(&request)));
+        let prompt = context_tokens(&request);
+        self.emit(Event::ContextUsage(prompt));
+        let request = TurnRequest {
+            options: StreamOptions {
+                max_tokens: output_limit(&request.model, request.options.max_tokens, prompt),
+                ..request.options.clone()
+            },
+            ..request
+        };
         let turn = self.config.streamer.stream(request, watch.done());
         let (mut assistant, mut refusal, mut shown) = (None, None, false);
         let mut usage = Usage::default();
@@ -919,4 +928,22 @@ fn with_compact_output(arguments: &str) -> Option<String> {
     }
     let separator = if members == 0 { "" } else { "," };
     Some(format!("{body}{separator}\"compact_output\":true}}"))
+}
+
+fn output_limit(model: &Model, requested: Option<u32>, prompt: u64) -> Option<u32> {
+    let wanted = u64::from(requested.unwrap_or(model.max_tokens));
+    let window = u64::from(model.context_window);
+    if window == 0 || wanted == 0 {
+        return requested;
+    }
+    let headroom = FULL_WINDOW_OUTPUT_TOKENS.max(window / 64);
+    let used = prompt.saturating_add(prompt / 3).saturating_add(headroom);
+    if window <= used {
+        return u32::try_from(wanted.min(FULL_WINDOW_OUTPUT_TOKENS)).ok();
+    }
+    let room = window - used;
+    match room >= wanted {
+        true => requested,
+        false => u32::try_from(room).ok(),
+    }
 }

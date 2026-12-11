@@ -6,10 +6,11 @@ use crossbeam_channel::{select, Receiver, Sender};
 use oxap_adapter::journal::{closed, Journal};
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
-    refuse_unadvertised_controls, BoxFuture, Catalog, Error, EventStream, InteractionResolution,
-    ModelLister, ModelSwitcher, Recovery, ResumeRequest, Session as SessionContract, SubmitRequest,
-    ToolCatalog, ToolLister, UnsupportedControl, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE,
-    STEER_NO_ACTIVE_RUN, STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
+    refuse_unadvertised_controls, refuse_unadvertised_live_settings, BoxFuture, Catalog, Error,
+    EventStream, InteractionResolution, ModelLister, ModelSwitcher, Recovery, ResumeRequest,
+    Session as SessionContract, SettingsUpdater, SubmitRequest, ToolCatalog, ToolLister,
+    UnsupportedControl, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE, STEER_NO_ACTIVE_RUN,
+    STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
 };
 use oxap_agent::{Cancel, Compaction, Config, Event, Gate, Run as LoopRun, Termination};
 use oxap_protocol::*;
@@ -19,9 +20,12 @@ use oxap_provider::{
 };
 use oxap_tools::permission::{Approval, Operation};
 
-use crate::adapter::{unadvertised, Adapter, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
+use crate::adapter::{
+    descriptor, unadvertised, Adapter, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY,
+};
 use crate::permission::{decide, Ask};
 use crate::projection::Steer;
+use crate::settings::{level, Settings};
 use crate::tools::SessionTools;
 use crate::{RunEvents, CAPABILITY_REVISION};
 
@@ -97,6 +101,7 @@ enum Cancellation {
 
 struct State {
     model: Model,
+    settings: Settings,
     history: Vec<LoopMessage>,
     runs: Vec<Run>,
     closed: bool,
@@ -200,6 +205,7 @@ impl Session {
         id: SessionId,
         responder: ParticipantId,
         agent: Config,
+        settings: Settings,
         tools: SessionTools,
         asked: Receiver<Ask>,
         host: &Adapter,
@@ -222,6 +228,7 @@ impl Session {
             dropped: Cancel::new(),
             state: Mutex::new(State {
                 model,
+                settings,
                 history: Vec::new(),
                 runs: Vec::new(),
                 closed: false,
@@ -590,6 +597,7 @@ impl Shared {
         let run = &state.runs[index];
         let choice = run.choice.clone();
         let mut config = self.agent_on(run.model.clone());
+        state.settings.apply(&mut config);
         let host = config.steering_messages.take();
         config.steering_messages = Some(run.events.steering(host, run.guidance.clone()));
         if let Some(choice) = choice.clone() {
@@ -662,6 +670,7 @@ impl Shared {
             active_run_id: running.map(|run| run.id.clone()),
             active_runs: live().zip(first_place..).map(active_run).collect(),
             current_model_id: model_ref(&state.model),
+            reasoning_level: state.settings.reasoning.clone(),
             updated_at_ms: state.updated_at_ms,
             sources: self.tools.sources.clone(),
             as_of: Some(SessionCapture {
@@ -725,6 +734,37 @@ impl Shared {
             session_id: self.id.clone(),
             model_id: request.model_id,
             previous_model_id: model_ref(&previous),
+        };
+        Ok((response, self.snapshot(&state)))
+    }
+
+    fn update_settings(
+        &self,
+        request: SessionSettingsUpdateRequest,
+    ) -> Result<(SessionSettingsUpdateResponse, SessionState), Error> {
+        let advertised = descriptor().capabilities;
+        refuse_unadvertised_live_settings(&request, &advertised)?;
+        if request.reasoning_level.is_empty() {
+            return Err(Error::InvalidSubmission);
+        }
+        let reasoning = level(&request.reasoning_level)?;
+        let mut state = self.lock();
+        if state.closed {
+            return Err(Error::SessionClosed);
+        }
+        if request.session_id != self.id {
+            return Err(Error::InvalidSubmission);
+        }
+        if state.busy() {
+            return Err(Error::RunActive);
+        }
+        let previous = std::mem::replace(&mut state.settings.reasoning, reasoning.clone());
+        state.updated_at_ms = self.runtime.now_ms();
+        let response = SessionSettingsUpdateResponse {
+            session_id: self.id.clone(),
+            reasoning_level: reasoning,
+            previous_reasoning_level: previous,
+            ..SessionSettingsUpdateResponse::default()
         };
         Ok((response, self.snapshot(&state)))
     }
@@ -822,6 +862,19 @@ impl SessionContract for Session {
 
     fn model_switcher(&self) -> Option<&dyn ModelSwitcher> {
         Some(self)
+    }
+
+    fn settings_updater(&self) -> Option<&dyn SettingsUpdater> {
+        Some(self)
+    }
+}
+
+impl SettingsUpdater for Session {
+    fn update_settings(
+        &self,
+        request: SessionSettingsUpdateRequest,
+    ) -> BoxFuture<'_, (SessionSettingsUpdateResponse, SessionState)> {
+        Box::pin(async move { self.0.update_settings(request) })
     }
 }
 
