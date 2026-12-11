@@ -445,7 +445,7 @@ fn runner(
     credentials: ProviderCredentials,
     discover: bool,
 ) -> Runner {
-    let catalog = Catalog::embedded().clone();
+    let mut catalog = Catalog::embedded().clone();
     let environment = stored_environment(&catalog, environment, &store);
     let listing_credential = credentials.anthropic.as_ref().and_then(|resolve| {
         if catalog
@@ -479,6 +479,10 @@ fn runner(
         false => Discovery::default(),
     };
     found.models.extend(copilot_models(&catalog, &store));
+    for custom in oxap_provider::custom::load(&catalog, &environment) {
+        catalog.providers.push(custom.row);
+        found.models.extend(custom.models);
+    }
     let codex_account_id = store
         .providers
         .get("openai-codex")

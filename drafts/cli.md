@@ -195,8 +195,13 @@ session history and refuses one another hub holds.
 Its type `oxap` entry serves the native Rust agent loop, on Unix only, and only
 from a service document. The entry must name a `model` its provider catalog
 lists; the catalog comes from the environment and the credential store, as for
-Rust Provider stdio, and no saved default or `providers.json` is read. A
-session cannot choose another model, at open or per run. The loop works in the
+Rust Provider stdio, plus the custom providers `~/.oxap/providers.json`
+declares. That file is read on the Zig runtime's rules, and one it refuses adds
+no provider; a `base_url` carrying a user, password, query or fragment is
+refused too, so no credential reaches a published endpoint. A custom provider
+lists only the models it declares: its `/models` is not fetched and the file's
+`overrides` are not applied. No saved default is read. An open may name
+another listed model; a run cannot. The loop works in the
 server's working directory, runs every call without asking, and may attach the
 document's `tool_sources`, a process inheriting only the variables its entry
 lists.
