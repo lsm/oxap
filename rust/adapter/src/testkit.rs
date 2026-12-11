@@ -14,7 +14,7 @@ use oxap_protocol::{
 };
 use oxap_validation::Validator;
 
-use crate::{Descriptor, EventStream, OpenRequest, ToolCatalog};
+use crate::{Descriptor, EventStream, OpenRequest, SubmitRequest, ToolCatalog};
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -156,6 +156,7 @@ pub struct RunTrace {
     pub opened: Option<OpenRequest>,
     pub catalog: Option<(ToolsListRequest, ToolCatalog)>,
     pub cancelled: bool,
+    pub steered: Vec<(SubmitRequest, MessageSubmitResponse)>,
 }
 
 fn envelope(kind: EnvelopeType, id: &str, payload: &impl serde::Serialize) -> Envelope {
@@ -335,18 +336,26 @@ impl RunTrace {
         response.session_id = Some(admission.session_id.clone());
         response.in_reply_to = Some(submit.id.clone());
         submit.capability_revision = revision.clone();
-        response.capability_revision = revision;
+        response.capability_revision = revision.clone();
         trace.extend([submit, response]);
+        let mut events = self.events.clone();
+        for (steer, admitted) in self.steered.iter().rev() {
+            let after = events
+                .iter()
+                .position(|event| event.sequence == admitted.target_sequence);
+            let at = after.map_or(0, |index| index + 1);
+            events.splice(at..at, steer_exchange(steer, admitted, &revision));
+        }
         let cut = if self.cancelled {
-            cancel_cut(&self.events)
+            cancel_cut(&events)
         } else {
-            self.events.len()
+            events.len()
         };
-        trace.extend_from_slice(&self.events[..cut]);
+        trace.extend_from_slice(&events[..cut]);
         if self.cancelled {
             trace.extend(self.cancel_exchange());
         }
-        trace.extend_from_slice(&self.events[cut..]);
+        trace.extend_from_slice(&events[cut..]);
         serde_json::to_vec(&trace).map_err(|error| error.to_string())
     }
 
@@ -422,6 +431,24 @@ impl RunTrace {
             result.diagnostics
         );
     }
+}
+
+fn steer_exchange(
+    steer: &SubmitRequest,
+    admitted: &MessageSubmitResponse,
+    revision: &Option<String>,
+) -> [Envelope; 2] {
+    let id = steer.envelope_id.as_str();
+    let kind = EnvelopeType::SESSION_MESSAGE_SUBMIT_REQUEST;
+    let mut request = envelope(kind, id, &steer.request);
+    let kind = EnvelopeType::SESSION_MESSAGE_SUBMIT_RESPONSE;
+    let mut response = envelope(kind, &format!("{id}-response"), admitted);
+    for envelope in [&mut request, &mut response] {
+        envelope.session_id = Some(admitted.session_id.clone());
+        envelope.capability_revision = revision.clone();
+    }
+    response.in_reply_to = Some(request.id.clone());
+    [request, response]
 }
 
 pub fn cancel_cut(events: &[Envelope]) -> usize {
