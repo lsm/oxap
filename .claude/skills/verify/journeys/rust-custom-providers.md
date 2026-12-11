@@ -14,7 +14,7 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-serve --test service_config custom_provider)
 ```
 
-Require three passing tests. They must show that:
+Require four passing tests. They must show that:
 
 - every refusal Zig's loader makes is made, with the same reason, and refuses
   the whole file: a missing or malformed id, a catalogued id or credential
@@ -28,7 +28,9 @@ Require three passing tests. They must show that:
 - a served native session opened on `gateway/openai-completions@local` lists
   that model under its declared name and runs a turn that reaches
   `POST /v1/chat/completions` with the key from the declared variable and the
-  header resolved from the environment, and no envelope carries the key.
+  header resolved from the environment, and no envelope carries the key;
+- an `auth: "none"` provider that declares its own `Authorization` header sends
+  that header and no empty bearer beside it.
 
 To see these bite, delete the `for custom in oxap_provider::custom::load(...)`
 loop from `runner` in `rust/serve/src/provider.rs`: the served test must fail

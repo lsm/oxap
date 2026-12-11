@@ -263,7 +263,10 @@ impl Runner {
                 extra.insert("chatgpt-account-id".into(), account);
             }
         }
-        let bearer = || vec![("authorization".to_owned(), bearer_value(&key))];
+        let bearer = || match key.is_empty() {
+            true => Vec::new(),
+            false => vec![("authorization".to_owned(), bearer_value(&key))],
+        };
         let (body, wire_headers) = match wire {
             Wire::Anthropic => {
                 let (body, _) = build_anthropic_body(&model, &conversation, &anthropic, &key);
@@ -285,10 +288,7 @@ impl Runner {
                 build_google_body(&model, &conversation, &options),
                 build_google_headers(&key, &[]),
             ),
-            Wire::Ollama => {
-                let auth = if key.is_empty() { Vec::new() } else { bearer() };
-                (build_ollama_body(&model, &conversation, &options), auth)
-            }
+            Wire::Ollama => (build_ollama_body(&model, &conversation, &options), bearer()),
             Wire::Completions => (build_openai_body(&model, &conversation, &options), bearer()),
         };
         let session_header = self.catalog.session_header(&model.provider, &model.api);
