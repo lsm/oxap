@@ -9,12 +9,14 @@ mod projection;
 #[cfg(test)]
 mod projection_race;
 mod provided;
+mod replay;
 mod saved;
 mod session;
 mod settings;
 #[cfg(test)]
 mod task_race;
 mod tools;
+mod transcript;
 
 pub use adapter::Adapter;
 pub use permission::PermissionMode;
