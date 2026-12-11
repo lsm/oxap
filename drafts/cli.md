@@ -201,7 +201,11 @@ no provider; a `base_url` carrying a user, password, query or fragment is
 refused too, so no credential reaches a published endpoint. A custom provider
 lists only the models it declares: its `/models` is not fetched and the file's
 `overrides` are not applied. No saved default is read. An open may name
-another listed model; a run cannot. The loop works in the
+another listed model; a run cannot. An open sets the session's reasoning level
+from its `reasoning_level` or its `metadata.oxap` `thinking_level`, and its
+context window and output limit from that metadata's `context_window` and
+`output`; a settings update changes the reasoning level, but not, as Zig does,
+the window or the output limit. The loop works in the
 server's working directory, runs every call without asking, and may attach the
 document's `tool_sources`, a process inheriting only the variables its entry
 lists.
