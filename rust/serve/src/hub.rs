@@ -996,6 +996,15 @@ impl HubSession {
         Ok(self.submit_replacing(submit, "").await?.0)
     }
 
+    pub async fn submit_until_published(
+        self: &Arc<Self>,
+        submit: SubmitRequest,
+    ) -> Result<MessageSubmitResponse, HubError> {
+        self.submit(submit).await
+    }
+
+    pub fn published(&self, _request: &oxap_protocol::EnvelopeId) {}
+
     async fn submit_replacing(
         self: &Arc<Self>,
         submit: SubmitRequest,
