@@ -161,3 +161,31 @@ fn a_steer_with_no_running_loop_to_take_it_names_why() {
     }
     release.send_timeout((), WAIT).unwrap();
 }
+
+#[test]
+fn a_steer_to_a_run_waiting_on_a_permission_reports_that_it_waits() {
+    let (adapter, _heard) = asking(vec![make(), answers("done")]);
+    let session = open(&adapter);
+    let (admission, mut stream, mut events) = ask(session.as_ref(), "submit-1");
+    let requested = events.last().unwrap().clone();
+    events.extend(until(&mut stream, "run.status.updated"));
+    assert_eq!(
+        payload(events.last().unwrap())["status"],
+        "waiting_for_input"
+    );
+    let steered = guide(session.as_ref(), None);
+    assert_eq!(steered.1.status, RunStatus::WAITING_FOR_INPUT);
+    block_on(session.resolve(answer(&requested, "approve", true))).unwrap();
+    events.extend(drain(&mut stream, WAIT));
+    let statuses: Vec<_> = events
+        .iter()
+        .filter(|event| event.envelope_type.as_str() == "run.status.updated")
+        .map(|event| payload(event)["status"].clone())
+        .collect();
+    assert_eq!(statuses, ["waiting_for_input", "running"]);
+    RunTrace {
+        steered: vec![steered],
+        ..trace(&adapter, prompt("build"), admission, events)
+    }
+    .assert_valid();
+}
