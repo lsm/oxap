@@ -349,9 +349,6 @@ impl Registry {
                     let models = models.ok_or_else(|| {
                         refuse("type \"oxap\" is served only from a service document".into())
                     })?;
-                    if entry.model.is_empty() {
-                        return Err(refuse("unavailable: name a model, provider/api@model; the Rust server reads no saved default".into()));
-                    }
                     native::adapter(
                         served.get_or_init(models),
                         &entry.model,

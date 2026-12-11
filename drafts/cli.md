@@ -193,8 +193,8 @@ tool source's `auth` or `headers`. Like the other two trees, it locks the
 session history and refuses one another hub holds.
 
 Its type `oxap` entry serves the native Rust agent loop, on Unix only, and only
-from a service document. The entry must name a `model` its provider catalog
-lists; the catalog comes from the environment and the credential store, as for
+from a service document. An entry's `model` must name a model its provider
+catalog lists; the catalog comes from the environment and the credential store, as for
 Rust Provider stdio, plus the custom providers `~/.oxap/providers.json`
 declares. That file is read on the Zig runtime's rules, and one it refuses adds
 no provider; a `base_url` carrying a user, password, query or fragment is
@@ -209,7 +209,11 @@ set by `OXAP_BASE_URL` or the row's variable wins, and the row then keeps its
 catalogued headers and models. A row moved off its catalogued address gets the
 key its variable holds and never the stored one, unless the row says
 `forwards_credential: true`; with no key it is still listed, through a request
-carrying none. No saved default is read. An open may name
+carrying none. An
+entry naming no `model` opens on the default `oxap tui` saves in
+`~/.oxap/config.json`, as Zig does: the listed model with that `model` id,
+`provider` and `api`, then the same id and provider on any API, and otherwise
+the first model listed. An open may name
 another listed model; a run cannot. The loop works in the
 server's working directory, runs every call without asking, and may attach the
 document's `tool_sources`, a process inheriting only the variables its entry

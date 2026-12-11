@@ -1,9 +1,11 @@
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use oxap_adapter::gojson::reject_duplicate_keys;
 use oxap_adapter::runtime::Runtime;
-use oxap_agent::{Event, RunResult, Termination, ToolUsage};
+use oxap_agent::{Event, Queue, RunResult, Termination, ToolUsage};
 use oxap_protocol::*;
+use oxap_provider::Message as LoopMessage;
 use oxap_provider::{
     ArtifactReference, ContentPart as LoopPart, StopReason, ToolCall, ToolResult,
     Usage as LoopUsage,
@@ -15,6 +17,12 @@ use serde_json::{json, Value};
 
 use crate::permission::{choices, grants};
 use crate::{CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
+
+pub(crate) struct Steer {
+    pub(crate) submission_id: SubmissionId,
+    pub(crate) request_id: EnvelopeId,
+    pub(crate) message_ids: Vec<MessageId>,
+}
 
 pub struct RunEvents {
     runtime: Runtime,
@@ -30,6 +38,9 @@ pub struct RunEvents {
     spent: LoopUsage,
     context_tokens: u64,
     choice: Option<ToolChoice>,
+    steers: Vec<Steer>,
+    owners: Arc<Mutex<VecDeque<bool>>>,
+    after_tool: bool,
 }
 
 impl RunEvents {
@@ -48,6 +59,9 @@ impl RunEvents {
             spent: LoopUsage::default(),
             context_tokens: 0,
             choice: None,
+            steers: Vec::new(),
+            owners: Arc::default(),
+            after_tool: false,
         }
     }
 
@@ -59,6 +73,36 @@ impl RunEvents {
     pub(crate) fn with_choice(mut self, choice: Option<ToolChoice>) -> Self {
         self.choice = choice;
         self
+    }
+
+    pub(crate) fn admit_steer(&mut self, steer: Steer) {
+        self.steers.push(steer);
+    }
+
+    pub(crate) fn steering(
+        &self,
+        host: Option<Queue>,
+        guidance: Arc<Mutex<Vec<LoopMessage>>>,
+    ) -> Queue {
+        let owners = self.owners.clone();
+        Arc::new(move || {
+            let mut messages = host.as_ref().map(|queue| queue()).unwrap_or_default();
+            let mut waiting = guidance.lock().unwrap_or_else(PoisonError::into_inner);
+            let ours = std::mem::take(&mut *waiting);
+            let mut owned = owners.lock().unwrap_or_else(PoisonError::into_inner);
+            owned.extend(std::iter::repeat_n(false, messages.len()));
+            owned.extend(std::iter::repeat_n(true, ours.len()));
+            messages.extend(ours);
+            messages
+        })
+    }
+
+    pub(crate) fn pending_steers(&self) -> Vec<PendingSteer> {
+        let pending = self.steers.iter().map(|steer| PendingSteer {
+            submission_id: steer.submission_id.clone(),
+            request_id: steer.request_id.clone(),
+        });
+        pending.collect()
     }
 
     pub fn started(&mut self) -> Envelope {
@@ -86,6 +130,18 @@ impl RunEvents {
                 ..ContentPart::default()
             }),
             Event::ReplyEnd(usage) => vec![self.reply_end(&usage)],
+            Event::TurnStart => {
+                self.after_tool = false;
+                Vec::new()
+            }
+            Event::MessageEnd { steering: true, .. } => self.steer_applied(),
+            Event::MessageEnd {
+                message: LoopMessage::ToolResult(_),
+                ..
+            } => {
+                self.after_tool = true;
+                Vec::new()
+            }
             Event::ToolCallGated(_) | Event::ToolCallRequested(_) if self.cancelling => Vec::new(),
             Event::ToolCallRequested(call) if self.is_open(&call) => Vec::new(),
             Event::ToolCallGated(call) | Event::ToolCallRequested(call) => self.call_started(call),
@@ -122,16 +178,20 @@ impl RunEvents {
 
     pub(crate) fn cancelling(&mut self) -> Vec<Envelope> {
         self.cancelling = true;
+        let mut events = vec![self.status(RunStatus::CANCELLING)];
+        events.extend(self.cancel_open_call());
+        events
+    }
+
+    fn status(&mut self, status: RunStatus) -> Envelope {
         let payload = RunStatusUpdatedPayload {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
-            status: RunStatus::CANCELLING,
+            status,
             updated_at_ms: self.runtime.now_ms(),
             ..RunStatusUpdatedPayload::default()
         };
-        let mut events = vec![self.event(EnvelopeType::RUN_STATUS_UPDATED, payload)];
-        events.extend(self.cancel_open_call());
-        events
+        self.event(EnvelopeType::RUN_STATUS_UPDATED, payload)
     }
 
     pub(crate) fn cancelled(&mut self, reason: &str) -> Vec<Envelope> {
@@ -155,7 +215,7 @@ impl RunEvents {
         &mut self,
         responder: &ParticipantId,
         call: Call,
-    ) -> Envelope {
+    ) -> Vec<Envelope> {
         let asked = PermissionRequestedPayload {
             interaction_id: self.runtime.new_id("interaction").into(),
             requested_by: ENDPOINT_ID.into(),
@@ -169,10 +229,11 @@ impl RunEvents {
             ..PermissionRequestedPayload::default()
         };
         self.open_request = Some(asked.clone());
-        Envelope {
+        let requested = Envelope {
             tool_call_id: asked.tool_call_id.clone(),
             ..self.event(EnvelopeType::ACTION_PERMISSION_REQUESTED, asked)
-        }
+        };
+        vec![requested, self.status(RunStatus::WAITING_FOR_INPUT)]
     }
 
     pub(crate) fn permission_resolved(
@@ -197,16 +258,56 @@ impl RunEvents {
             granted: choice.map(|(_, approval)| grants(approval)),
             reason: None,
         };
-        vec![Envelope {
+        let resolved = Envelope {
             tool_call_id: asked.tool_call_id,
             ..self.event(EnvelopeType::ACTION_PERMISSION_RESOLVED, resolved)
-        }]
+        };
+        match choice {
+            Some(_) => vec![resolved, self.status(RunStatus::RUNNING)],
+            None => vec![resolved],
+        }
     }
 
     fn close_open(&mut self) -> Vec<Envelope> {
         let mut events = self.cancel_open_call();
         events.extend(self.permission_resolved(None));
+        for steer in std::mem::take(&mut self.steers) {
+            let dropped = RunSteerDroppedPayload {
+                session_id: self.session_id.clone(),
+                run_id: self.run_id.clone(),
+                submission_id: steer.submission_id,
+                request_id: steer.request_id,
+                reason: ProtocolError {
+                    code: "run_terminated".into(),
+                    message: "the run ended before the guidance was applied".into(),
+                    ..ProtocolError::default()
+                },
+            };
+            events.push(self.event(EnvelopeType::RUN_STEER_DROPPED, dropped));
+        }
         events
+    }
+
+    fn steer_applied(&mut self) -> Vec<Envelope> {
+        let mut owned = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
+        let ours = owned.pop_front() == Some(true);
+        drop(owned);
+        if !ours || self.steers.is_empty() {
+            return Vec::new();
+        }
+        let steer = self.steers.remove(0);
+        let applied = RunSteerAppliedPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            submission_id: steer.submission_id,
+            request_id: steer.request_id,
+            message_ids: steer.message_ids,
+            boundary: match self.after_tool {
+                true => SteerBoundary::TOOL_RESULT,
+                false => SteerBoundary::TURN,
+            },
+        };
+        vec![self.event(EnvelopeType::RUN_STEER_APPLIED, applied)]
     }
 
     fn event(&mut self, kind: EnvelopeType, payload: impl Serialize) -> Envelope {

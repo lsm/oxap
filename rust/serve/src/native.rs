@@ -31,12 +31,20 @@ pub(crate) fn adapter(
     use oxap_provider::{ContentPart, TextPart, ToolResult};
     use oxap_tools::{mcp::ServerConfig, permission, tool};
 
-    served.wait(0, std::time::Duration::from_secs(30));
+    while served.wait(0, std::time::Duration::from_secs(30)) == 0 {}
     let runner = served.runner();
-    let mut listed = runner.models.iter().map(|listed| &listed.model);
-    let model = listed
-        .find(|listed| oxap_adapter_oxap::model_ref(listed) == model)
-        .ok_or("model names a model the catalog does not list")?;
+    let listed: Vec<_> = runner.models.iter().map(|listed| &listed.model).collect();
+    let model = if model.is_empty() {
+        saved(&listed, home.as_deref())
+            .or(listed.first().copied())
+            .ok_or("the catalog lists no model")?
+    } else {
+        listed
+            .iter()
+            .copied()
+            .find(|listed| oxap_adapter_oxap::model_ref(listed) == model)
+            .ok_or("model names a model the catalog does not list")?
+    };
     let root = std::env::current_dir().map_err(|err| format!("working directory: {err}"))?;
     let current = served.clone();
     let streamer = Arc::new(ProviderStreamer::new(move || current.runner()));
@@ -89,4 +97,24 @@ pub(crate) fn adapter(
         adapter = adapter.with_permission_store(permission::home_permissions_path(home.as_ref()));
     }
     Ok(Arc::new(adapter))
+}
+
+#[cfg(unix)]
+fn saved<'a>(
+    listed: &[&'a oxap_provider::Model],
+    home: Option<&str>,
+) -> Option<&'a oxap_provider::Model> {
+    let home = std::path::Path::new(home.filter(|home| !home.is_empty())?);
+    let text = std::fs::read(home.join(".oxap/config.json")).ok()?;
+    let config: Value = serde_json::from_slice(&text).ok()?;
+    let field = |name: &str| config[name].as_str().unwrap_or_default();
+    let (id, provider, api) = (field("model"), field("provider"), field("api"));
+    let named = |model: &oxap_provider::Model, api: &str| {
+        model.id == id
+            && (provider.is_empty() || model.provider == provider)
+            && (api.is_empty() || model.api == api)
+    };
+    let found = listed.iter().find(|model| named(model, api));
+    let moved = || listed.iter().find(|model| named(model, ""));
+    found.or_else(moved).copied().filter(|_| !id.is_empty())
 }
