@@ -1803,12 +1803,23 @@ fn submit_refusal(err: HubError) -> WireError {
     })
 }
 
+pub(crate) fn settings_request(
+    envelope: &oxap_protocol::Envelope,
+) -> Result<oxap_protocol::SessionSettingsUpdateRequest, WireError> {
+    let mut asked: oxap_protocol::SessionSettingsUpdateRequest = payload(envelope)?;
+    for (key, raw) in &envelope.extensions {
+        let value = serde_json::from_str(raw.get()).map_err(|err| wire("invalid_payload", err))?;
+        asked.extensions.insert(key.clone(), value);
+    }
+    Ok(asked)
+}
+
 fn settings(hub: &Hub, request: &Request, ids: &Ids) -> Answer {
     let envelope = gate_request(
         request.request.as_deref(),
         &[oxap_protocol::EnvelopeType::SESSION_SETTINGS_UPDATE_REQUEST],
     )?;
-    let asked: oxap_protocol::SessionSettingsUpdateRequest = payload(&envelope)?;
+    let asked = settings_request(&envelope)?;
     let entry = session(hub, &request.session_id)?;
     let (updated, _) = block_on(entry.update_settings(asked)).map_err(submit_refusal)?;
     let mut response = oxap_protocol::Envelope::new(

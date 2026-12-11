@@ -1,7 +1,8 @@
 use oxap_adapter::{Error, OpenRequest, UnsupportedControl, CONTROL_UNSATISFIABLE};
 use oxap_agent::Config;
 use oxap_protocol::{ReasoningLevel, FEATURE_SESSION_REASONING};
-use serde_json::Value;
+use oxap_provider::Model;
+use serde_json::{Map, Value};
 
 use crate::input;
 
@@ -43,18 +44,51 @@ impl Settings {
             true => thinking.and_then(rounded).or(host),
             false => Some(level(&request.reasoning_level)?),
         };
-        let output = match named("output") {
-            Some(Value::String(text)) if text == "auto" => Some(Output::Auto),
-            Some(Value::String(text)) if text == "max" => Some(Output::Max),
-            Some(value) => tokens(value).map(Output::Tokens),
-            None => None,
-        };
+        let output = named("output").and_then(output);
         let host = base.options.max_tokens.map(Output::Tokens);
         Ok(Self {
             reasoning: reasoning.unwrap_or(ReasoningLevel::LOW),
             context_window: named("context_window").and_then(tokens),
             output: output.or(host).unwrap_or(Output::Auto),
             asks_input: input::offered(&request.metadata),
+        })
+    }
+
+    pub(crate) fn live(
+        &self,
+        reasoning: ReasoningLevel,
+        model: &Model,
+        extensions: &Map<String, Value>,
+    ) -> Result<Self, Error> {
+        let named = |key: &str| extensions.get("oxap").and_then(|oxap| oxap.get(key));
+        let above = |asked: u32, most: u32| most > 0 && asked > most;
+        let context_window = match named("context_window") {
+            None => self.context_window,
+            Some(Value::Null) => None,
+            Some(value) => match tokens(value) {
+                Some(asked) if above(asked, model.context_window) => {
+                    return Err(refused("context_window is above the model's window"))
+                }
+                Some(asked) => Some(asked),
+                None => {
+                    return Err(refused(
+                        "context_window must be a positive token count or null",
+                    ))
+                }
+            },
+        };
+        let output = match named("output").map(output) {
+            None => self.output,
+            Some(Some(Output::Tokens(asked))) if above(asked, model.max_tokens) => {
+                return Err(refused("output is above the model's output limit"))
+            }
+            Some(Some(asked)) => asked,
+            Some(None) => return Err(refused("output must be auto, max or a token count")),
+        };
+        Ok(Self {
+            reasoning,
+            context_window,
+            output,
         })
     }
 
@@ -89,6 +123,18 @@ pub(crate) fn level(asked: &ReasoningLevel) -> Result<ReasoningLevel, Error> {
 
 fn runnable(asked: &ReasoningLevel) -> Option<ReasoningLevel> {
     LEVELS.into_iter().find(|known| known == asked)
+}
+
+fn output(value: &Value) -> Option<Output> {
+    match value {
+        Value::String(text) if text == "auto" => Some(Output::Auto),
+        Value::String(text) if text == "max" => Some(Output::Max),
+        value => tokens(value).map(Output::Tokens),
+    }
+}
+
+fn refused(detail: &'static str) -> Error {
+    Error::InvalidSubmissionDetail(detail)
 }
 
 fn tokens(value: &Value) -> Option<u32> {

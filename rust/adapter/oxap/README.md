@@ -149,10 +149,12 @@ the model's window, with `auto`. Malformed metadata is ignored and metadata
 `minimal` runs as `low`, while a `reasoning_level` the loop does not run,
 `minimal` or `ultra`, refuses the open. The state reports the level.
 `session.settings.update` changes the level for the runs after it, answering with
-the previous one, and is refused with `RunActive` while a run is live. Zig does
-the same, and also takes a live window, output limit, permission mode and
-workspace from the request envelope's `oxap` extensions; the Rust hub does not
-hand those to the adapter yet.
+the previous one, and is refused with `RunActive` while a run is live. As in Zig,
+the request envelope's `oxap` extensions may also set `context_window`, a token
+count or `null` for the model's own, and `output`. A value that is malformed or
+above the model's window or output limit refuses the whole update, the level
+included. Zig also takes a live permission mode and workspace there; Rust does
+not yet, and ignores them.
 
 Not connected yet, and not advertised: provided tools, compaction on request,
 compaction policy, background tasks and reopening a saved session.

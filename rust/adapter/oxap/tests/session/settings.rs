@@ -294,3 +294,66 @@ fn a_small_context_window_shrinks_the_output_limit_to_the_room_it_leaves() {
     assert_eq!(output_in(1_000), 1_024);
     assert_eq!(output_in(1_000_000), 32_768);
 }
+
+fn live(extensions: Value, level: &str) -> SessionSettingsUpdateRequest {
+    SessionSettingsUpdateRequest {
+        extensions: json!({ "oxap": extensions }).as_object().unwrap().clone(),
+        ..to_level(level)
+    }
+}
+
+#[test]
+fn a_live_update_sets_the_window_and_output_limit_for_the_runs_after_it_and_a_null_window_restores_the_models(
+) {
+    let (adapter, heard) = heard();
+    let session = open(&adapter);
+    let asked = json!({ "context_window": 100_000, "output": 4_000 });
+    update(session.as_ref(), live(asked, "low")).unwrap();
+    let expected = Sent {
+        reasoning: Some("low".into()),
+        window: 100_000,
+        output: Some(4_000),
+    };
+    assert_eq!(sent(session.as_ref(), &heard), expected);
+
+    let restored = json!({ "context_window": null, "output": "max" });
+    update(session.as_ref(), live(restored, "low")).unwrap();
+    let turn = sent(session.as_ref(), &heard);
+    assert_eq!((turn.window, turn.output), (200_000, Some(64_000)));
+
+    update(session.as_ref(), live(json!({}), "low")).unwrap();
+    let turn = sent(session.as_ref(), &heard);
+    assert_eq!((turn.window, turn.output), (200_000, Some(64_000)));
+}
+
+#[test]
+fn a_refused_live_window_or_output_limit_changes_none_of_the_settings_the_level_included() {
+    let (adapter, heard) = heard();
+    let session = open(&adapter);
+    let refused = [
+        json!({ "context_window": 0 }),
+        json!({ "context_window": -1 }),
+        json!({ "context_window": "wide" }),
+        json!({ "context_window": 200_001 }),
+        json!({ "output": "lots" }),
+        json!({ "output": 0 }),
+        json!({ "output": 64_001 }),
+        json!({ "context_window": 2_048, "output": 4_000_000_000_u64 }),
+    ];
+    for settings in refused {
+        let refusal = update(session.as_ref(), live(settings.clone(), "high"))
+            .err()
+            .unwrap();
+        assert!(
+            matches!(refusal, Error::InvalidSubmissionDetail(_)),
+            "{settings}: {refusal}"
+        );
+    }
+    assert_eq!(reasoning_of(session.as_ref()), "low");
+    let expected = Sent {
+        reasoning: Some("low".into()),
+        window: 200_000,
+        output: Some(32_768),
+    };
+    assert_eq!(sent(session.as_ref(), &heard), expected);
+}

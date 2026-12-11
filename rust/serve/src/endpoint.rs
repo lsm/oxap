@@ -7,7 +7,7 @@ use oxap_protocol::{Envelope, EnvelopeType, PROTOCOL, RETIRED_PROTOCOL, RETIRED_
 use serde_json::Value;
 
 use crate::live::block_on;
-use crate::stdio::{detailed, wire, WireError};
+use crate::stdio::{detailed, settings_request, wire, WireError};
 use crate::{Hub, HubError, Subscription};
 
 pub const DEFAULT_FRAME_LIMIT: usize = 1 << 20;
@@ -918,9 +918,7 @@ impl Endpoint {
 
     fn update_settings(&self, envelope: &Envelope) -> Result<Envelope, WireError> {
         let entry = self.session(envelope)?;
-        let request = envelope
-            .decode_payload::<oxap_protocol::SessionSettingsUpdateRequest>()
-            .map_err(|err| wire("invalid_payload", err))?;
+        let request = settings_request(envelope)?;
         let (response, state) = block_on(entry.update_settings(request)).map_err(hub_refusal)?;
         let answer = self.session_reply(
             EnvelopeType::SESSION_SETTINGS_UPDATE_RESPONSE,
