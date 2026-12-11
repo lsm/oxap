@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import queue
 import subprocess
+import sys
 import tempfile
 import threading
 import uuid
@@ -99,10 +100,17 @@ class Hub:
         return self.until(lambda line: line.get("id") == asked and "ok" in line)
 
     def stop(self):
-        self.child.stdin.close()
-        self.child.wait(timeout=WAIT)
-        subprocess.run(["security", "delete-generic-password", "-s", self.keychain],
-                       capture_output=True)
+        try:
+            self.child.stdin.close()
+            try:
+                self.child.wait(timeout=WAIT)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+        finally:
+            if sys.platform == "darwin":
+                subprocess.run(["security", "delete-generic-password", "-s", self.keychain],
+                               capture_output=True)
 
 
 def envelope(kind, payload):
