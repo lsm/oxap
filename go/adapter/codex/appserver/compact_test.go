@@ -122,9 +122,19 @@ func TestInterruptCancelsToolBeforeEndingAutomaticCompaction(t *testing.T) {
 }
 
 func TestCloseWhileWaitingForCompactTurn(t *testing.T) {
+	checkCompactClose(t, false)
+}
+
+func TestCloseWhileWaitingForCompactAcknowledgement(t *testing.T) {
+	checkCompactClose(t, true)
+}
+
+func checkCompactClose(t *testing.T, withholdAck bool) {
+	t.Helper()
 	client, s, _ := openFake(t)
 	client.turnID = ""
 	client.compactCalled = make(chan struct{})
+	client.withholdAck = withholdAck
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	result := make(chan error, 1)
@@ -137,11 +147,16 @@ func TestCloseWhileWaitingForCompactTurn(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if err := s.Close(ctx); err != nil {
+	closeCtx, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+	if err := s.Close(closeCtx); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case err := <-result:
+		if closeCtx.Err() != nil {
+			t.Fatal(closeCtx.Err())
+		}
 		if !errors.Is(err, adapter.ErrSessionClosed) || errors.Is(err, context.DeadlineExceeded) {
 			t.Fatal(err)
 		}

@@ -27,10 +27,11 @@ For automatic compaction run
 Expect four paired compactions across two ordinary turns, with reasons
 threshold, overflow, overflow and threshold. Both runs finish with `end_turn`.
 
-For Go, withhold the native turn after acknowledgement and let the caller's
-deadline expire, then repeat with hub shutdown before the deadline. Shutdown
-must return the pending request with a closed-session error. Both paths must release the session ID and close the subscription
-without another adapter call.
+For Go, let the caller's deadline expire while waiting for the turn. Then
+shut down the hub in two cases, before and after native acknowledgement.
+Shutdown must finish within two seconds and return a closed-session error to
+the pending caller. All three cases must release the session ID and close
+the subscription without another adapter call.
 
 ```sh
 go run .claude/skills/verify/scripts/go-codex-compact-timeout.go \

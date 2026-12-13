@@ -15,15 +15,15 @@ import (
 )
 
 func main() {
-	for _, shutdown := range []bool{false, true} {
-		if err := verify(shutdown); err != nil {
+	for _, phase := range []string{"deadline", "acknowledged", "received"} {
+		if err := verify(phase); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 	}
 }
 
-func verify(shutdown bool) error {
+func verify(phase string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	dir, err := os.MkdirTemp("", "compact-")
@@ -31,7 +31,11 @@ func verify(shutdown bool) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	if err := os.WriteFile(dir+"/omit-start", nil, 0600); err != nil {
+	marker := "/omit-start"
+	if phase == "received" {
+		marker = "/omit-ack"
+	}
+	if err := os.WriteFile(dir+marker, nil, 0600); err != nil {
 		return err
 	}
 	codex, err := appserver.New(appserver.Config{
@@ -55,7 +59,7 @@ func verify(shutdown bool) error {
 	request := adapter.CompactRequest{Request: protocol.SessionCompactRequest{SessionID: state.SessionID}}
 	var startup error
 	want := context.DeadlineExceeded
-	if shutdown {
+	if phase != "deadline" {
 		want = adapter.ErrSessionClosed
 		result := make(chan error, 1)
 		go func() {
@@ -63,7 +67,7 @@ func verify(shutdown bool) error {
 			result <- err
 		}()
 		for {
-			if _, err := os.Stat(dir + "/acknowledged"); err == nil {
+			if _, err := os.Stat(dir + "/" + phase); err == nil {
 				break
 			}
 			select {
@@ -72,7 +76,12 @@ func verify(shutdown bool) error {
 			case <-time.After(10 * time.Millisecond):
 			}
 		}
-		hub.CloseSessions(ctx)
+		shutdown, finish := context.WithTimeout(ctx, 2*time.Second)
+		defer finish()
+		hub.CloseSessions(shutdown)
+		if shutdown.Err() != nil {
+			return fmt.Errorf("shutdown after %s exceeded its deadline", phase)
+		}
 		select {
 		case startup = <-result:
 		case <-time.After(time.Second):
@@ -85,7 +94,7 @@ func verify(shutdown bool) error {
 	}
 	_, lookup := hub.Session(state.SessionID)
 	_, subscription := events.NextWithin(time.Second)
-	fmt.Printf("startup=%v lookup=%v subscription=%v\n", startup, lookup, subscription)
+	fmt.Printf("%s startup=%v lookup=%v subscription=%v\n", phase, startup, lookup, subscription)
 	if !errors.Is(startup, want) || !errors.Is(lookup, serve.ErrUnknownSession) || !errors.Is(subscription, io.EOF) {
 		return errors.New("unexpected startup error, session lookup or subscription result")
 	}

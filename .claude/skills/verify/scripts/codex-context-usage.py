@@ -57,6 +57,9 @@ def native():
             continue
         else:
             raise AssertionError(method)
+        if method == "thread/compact/start" and Path("omit-ack").exists():
+            Path("received").touch()
+            continue
         emit({"id": call["id"], "result": result})
         if method == "thread/compact/start":
             if Path("omit-start").exists():
