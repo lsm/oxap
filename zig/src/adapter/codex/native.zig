@@ -21,6 +21,7 @@ pub const method_command_approval = "item/commandExecution/requestApproval";
 pub const method_file_approval = "item/fileChange/requestApproval";
 pub const method_user_input = "item/tool/requestUserInput";
 pub const method_mcp_elicitation = "mcpServer/elicitation/request";
+pub const method_error = "error";
 pub const method_token_usage = "thread/tokenUsage/updated";
 
 pub const turn_completed = "completed";
@@ -50,6 +51,22 @@ const turn_error_fields = [_]Field{
     .{ .name = "additionalDetails", .shape = .string },
     .{ .name = "misalignment", .shape = .raw },
 };
+
+pub const error_notification: Shape = .{ .object = &.{
+    .{ .name = "threadId", .shape = .string },
+    .{ .name = "turnId", .shape = .string },
+    .{ .name = "willRetry", .shape = .boolean },
+    .{ .name = "error", .shape = .{ .object = &turn_error_fields } },
+} };
+
+pub fn contextWindowExceeded(params: std.json.Value) bool {
+    const info = raw(params, &.{ "error", "codexErrorInfo" }) orelse return false;
+    return switch (info) {
+        .string => std.mem.eql(u8, info.string, "contextWindowExceeded"),
+        .object => info.object.contains("contextWindowExceeded"),
+        else => false,
+    };
+}
 
 const tool_error_fields = [_]Field{
     .{ .name = "message", .shape = .string },

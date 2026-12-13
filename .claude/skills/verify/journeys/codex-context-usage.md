@@ -18,8 +18,9 @@ latest ring value from native replay. A turn with a different model clears
 the old sample. An unknown threshold produces no marker. The replay observes the shipped hub wire with a synthetic client.
 
 Expect paired automatic compaction events on each ordinary run. The first
-reports `threshold`. The second follows a context limit error and reports
-`overflow`. Both runs continue after the item completes.
+reports `threshold`. The second run reports `overflow` for both the string
+and object forms of `contextWindowExceeded`, then `threshold` after an
+unrelated connection error. Both runs continue after compaction.
 
 The final manual request completes its native item before cancellation.
 Expect one completed compaction followed by a cancelled run. Guidance during

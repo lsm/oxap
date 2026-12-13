@@ -1173,9 +1173,10 @@ pub const Reducer = struct {
 
     fn handleNotification(self: *Reducer, message: rpc.Message) !void {
         const method = message.method;
-        if (std.mem.eql(u8, method, "error")) {
-            const params = message.params orelse return;
-            if (!std.mem.eql(u8, native.text(params, &.{ "error", "codexErrorInfo" }), "contextWindowExceeded")) return;
+        if (std.mem.eql(u8, method, native.method_error)) {
+            if (!native.decodesPresent(message.params, native.error_notification)) return self.failActive("invalid_native_event", "invalid error notification");
+            const params = message.params.?;
+            if (!native.contextWindowExceeded(params)) return;
             const index = self.runFor(native.text(params, &.{"threadId"}), native.text(params, &.{"turnId"})) orelse return;
             self.runs.items[index].overflow = true;
             return;

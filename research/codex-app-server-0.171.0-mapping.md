@@ -114,7 +114,9 @@ Once cancellation is accepted, guidance is refused as `not_steerable`.
 Inside an ordinary turn, each `contextCompaction` item opens and closes
 its own event pair. The item carries only its ID and type. The adapter
 reports `overflow` after a `contextWindowExceeded` error on that turn and
-otherwise infers `threshold`. The ordinary run continues.
+otherwise infers `threshold`. The schema names the string variant and also
+permits arbitrary objects. Zig recognizes the same tag as a top-level key
+in an object, covered by scripted replay. The ordinary run continues.
 
 ## MCP tool-call approval in Go
 
