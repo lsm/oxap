@@ -119,6 +119,8 @@ Rust keeps the session reserved for up to 60 seconds after acknowledgement
 while it waits for `turn/started`. Go bounds the whole exchange to 60 seconds.
 Zig applies its configured request timeout. All three close the transport on timeout because a late
 turn could otherwise replace history or bind to a later request.
+When Go closes the transport during startup, it reports both the cause and
+session closure so the hub releases the ID and ends subscriptions.
 
 Inside an ordinary turn, each `contextCompaction` item opens and closes
 its own event pair. If the turn ends with a pair open, the adapter closes

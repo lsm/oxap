@@ -69,7 +69,7 @@ func (session *session) Compact(ctx context.Context, compact adapter.CompactRequ
 		close(session.stop)
 		session.mu.Unlock()
 		_ = session.client.Close()
-		return response, nil, fmt.Errorf("start Codex compaction: %w", err)
+		return response, nil, fmt.Errorf("start Codex compaction: %w (%w)", err, adapter.ErrSessionClosed)
 	}
 	return protocol.SessionCompactResponse{
 		SessionID: id, Accepted: true, SubmissionID: protocol.SubmissionID(session.ids.NewID("submission")),

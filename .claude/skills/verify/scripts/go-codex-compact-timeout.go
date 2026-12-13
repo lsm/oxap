@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -55,7 +56,7 @@ func verify() error {
 	_, lookup := hub.Session(state.SessionID)
 	_, subscription := events.NextWithin(time.Second)
 	fmt.Printf("startup=%v lookup=%v subscription=%v\n", startup, lookup, subscription)
-	if !errors.Is(startup, context.DeadlineExceeded) || !errors.Is(lookup, serve.ErrUnknownSession) || !errors.Is(subscription, adapter.ErrSessionClosed) {
+	if !errors.Is(startup, context.DeadlineExceeded) || !errors.Is(lookup, serve.ErrUnknownSession) || !errors.Is(subscription, io.EOF) {
 		return errors.New("expected a deadline, a released session ID and a closed subscription")
 	}
 	return nil
