@@ -10,7 +10,7 @@ python3 .claude/skills/verify/scripts/go-codex-turn-settlement.py \
 ```
 
 The raw stdio trace must cancel pending input, fail two open actions in start
-order and emit exactly one `run.failed` with `structured_output_failed` and
+order, end the open automatic compaction as failed and emit exactly one `run.failed` with `structured_output_failed` and
 the native token usage. The endpoint and Go validator must exit 0. The
 script retains the trace, endpoint stderr and validator output. The app-server
 fixture never launches a real command or calls a provider.

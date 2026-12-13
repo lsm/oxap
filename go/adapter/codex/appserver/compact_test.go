@@ -92,3 +92,28 @@ func TestCompactMissingTurnClosesSession(t *testing.T) {
 		t.Fatalf("session still usable: %v", err)
 	}
 }
+
+func TestInterruptCancelsToolBeforeEndingAutomaticCompaction(t *testing.T) {
+	client, s, _ := openFake(t)
+	defer s.Close(t.Context())
+	admission, stream := submitFake(t, s)
+	client.send(t, native.MethodTurnStarted, native.TurnStartedNotification{ThreadID: client.threadID, Turn: native.Turn{ID: client.turnID, Status: native.TurnInProgress}})
+	for _, item := range []native.Item{
+		{Type: "commandExecution", ID: "command", Command: "pwd"},
+		{Type: "contextCompaction", ID: "replace"},
+	} {
+		client.send(t, native.MethodItemStarted, native.ItemNotification{ThreadID: client.threadID, TurnID: client.turnID, Item: item})
+	}
+	conversationEvent(t, stream, protocol.TypeRunStarted)
+	conversationEvent(t, stream, protocol.TypeActionCallRequested)
+	conversationEvent(t, stream, protocol.TypeActionCallStarted)
+	conversationEvent(t, stream, protocol.TypeRunCompactionStarted)
+	if _, err := s.Cancel(t.Context(), admission.RunID); err != nil {
+		t.Fatal(err)
+	}
+	conversationEvent(t, stream, protocol.TypeRunStatusUpdated)
+	client.send(t, native.MethodTurnCompleted, native.TurnCompletedNotification{ThreadID: client.threadID, Turn: native.Turn{ID: client.turnID, Status: native.TurnInterrupted}})
+	conversationEvent(t, stream, protocol.TypeActionCallCancelled)
+	conversationEvent(t, stream, protocol.TypeRunCompactionEnded)
+	conversationEvent(t, stream, protocol.TypeRunCancelled)
+}
