@@ -7,6 +7,7 @@ use serde_json::Value;
 
 pub type Raw = Option<Box<RawValue>>;
 
+pub const METHOD_COMPACT: &str = "thread/compact/start";
 pub const METHOD_THREAD_START: &str = "thread/start";
 pub const METHOD_THREAD_RESUME: &str = "thread/resume";
 pub const METHOD_TURN_START: &str = "turn/start";
@@ -452,3 +453,30 @@ impl oxap_adapter::gojson::Decode for UserInputRequestParams {}
 impl oxap_adapter::gojson::Decode for TurnInterruptResponse {}
 
 impl oxap_adapter::gojson::Decode for ThreadTokenUsageUpdatedNotification {}
+
+#[derive(Serialize)]
+pub struct CompactParams<'a> {
+    #[serde(rename = "threadId")]
+    pub thread_id: &'a str,
+}
+
+#[derive(Default, Deserialize)]
+pub struct CompactResponse {}
+
+impl oxap_adapter::gojson::Decode for CompactResponse {}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ErrorNotification {
+    pub thread_id: String,
+    pub turn_id: String,
+    pub error: ErrorInfo,
+}
+
+#[derive(Default, Deserialize)]
+pub struct ErrorInfo {
+    #[serde(rename = "codexErrorInfo", default)]
+    pub info: Value,
+}
+
+impl oxap_adapter::gojson::Decode for ErrorNotification {}

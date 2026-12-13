@@ -292,3 +292,11 @@ impl Responder for Answers {
         Ok(())
     }
 }
+
+pub fn compact_revision(events: &str) -> String {
+    let pin = oxap_adapter_codex_appserver::adapter::pin();
+    events.replace(
+        &format!(r#""{}""#, pin.capability_revision),
+        &format!(r#""{}""#, pin.rust_capability_revision),
+    )
+}

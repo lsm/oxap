@@ -190,7 +190,7 @@ pub fn replay(fixture: &str, count: usize) {
         events.extend(drain(&mut stream, Duration::from_secs(5)));
         assert_eq!(
             go_marshal(&serde_json::to_string(&events).unwrap()),
-            go_marshal(scenario.events.get()),
+            go_marshal(&super::compact_revision(scenario.events.get())),
             "{}",
             scenario.name
         );

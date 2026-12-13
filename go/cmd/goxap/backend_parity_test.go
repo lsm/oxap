@@ -56,7 +56,7 @@ func TestBackendsMatchOxap(t *testing.T) {
 			}
 			zigExpected := goExchange
 			if filepath.Base(dir) == "codex" {
-				zigExpected.envelopes = codexZigExpectations(t, goExchange.envelopes)
+				zigExpected.envelopes = codexExpectations(t, goExchange.envelopes, true)
 			}
 			zigExchange := exchangeWithChild(t, dir, backend, scenario, oxap, true)
 			if backend == "memory" {
@@ -84,9 +84,13 @@ type backendExchange struct {
 	child     string
 }
 
-func codexZigExpectations(t *testing.T, lines []string) []string {
+func codexExpectations(t *testing.T, lines []string, steer bool) []string {
 	t.Helper()
 	pin := harnesses.Current("codex-app-server")
+	revision := pin.RustCapabilityRevision
+	if steer {
+		revision = pin.ZigCapabilityRevision
+	}
 	expected := make([]string, 0, len(lines))
 	for _, line := range lines {
 		var frame map[string]any
@@ -94,7 +98,7 @@ func codexZigExpectations(t *testing.T, lines []string) []string {
 			t.Fatal(err)
 		}
 		if frame["capability_revision"] == pin.CapabilityRevision {
-			frame["capability_revision"] = pin.ZigCapabilityRevision
+			frame["capability_revision"] = revision
 		}
 		if frame["type"] == "capabilities.response" {
 			payload, _ := frame["payload"].(map[string]any)
@@ -104,9 +108,11 @@ func codexZigExpectations(t *testing.T, lines []string) []string {
 			}
 			features["session.compact"] = map[string]any{"level": "degraded", "reason": "thread/compact/start takes only a thread id. Focus requires consent to ignore it and continue is unsupported."}
 			features["run.compaction"] = map[string]any{"level": "native", "reason": "requested and automatic context compactions"}
-			features["session.message.delivery.steer"] = map[string]any{"level": "native"}
+			if steer {
+				features["session.message.delivery.steer"] = map[string]any{"level": "native"}
+			}
 		}
-		if frame["in_reply_to"] == "r2" {
+		if steer && frame["in_reply_to"] == "r2" {
 			payload, _ := frame["payload"].(map[string]any)
 			refusal, _ := payload["error"].(map[string]any)
 			details, _ := refusal["details"].(map[string]any)

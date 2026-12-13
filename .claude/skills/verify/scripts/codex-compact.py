@@ -19,7 +19,7 @@ class Responses(fixture["Responses"]):
 HUB = fixture["HUB"]
 
 
-def verify(binary, codex, root, server):
+def verify(binary, codex, root, server, backend):
     home = root / "home"
     (home / ".codex").mkdir(parents=True)
     (home / ".codex/config.toml").write_text(f"""
@@ -81,8 +81,12 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
             "session.message.submit.request", {"session_id": "s1", "delivery": "steer",
             "target_run_id": run, "messages": [{"role": "user", "content": "guidance"}]}))
         server.finish.set()
-        assert not steer["ok"] and steer["error"]["code"] == "invalid_steer_target", steer
-        assert steer["error"]["details"]["reason"] == "no_model_turn", steer
+        assert not steer["ok"], steer
+        if backend == "zig":
+            assert steer["error"]["code"] == "invalid_steer_target", steer
+            assert steer["error"]["details"]["reason"] == "no_model_turn", steer
+        else:
+            assert steer["error"]["code"] == "unsupported_feature", steer
         terminal = hub.completed("s1")
         events = [line["envelope"] for line in hub.seen if line.get("envelope", {}).get("run_id") == run]
         events.append(terminal)
@@ -113,6 +117,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("codex", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--hub", choices=["zig", "rust"], default="zig")
     args = parser.parse_args()
     root = args.output.resolve()
     root.mkdir()
@@ -124,7 +129,7 @@ if __name__ == "__main__":
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
-            verify(args.binary.resolve(), args.codex.resolve(), root, server)
+            verify(args.binary.resolve(), args.codex.resolve(), root, server, args.hub)
         finally:
             server.shutdown()
             thread.join()

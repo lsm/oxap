@@ -330,7 +330,7 @@ impl Adapter {
             &self.config.model
         };
         let mut features = features();
-        let mut revision = pin().capability_revision.clone();
+        let mut revision = pin().rust_capability_revision.clone();
         if images.supports(model) {
             features.insert(FEATURE_CONTENT_IMAGE.into(), FeatureSupport {
                 level: SupportLevel::NATIVE,
@@ -417,6 +417,8 @@ pub(crate) fn features() -> BTreeMap<String, FeatureSupport> {
         ("capabilities", native()),
         ("session.open", native()),
         ("session.state", native()),
+        ("session.compact", feature(SupportLevel::DEGRADED, "thread/compact/start takes only a thread id. Focus requires consent to ignore it and continue is unsupported.")),
+        ("run.compaction", feature(SupportLevel::NATIVE, "requested and automatic context compactions")),
         ("session.message.submit", native()),
         ("session.message.delivery.auto", native()),
         (FEATURE_MODEL_SELECTION, FeatureSupport {

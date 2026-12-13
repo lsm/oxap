@@ -1,7 +1,7 @@
 # Manual Codex compaction
 
-Build the Zig hub using the shared Verify setup. Use the pinned Codex CLI
-and a fresh evidence directory.
+Build the Zig or Rust hub using the shared Verify setup. Use the pinned Codex CLI
+and a fresh evidence directory. For the Rust hub append `--hub rust`.
 
 ```sh
 python3 .claude/skills/verify/scripts/codex-compact.py \
@@ -19,5 +19,5 @@ and focus without consent as `capability_degraded`. Expect hub and probe exit 0.
 
 The compact response must omit `model_id`, `message_ids` and `target_sequence`.
 During the held compaction, session state must report the admitted run as
-active with status `running`. Guidance must return `invalid_steer_target` with
-`no_model_turn`. No native `turn/steer` may reach Codex.
+active with status `running`. Zig refuses guidance as `invalid_steer_target` with
+`no_model_turn`. Rust refuses unadvertised steering as `unsupported_feature`. No native `turn/steer` may reach Codex.

@@ -466,3 +466,63 @@ fn a_resume_past_what_the_journal_kept_reports_the_gap() {
         .unwrap();
     assert_eq!((recovery.replayed_from, recovery.replayed_through), (3, 4));
 }
+
+#[test]
+fn manual_compaction_pairs_early_notifications_and_keeps_completed_history() {
+    let (fake, _, session) = open();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !fake.activated() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    fake.hold_replies_behind_barriers();
+    fake.always_reply("thread/compact/start", Ok("{}"));
+    fake.notify_ahead_of_next_reply(
+        "turn/started",
+        r#"{"threadId":"other","turn":{"id":"foreign"}}"#,
+    );
+    fake.notify_ahead_of_next_reply("turn/started", &completed("inProgress", Value::Null));
+    let mut request = oxap_adapter::CompactRequest::default();
+    request.request.session_id = "s".into();
+    let compactor = oxap_adapter::Session::compactor(&session).unwrap();
+    let (reply, mut stream) = futures::executor::block_on(compactor.compact(request)).unwrap();
+    assert_eq!(session.state().unwrap().active_run_id, reply.run_id);
+    let item =
+        r#"{"threadId":"t-1","turnId":"turn-1","item":{"type":"contextCompaction","id":"c"}}"#;
+    fake.notify("item/started", item);
+    fake.notify("item/completed", item);
+    fake.notify(
+        "turn/completed",
+        &completed("failed", json!({"message":"late failure"})),
+    );
+    let seen = events(&mut stream);
+    assert_eq!(seen.len(), 4);
+    assert_eq!(payload(&seen[1])["reason"], "requested");
+    assert_eq!(payload(&seen[2])["outcome"], "completed");
+    assert_eq!(
+        seen[3].envelope_type,
+        oxap_protocol::EnvelopeType::RUN_FAILED
+    );
+}
+
+#[test]
+fn automatic_compactions_pair_by_item_and_leave_the_turn_running() {
+    let (fake, adapter, session) = open();
+    let (admission, mut stream) = submit(&session);
+    fake.notify("turn/started", &completed("inProgress", Value::Null));
+    fake.notify("error", r#"{"threadId":"t-1","turnId":"turn-1","willRetry":true,"error":{"codexErrorInfo":{"contextWindowExceeded":{}}}}"#);
+    for id in ["one", "two"] {
+        let item =
+            json!({"threadId":"t-1","turnId":"turn-1","item":{"type":"contextCompaction","id":id}})
+                .to_string();
+        fake.notify("item/started", &item);
+        fake.notify("item/completed", &item);
+    }
+    fake.notify("turn/completed", &completed("completed", Value::Null));
+    let seen = events(&mut stream);
+    validate(&adapter, admission, &seen);
+    assert_eq!(seen.len(), 6);
+    assert_eq!(payload(&seen[1])["reason"], "overflow");
+    assert_eq!(payload(&seen[3])["reason"], "threshold");
+    assert_eq!(payload(&seen[5])["stop_reason"], "end_turn");
+}

@@ -22,8 +22,25 @@ repository root.
 (cd rust && cargo test -p oxap-adapter-codex-appserver --all-features)
 ```
 
-The descriptor test reads Go's recorded capabilities and catalog revision
-from the shared Codex conversation fixture. The other tests pin Go's construction
+For manual compaction, build the Rust hub and follow the shared
+[Codex compaction journey](codex-compact.md) with this binary.
+
+```sh
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
+export OXAP_BIN="$(python3 .claude/skills/verify/scripts/rust_workspace.py)/debug/oxap-rust-hub"
+python3 .claude/skills/verify/scripts/codex-compact.py "$OXAP_BIN" "$(command -v codex)" "$EVIDENCE/rust-compact" --hub rust
+python3 .claude/skills/verify/scripts/codex-context-usage.py "$OXAP_BIN" --automatic
+python3 .claude/skills/verify/scripts/codex-context-usage.py "$OXAP_BIN" --compact-timeout
+```
+
+The automatic replay expects four completed pairs across two ordinary runs.
+The timeout replay delays the first turn start by 31 seconds. Expect one
+completed compaction on the original request. The next request receives an
+acknowledgement but no turn start. After 60 seconds expect a deadline error,
+closed native input, a refused retry and hub exit 0.
+
+The descriptor test checks the two live compaction features and the
+`-compact` revision suffix against the recorded Codex conversation. The other tests pin Go's construction
 refusal, the default journal capacity, the `thread/start` config an open
 carries, and the mapping from a resumed effort back to an OXAP level. To see
 them bite, send `off` to Codex as `off`: the thread-config test must fail.

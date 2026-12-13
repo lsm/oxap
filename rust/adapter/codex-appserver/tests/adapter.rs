@@ -51,28 +51,28 @@ fn policy(kind: CompactionKind, tokens: i64, share_percent: i64) -> Option<Compa
 }
 
 #[test]
-fn the_descriptor_equals_go_for_the_catalog_revision() {
+fn the_descriptor_extends_the_recorded_revision_with_compaction() {
     let descriptor = Adapter::new(config()).unwrap().describe();
     let conversation: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../fixtures/adapters/codex-appserver-0.171.0-oxap-writes/conversation-v2.json"
     ))
     .unwrap();
-    assert_eq!(
-        descriptor.capability_revision,
-        conversation["capability_revision"]
-    );
+    let pin = oxap_harness::current("codex-app-server").unwrap();
+    assert_eq!(pin.capability_revision, conversation["capability_revision"]);
+    assert_eq!(descriptor.capability_revision, pin.rust_capability_revision);
     let wanted: serde_json::Value =
         serde_json::from_str(conversation["capabilities"].as_str().unwrap()).unwrap();
+    let mut actual = serde_json::to_value(&descriptor.capabilities).unwrap();
+    let features = actual["features"].as_object_mut().unwrap();
     assert_eq!(
-        serde_json::to_value(&descriptor.capabilities).unwrap(),
-        wanted
+        features.remove("session.compact").unwrap()["level"],
+        "degraded"
     );
     assert_eq!(
-        descriptor.capability_revision,
-        oxap_harness::current("codex-app-server")
-            .unwrap()
-            .capability_revision
+        features.remove("run.compaction").unwrap()["level"],
+        "native"
     );
+    assert_eq!(actual, wanted);
     assert_eq!(descriptor.journal.scope, "session");
     assert_eq!(descriptor.journal.persistence, "process_memory");
     assert_eq!(descriptor.journal.replay, SupportLevel::DEGRADED);

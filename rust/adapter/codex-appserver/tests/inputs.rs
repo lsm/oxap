@@ -206,7 +206,7 @@ fn each_user_input_scenario_round_trips_as_go_does() {
         events.extend(drain(&mut stream, Duration::from_secs(5)));
         assert_eq!(
             go_marshal(&serde_json::to_string(&events).unwrap()),
-            go_marshal(scenario.events.get()),
+            go_marshal(&support::compact_revision(scenario.events.get())),
             "{}",
             scenario.name
         );

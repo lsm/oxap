@@ -59,10 +59,16 @@ def native():
             raise AssertionError(method)
         emit({"id": call["id"], "result": result})
         if method == "thread/compact/start":
+            if Path("omit-start").exists():
+                continue
+            if Path("late-start").exists():
+                time.sleep(31)
             notify("turn/started", turn=turn("inProgress", "turn-3"))
             item = {"id": "compact-3", "type": "contextCompaction"}
             notify("item/started", turnId="turn-3", item=item)
             notify("item/completed", turnId="turn-3", item=item)
+            if Path("late-start").exists():
+                notify("turn/completed", turn=turn("completed", "turn-3"))
         if method == "turn/interrupt":
             assert params["turnId"] == "turn-3"
             await_file(Path("finish-cancel"))
@@ -98,6 +104,8 @@ def native():
             delta("after compaction")
             await_file(Path("finish"))
             notify("turn/completed", turn=turn("completed"))
+    if Path("omit-start").exists():
+        Path("native-closed").touch()
 
 
 def await_file(path):
@@ -167,6 +175,47 @@ def verify(binary, root, cleanup):
     first = connect("first")
     assert ring(opened(first)) == (None, None)
     assert first.call("events", session_id=SESSION)["ok"]
+    if "--compact-timeout" in sys.argv:
+        def compact_request():
+            return first.call("submit", wait=75, session_id=SESSION, request=HUB["envelope"](
+                "session.compact.request", {"session_id": SESSION}))
+
+        (root / "late-start").touch()
+        late = compact_request()
+        assert late["ok"], (late, state(first))
+        run = late["result"]["payload"]["run_id"]
+        terminal = first.completed(SESSION)
+        assert terminal["run_id"] == run and terminal["payload"]["stop_reason"] == "compacted"
+        pair = [line["envelope"]["payload"] for line in first.seen
+                if line.get("envelope", {}).get("type", "").startswith("run.compaction.")]
+        assert len(pair) == 2 and pair[0]["reason"] == "requested" and pair[1]["outcome"] == "completed"
+        assert state(first)["status"] == "idle"
+        (root / "omit-start").touch()
+        reply = compact_request()
+        assert not reply["ok"] and "deadline exceeded" in reply["error"]["message"], reply
+        assert state(first)["status"] == "closed"
+        await_file(root / "native-closed")
+        assert not compact_request()["ok"]
+        first.stop()
+        print("late compact completed=1 timeouts=1 native transport closed, retry refused, hub exit=0")
+        return
+    if "--automatic" in sys.argv:
+        for name in ("compact", "finish", "finish-switch"):
+            (root / name).touch()
+        for options in ({}, {"model_id": "new-model"}):
+            run = submit(first, **options)
+            terminal = first.completed(SESSION)
+            assert terminal["run_id"] == run and terminal["payload"]["stop_reason"] == "end_turn"
+        pairs = [line["envelope"]["payload"] for line in first.seen
+                 if line.get("envelope", {}).get("type", "").startswith("run.compaction.")]
+        reasons = [entry["reason"] for entry in pairs[::2]]
+        assert reasons == ["threshold", "overflow", "overflow", "threshold"], reasons
+        assert len(pairs) == 8
+        for start, end in zip(pairs[::2], pairs[1::2]):
+            assert start["compaction_id"] == end["compaction_id"] and end["outcome"] == "completed"
+        first.stop()
+        print("automatic pairs=4", reasons, "ordinary runs=2 hub exit=0")
+        return
     run_id = submit(first)
     initial = at_delta(first, "before compaction")
     assert len(initial) == 1, f"expected 1 live context update before compaction; received {len(initial)}"

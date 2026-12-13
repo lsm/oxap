@@ -163,7 +163,7 @@ fn each_settings_scenario_answers_as_go_does() {
         assert_eq!(turn_starts, scenario.turn_starts, "{}", scenario.name);
         assert_eq!(
             go_marshal(&serde_json::to_string(&events).unwrap()),
-            go_marshal(scenario.events.get()),
+            go_marshal(&support::compact_revision(scenario.events.get())),
             "{}",
             scenario.name
         );
