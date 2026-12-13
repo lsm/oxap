@@ -7,6 +7,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.2.2] - 2026-12-13
+
+### Merged pull requests
+
+- **Support manual compaction on idle Codex threads in Go** ([#2488](https://github.com/lsm/oxap/pull/2488)): The Go hub refused `/compact` even when Codex could compact an idle thread.
+- **site: Give the documentation site a home page that plays a run** ([#2487](https://github.com/lsm/oxap/pull/2487)): The home page was a list of links.
+- **Support manual compaction on idle Codex threads in Rust** ([#2486](https://github.com/lsm/oxap/pull/2486)): The Rust hub rejected the request behind `/compact` even though Codex could compact the thread.
+- **Support manual compaction on idle Codex threads** ([#2485](https://github.com/lsm/oxap/pull/2485)): OXAP rejected the request behind `/compact` as unadvertised even though Codex could compact the thread.
+- **oxap adapter: Mark a Rust session that never ran with an empty transcript** ([#2484](https://github.com/lsm/oxap/pull/2484)): Bug fix, follow-up to #2483 for #2481.
+- **serve: Reopen a Rust session that never ran, under the settings it last held** ([#2483](https://github.com/lsm/oxap/pull/2483)): Bug fix, Rust half of #2481 (the Zig half is #2482).
+- **zig: Reopen a served session that never ran, under the settings it last held** ([#2482](https://github.com/lsm/oxap/pull/2482)): Bug fix, Zig half of #2481 (the Rust half merged in #2483).
+- **oxap adapter: Report a transcript cursor in session state and advertise transcript.load** ([#2480](https://github.com/lsm/oxap/pull/2480)): With a session store, the Rust `oxap` adapter's session state now carries a `transcript_cursor` after the newest saved entry, as Zig's does, and the descriptor advertises `transcript.load` as native.
+- **oxap adapter: Load a saved session's transcript without advertising it** ([#2478](https://github.com/lsm/oxap/pull/2478)): With a session store, the Rust `oxap` adapter now answers `transcript.load` from the saved session, matching Zig: every `message_end` and completed `compaction_end` record in file order, paged by the shared pager from #2476.
+- **adapter: Page a saved transcript with a shared Rust pager** ([#2476](https://github.com/lsm/oxap/pull/2476)): Feature: a shared Rust transcript pager, so a Rust adapter that keeps a transcript can answer `transcript.load` as Decision 0051 describes.
+- **serve: Save and reopen served Rust oxap sessions on Zig's setting** ([#2474](https://github.com/lsm/oxap/pull/2474)): Feature: the Rust server (`oxap-rust-hub serve --config`) now saves each session of a type `oxap` entry under `~/.oxap/sessions` and reopens it after a restart, as `oxap serve` does.
+- **oxap adapter: Move a Rust session's long foreground Shell call into a job** ([#2473](https://github.com/lsm/oxap/pull/2473)): Feature, part of row 14 of #2256.
+- **oxap adapter: Leave an input the model never fit out of a saved Rust session** ([#2472](https://github.com/lsm/oxap/pull/2472)): Feature, row 16 of #2256 (the part #2461 left over).
+- **ci: Share builds across jobs and stop polling for the Zig workflow** ([#2471](https://github.com/lsm/oxap/pull/2471)): A cleanup of pull request CI.
+- **oxap adapter: Read a saved session's turns from the store** ([#2470](https://github.com/lsm/oxap/pull/2470)): Feature: with a session store, the native Rust `oxap` adapter now answers `work.read` from a saved session, so a client can read the turns of a session Rust or Zig saved, even after it closed.
+- **sdk: Update nanoid to 5.1.16** ([#2469](https://github.com/lsm/oxap/pull/2469)): Security update.
+- **oxap adapter: Reopen a saved Rust session from the store** ([#2468](https://github.com/lsm/oxap/pull/2468)): Feature: the native Rust `oxap` adapter can now reopen a saved session.
+- **oxap adapter: Disclose and enforce Zig's limits on provided tools** ([#2467](https://github.com/lsm/oxap/pull/2467)): Feature parity: the Rust oxap adapter accepted any number of provided tools, with any name and any schema dialect, while Zig discloses and enforces limits on all three.
+- **oxap adapter: Publish background jobs as session tasks through the hub** ([#2466](https://github.com/lsm/oxap/pull/2466)): Feature, the last step of #2256 row 14: a native Rust oxap session now reports its background Shell jobs as session tasks, as Zig does.
+- **oxap adapter: Start a run when a background job ends or its wake rule matches** ([#2465](https://github.com/lsm/oxap/pull/2465)): Feature, third step of background tasks (row 14 of the #2256 gap list).
+- **tools: Accept a reset as the close of a cancelled MCP HTTP stream** ([#2464](https://github.com/lsm/oxap/pull/2464)): Test fix for a flaky Rust test.
+- **oxap adapter: Read and cancel a session's background jobs for the host** ([#2463](https://github.com/lsm/oxap/pull/2463)): Feature, second step of background tasks (row 14 of the #2256 gap list).
+- **oxap adapter: Compact a Rust session on request** ([#2462](https://github.com/lsm/oxap/pull/2462)): Feature: the native Rust `oxap` adapter now compacts a session on request (`session.compact`), as Zig's adapter does.
+- **rust agent: Withhold the largest tool results on context overflow and retry** ([#2461](https://github.com/lsm/oxap/pull/2461)): Feature, row 10 of #2256: when a provider refuses a turn because the context window overflowed, the native Rust loop now withholds the largest tool results and asks again, as Zig's loop does.
+- **oxap adapter: Save a Rust session in the store format Zig reads** ([#2460](https://github.com/lsm/oxap/pull/2460)): Feature: the native Rust `oxap` adapter can now save its sessions.
+- **oxap adapter: Put aside a context window the chosen model cannot take** ([#2459](https://github.com/lsm/oxap/pull/2459)): Bug fix, a gap left by #2454: a native Rust `oxap` session kept its context window when switched to a model whose ceiling is smaller, so every turn on that model asked for a window it cannot hold.
+- **oxap-provider: Add and delete a custom provider in the home provider file** ([#2458](https://github.com/lsm/oxap/pull/2458)): Feature: the last slice of the custom-provider port in #2256.
+- **oxap adapter: Own a session's background Shell jobs and end them at close** ([#2457](https://github.com/lsm/oxap/pull/2457)): Feature, first of three PRs for background tasks (row 14 of the #2256 gap list).
+- **oxap adapter: Call the tools an open provides through the opener** ([#2456](https://github.com/lsm/oxap/pull/2456)): Feature: the Rust `oxap` adapter refused `session.open.request.tools` as unadvertised, so a control layer could not give the native loop's model a tool the control layer runs itself.
+- **oxap adapter: Compact a Rust run automatically under the session's policy** ([#2455](https://github.com/lsm/oxap/pull/2455)): Feature, plus a build fix: the native Rust `oxap` session now compacts automatically, as Zig's `oxap` adapter does.
+- **oxap adapter: Change the context window and output limit live** ([#2454](https://github.com/lsm/oxap/pull/2454)): Feature, the second half of row 6 of #2256: a native Rust `oxap` session now changes its context window and output limit between runs, as Zig does.
+- **oxap adapter: Ask the user the questions a model's request_user_input names** ([#2453](https://github.com/lsm/oxap/pull/2453)): Feature, row 13 of the gap list in #2256: the native Rust agent session could not ask the user anything, while Zig's lets the model call `request_user_input`.
+- **oxap-provider: Apply the overrides rows of the custom providers file** ([#2452](https://github.com/lsm/oxap/pull/2452)): The Rust server now applies the `overrides` rows of `~/.oxap/providers.json`, as `zig/src/custom_providers.zig` and the Zig catalog loader do.
+- **zig: Admit an oxap tool choice naming a tool outside the list** ([#2451](https://github.com/lsm/oxap/pull/2451)): Bug fix.
+- **oxap adapter: Set the reasoning level, context window and output limit** ([#2450](https://github.com/lsm/oxap/pull/2450)): Feature, row 6 of #2256 (first half): a native Rust `oxap` session now takes its reasoning level, context window and output limit at open, and changes its reasoning level between runs, as Zig does.
+- **oxap adapter: Open an entry naming no model on the saved default** ([#2449](https://github.com/lsm/oxap/pull/2449)): Feature, from the gap list in #2256: the Rust server refused a type `oxap` entry that named no `model` ("reads no saved default"), while Zig opens it on the model `oxap tui` saved.
+- **serve: Hold a steered run's events until the steer's response is written** ([#2448](https://github.com/lsm/oxap/pull/2448)): A Rust hub published a steer's `run.steer.applied` as soon as the adapter emitted it, so a subscriber could see a steer settled before the submit response that admits it.
+- **oxap-provider: List a custom provider's models from its /models** ([#2447](https://github.com/lsm/oxap/pull/2447)): Feature: a custom provider in `~/.oxap/providers.json` listed only the models it declared in the Rust server.
+- **zig: Wake the hub when a prompt parks at the gate** ([#2446](https://github.com/lsm/oxap/pull/2446)): Bug fix for the intermittent \`shared-permission-store.py\` failure in the Rust SDK job, seen on #2437 and #2442 and on main at 87641b55.
+- **oxap adapter: Switch the session's model and run one run on another** ([#2445](https://github.com/lsm/oxap/pull/2445)): Feature, row 5 of #2256: the native Rust `oxap` session could not change its model after open, and a submit's `model_id` was refused as unadvertised.
+- **oxap adapter: Steer a running Rust run** ([#2444](https://github.com/lsm/oxap/pull/2444)): Row 7 of the gap list in #2256: the native Rust `oxap` adapter now accepts a `steer` submit and advertises `session.message.delivery.steer`, matching Zig's oxap adapter.
+- **oxap-provider: Serve custom providers declared in providers.json** ([#2443](https://github.com/lsm/oxap/pull/2443)): Feature: the Rust server ignored `~/.oxap/providers.json`, so a model on a custom provider (a local vLLM, an internal gateway) could not be listed or run, while the Zig runtime serves it.
+- **oxap adapter: Choose a run's tools in Rust** ([#2442](https://github.com/lsm/oxap/pull/2442)): Row 11 of the gap list in #2256: the native Rust `oxap` adapter now honours a submit's `tool_choice`, matching Zig's oxap adapter.
+- **verify: Follow cargo's target directory and the workspace lock** ([#2441](https://github.com/lsm/oxap/pull/2441)): Fixes the verify skill's baseline so it runs on a machine where cargo builds outside `rust/target`, where fresh crate versions no longer compile, or where `python3` is older than 3.11.
+- **oxap adapter: Stop a cancelled run's Shell command and carry a cd to later calls** ([#2440](https://github.com/lsm/oxap/pull/2440)): Bug fix for rows 3 and 15 of the gap list in #2256.
+- **oxap adapter: List the catalog and run on the model an open names** ([#2439](https://github.com/lsm/oxap/pull/2439)): Feature for row 4 of the Rust gap list in #2256: the native Rust `oxap` adapter had no model list and always ran on its one configured model.
+- **oxap adapter: Report loop-refused calls and run sizes from native Rust runs** ([#2438](https://github.com/lsm/oxap/pull/2438)): Feature parity with Zig, rows 1 and 2 of the gap list in #2256.
+- **serve: Read YAML service documents with the Zig subset** ([#2437](https://github.com/lsm/oxap/pull/2437)): Feature, from the gap list in #2256: the Rust server reported a `.yaml` or `.yml` service document as unavailable.
+- **serve: Serve the native Rust oxap adapter from a service document** ([#2436](https://github.com/lsm/oxap/pull/2436)): The Rust server now serves the native Rust agent loop: a service document's type `oxap` entry builds the `oxap-adapter-oxap` session, with the document's MCP tool sources.
+- **zig: Keep other sessions' permission answers when saving one** ([#2435](https://github.com/lsm/oxap/pull/2435)): Bug fix, the Zig half of #2431.
+- **serve: Start the Rust server from a service document** ([#2434](https://github.com/lsm/oxap/pull/2434)): The repository's Rust server now starts from the service document Decision 0070 defines, the same file `oxap serve --config` takes.
+- **oxap adapter: Leave an unreadable permission store untouched** ([#2433](https://github.com/lsm/oxap/pull/2433)): Bug fix.
+- **oxap adapter: Attach MCP sources to native Rust sessions** ([#2432](https://github.com/lsm/oxap/pull/2432)): A native Rust session can now use MCP servers: an open may name process and remote tool sources, and the session lists and calls their tools.
+- **oxap-tools: Keep other sessions' answers when saving one** ([#2431](https://github.com/lsm/oxap/pull/2431)): Bug fix, follow-up to #2430.
+- **oxap adapter: Ask before running native Rust calls** ([#2430](https://github.com/lsm/oxap/pull/2430)): In `ask` mode, a native Rust session now asks before running a call its policy has no answer for, as Zig does; until now it refused such a call.
+- **oxap adapter: Check native Rust calls against a session policy** ([#2429](https://github.com/lsm/oxap/pull/2429)): A native Rust session now checks each tool call against a permission policy of its own, as Zig does; until now every call ran.
+- **oxap adapter: Cancel native Rust runs** ([#2428](https://github.com/lsm/oxap/pull/2428)): A native Rust session can now cancel one run and stay open, as Zig does; until now it refused `run.cancel`.
+- **oxap adapter: Give each native Rust run one ending step** ([#2427](https://github.com/lsm/oxap/pull/2427)): The native Rust session mixed its decisions with locking and publishing, and a run could end in three places.
+- **oxap adapter: Queue and replay native Rust session runs** ([#2426](https://github.com/lsm/oxap/pull/2426)): Feature, step 2c of #2256.
+- **agent: Open native Rust sessions through the adapter contract** ([#2425](https://github.com/lsm/oxap/pull/2425)): Feature: a host can now open a session on the native Rust agent loop and run model turns through the same adapter contract as every other harness.
+- **agent: Project Rust loop events to OXAP run events** ([#2424](https://github.com/lsm/oxap/pull/2424)): Feature: one run of the native Rust agent loop can now be reported as a valid OXAP run.
+- **agent: Feed provider streams into the Rust agent loop** ([#2423](https://github.com/lsm/oxap/pull/2423)): Feature: the native Rust agent loop can now talk to real providers.
+- **rust: Send a provider turn without an envelope state** ([#2422](https://github.com/lsm/oxap/pull/2422)): Cleanup that lets the native Rust agent loop use the provider sender the server already has.
+- **rust: Make the validator revision decision explicit** ([#2421](https://github.com/lsm/oxap/pull/2421)): This cleanup makes the Rust validator decide once per envelope whether it can settle under an earlier capability revision.
+- **Separate Go discovery probes from cache and refusal policy** ([#2420](https://github.com/lsm/oxap/pull/2420)): This cleanup separates provider discovery’s HTTP probe from its cache and credential-refusal policy.
+- **rust: Settle Claude runs with an explicit terminal status** ([#2419](https://github.com/lsm/oxap/pull/2419)): Refactor the Rust Claude adapter so each run finishes through one terminal publisher.
+- **zig: Settle Azure Responses from a worker outcome** ([#2418](https://github.com/lsm/oxap/pull/2418)): Refactor the Zig Azure OpenAI Responses worker so request failures and successful streams share one terminal publication point.
+- **codex: Settle Go turns from a typed outcome** ([#2417](https://github.com/lsm/oxap/pull/2417)): This refactors Go Codex app-server turn settlement so a turn snapshot determines the terminal outcome.
+- **inferenceserve: Pin request failure envelopes** ([#2416](https://github.com/lsm/oxap/pull/2416)): Cover two request failures before splitting the Go inference runner into stages.
+- **rust: Separate stdio admission from rollback reporting** ([#2415](https://github.com/lsm/oxap/pull/2415)): This cleanup separates Rust stdio submit and compaction admission from rollback reporting when an acknowledgement exceeds the frame limit.
+- **servestdio: Settle Go subscriptions from a typed ending** ([#2414](https://github.com/lsm/oxap/pull/2414)): This refactor gives the Go stdio subscription pump one place to publish its ending.
+- **zig: Pin Azure Responses request and stream behavior** ([#2413](https://github.com/lsm/oxap/pull/2413)): This adds a loopback check for the Zig Azure Responses provider before its worker is split into stages.
+- **zig: Pin Google provider retry and stream behavior** ([#2412](https://github.com/lsm/oxap/pull/2412)): This adds a loopback regression test for the production Google provider before splitting its stages.
+- **rust: Settle Anthropic streams from a typed outcome** ([#2411](https://github.com/lsm/oxap/pull/2411)): This refactor gives the Rust Anthropic stream one terminal publisher.
+- **Go provider: Share the SSE read loop and terminal outcome** ([#2410](https://github.com/lsm/oxap/pull/2410)): OpenAI-compatible and Anthropic Go streams now share one SSE reader and one terminal outcome path.
+- **docs: import Zig, Rust, and Go style guides** ([#2409](https://github.com/lsm/oxap/pull/2409)): Contributors can read the Zig, Rust and Go style guides offline in the repository.
+- **zig: Settle Ollama streams in the worker** ([#2407](https://github.com/lsm/oxap/pull/2407)): The Ollama worker releases request state before finishing a stream and frees partial replies on interruption.
+- **zig: Extract Ollama request retries** ([#2406](https://github.com/lsm/oxap/pull/2406)): Ollama handles retry delays and HTTP errors together while preserving cancellation messages.
+- **zig: Isolate Ollama request targets** ([#2405](https://github.com/lsm/oxap/pull/2405)): Ollama builds the URL and headers once and reuses them across retries.
+- **zig: Pin Ollama NDJSON stream behavior** ([#2404](https://github.com/lsm/oxap/pull/2404)): New tests check that Ollama reports the same tool IDs, usage and stop reason with or without a final newline.
+- **zig: Settle OpenAI Responses streams in the worker** ([#2403](https://github.com/lsm/oxap/pull/2403)): The Responses worker handles stream completion and errors in one place and releases tool IDs once copied.
+- **zig: Extract OpenAI Responses request retries** ([#2402](https://github.com/lsm/oxap/pull/2402)): Responses records failed HTTP attempts separately and retries the same request body after a rate limit.
+- **zig: Isolate OpenAI Responses request targets** ([#2401](https://github.com/lsm/oxap/pull/2401)): The Responses request builder prepares the URL, authorization and session headers together.
+- **zig: Settle OpenAI Completions streams in the worker** ([#2400](https://github.com/lsm/oxap/pull/2400)): The Completions worker releases the HTTP request and finishes each stream once, including when a reply is incomplete.
+- **zig: Extract OpenAI Completions request retries** ([#2399](https://github.com/lsm/oxap/pull/2399)): After a rate limit, Completions retries the same request body and emits a single start event.
+- **zig: Isolate OpenAI Completions request targets** ([#2398](https://github.com/lsm/oxap/pull/2398)): The Completions request builder selects the URL, headers and user agent before sending the request.
+- **zig: Pin OpenAI provider stream behavior** ([#2397](https://github.com/lsm/oxap/pull/2397)): New tests cover partial replies, stream errors, tool ordering and usage costs across both OpenAI APIs.
+- **zig: Settle Anthropic streams in the worker** ([#2396](https://github.com/lsm/oxap/pull/2396)): Give the Anthropic worker one place to complete the stream and release its context and request.
+- **zig: Isolate Anthropic stream reading** ([#2395](https://github.com/lsm/oxap/pull/2395)): Hand the successful response reader to a dedicated stream stage.
+- **zig: Extract Anthropic request retries** ([#2394](https://github.com/lsm/oxap/pull/2394)): Give the Anthropic worker a single HTTP send and retry stage.
+- **zig: Isolate Anthropic request target construction** ([#2393](https://github.com/lsm/oxap/pull/2393)): Build the Anthropic URL and headers in a deterministic function so the worker can hand a prepared target to HTTP.
+- **tools: Match Rust MCP result and version diagnostics to Zig** ([#2342](https://github.com/lsm/oxap/pull/2342)): Rust MCP tool results reordered JSON fields, and an unsupported HTTP MCP version looked like a malformed response.
+
 ## [0.2.1] - 2026-12-07
 
 ### Breaking changes
