@@ -1107,7 +1107,7 @@ pub const Reducer = struct {
         if (terminal) {
             if (run.automatic) |current| {
                 try self.endCompaction(index, current.id, terminalStatus(kind), payload.get("error"));
-            } else if (run.compact == .started or run.compact == .completed) {
+            } else if (run.compact == .started) {
                 try self.endCompaction(index, run.id, terminalStatus(kind), payload.get("error"));
             }
             while (run.steers.items.len != 0 and run.steers.items[0].admitted) {
@@ -1400,7 +1400,9 @@ pub const Reducer = struct {
     fn onCompaction(self: *Reducer, index: usize, started: bool, item: []const u8) !void {
         const run = &self.runs.items[index];
         if (run.compact != .none) {
+            if (run.compact != .started) return;
             run.compact = run.compact.observeItem(started, item);
+            if (run.compact == .completed) try self.endCompaction(index, run.id, "completed", null);
             return;
         }
         if (item.len == 0) return;

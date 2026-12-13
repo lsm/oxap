@@ -1313,9 +1313,9 @@ pub const Session = struct {
             self.reducer.active orelse return invalidSteer(refusal, "no_active_run");
         const run = self.reducer.runs.items[index];
         if (run.terminal) return invalidSteer(refusal, "terminal");
-        if (run.compact != .none) return invalidSteer(refusal, "no_model_turn");
         if (!run.started) return invalidSteer(refusal, if (target != null) "queued" else "no_active_run");
         if (run.cancel_in_flight or run.cancel_pending) return invalidSteer(refusal, "not_steerable");
+        if (run.compact != .none) return invalidSteer(refusal, "no_model_turn");
         return index;
     }
 
@@ -1325,7 +1325,8 @@ pub const Session = struct {
         switch (request.delivery) {
             .auto => {},
             .queue => return refusal.unsupported("session.message.delivery.queue", contract.reason_unadvertised),
-            .steer, .btw => return refusal.unsupportedField(contract.feature_session_compact, contract.reason_unsatisfiable, "delivery"),
+            .steer => return refusal.unsupported("session.message.delivery.steer", contract.reason_unadvertised),
+            .btw => return refusal.unsupported("session.message.delivery.btw", contract.reason_unadvertised),
         }
         if (request.continue_run) return refusal.unsupportedField(contract.feature_session_compact, contract.reason_unsatisfiable, "continue");
         if (request.focus != null and !request.allowsDegraded(contract.feature_session_compact)) return refusal.degraded(contract.feature_session_compact);

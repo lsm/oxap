@@ -107,7 +107,9 @@ On an idle thread, `session.compact.request` calls `thread/compact/start`
 with only `threadId`. Focus requires consent to ignore it. Continuation is
 unsupported. The empty acknowledgement and the matching thread's new
 `turn/started` identify a requested run with no model turn for guidance.
-A completed `contextCompaction` item and successful turn yield `compacted`.
+The matching `contextCompaction` item completes the history replacement
+even if the turn is later interrupted. A successful turn yields `compacted`.
+Once cancellation is accepted, guidance is refused as `not_steerable`.
 
 Inside an ordinary turn, each `contextCompaction` item opens and closes
 its own event pair. The item carries only its ID and type. The adapter

@@ -20,3 +20,8 @@ the old sample. An unknown threshold produces no marker. The replay observes the
 Expect paired automatic compaction events on each ordinary run. The first
 reports `threshold`. The second follows a context limit error and reports
 `overflow`. Both runs continue after the item completes.
+
+The final manual request completes its native item before cancellation.
+Expect one completed compaction followed by a cancelled run. Guidance during
+cancellation returns `not_steerable`. Refusals for `steer` and `btw` compact
+requests name the corresponding delivery feature.
