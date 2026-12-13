@@ -1,0 +1,81 @@
+:root {
+  --ox-paper: #f5f6fb;
+  --ox-paper-2: #e9ecf8;
+  --ox-ink: #1a2bc3;
+  --ox-ink-deep: #10186e;
+  --ox-signal: #ffd21f;
+  --ox-font: 'Recursive Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ox-sans: 'MONO' 0;
+  --ox-mono: 'MONO' 1;
+
+  --vp-font-family-base: var(--ox-font);
+  --vp-font-family-mono: var(--ox-font);
+  --vp-c-bg: var(--ox-paper);
+  --vp-c-bg-alt: var(--ox-paper-2);
+  --vp-c-bg-soft: var(--ox-paper-2);
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-text-1: var(--ox-ink-deep);
+  --vp-c-text-2: #454d94;
+  --vp-c-text-3: #7b82b8;
+  --vp-c-divider: #d5d9ee;
+  --vp-c-gutter: #d5d9ee;
+  --vp-c-border: #bcc2e2;
+  --vp-c-brand-1: var(--ox-ink);
+  --vp-c-brand-2: #3344d9;
+  --vp-c-brand-3: var(--ox-ink);
+  --vp-c-brand-soft: rgba(26, 43, 195, 0.1);
+  --vp-code-block-bg: #eaedf9;
+  --vp-code-copy-code-bg: #eaedf9;
+  --vp-code-copy-code-hover-bg: #ffffff;
+  --vp-nav-bg-color: var(--ox-paper);
+  --vp-sidebar-bg-color: var(--ox-paper-2);
+  --vp-local-search-bg: var(--ox-paper);
+}
+
+.dark {
+  --ox-paper: #0b1158;
+  --ox-paper-2: #080d45;
+  --ox-ink: #eef1ff;
+  --ox-ink-deep: #eef1ff;
+
+  --vp-c-bg-elv: #131b78;
+  --vp-c-text-2: #b3bbee;
+  --vp-c-text-3: #7f88c9;
+  --vp-c-divider: #222b8a;
+  --vp-c-gutter: #060a3a;
+  --vp-c-border: #3540a8;
+  --vp-c-brand-1: var(--ox-signal);
+  --vp-c-brand-2: #ffe066;
+  --vp-c-brand-3: var(--ox-signal);
+  --vp-c-brand-soft: rgba(255, 210, 31, 0.14);
+  --vp-button-brand-text: #0b1158;
+  --vp-button-brand-hover-text: #0b1158;
+  --vp-button-brand-active-text: #0b1158;
+  --vp-code-block-bg: #080d45;
+  --vp-code-copy-code-bg: #131b78;
+  --vp-code-copy-code-hover-bg: #1a2494;
+}
+
+body {
+  font-variation-settings: var(--ox-sans);
+}
+
+code,
+kbd,
+pre,
+samp,
+.vp-doc [class*='language-'] code,
+.vp-doc [class*='language-'] .lang,
+.vp-doc .line-numbers-wrapper {
+  font-variation-settings: var(--ox-mono);
+}
+
+.VPNavBarTitle .title {
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+::selection {
+  background: var(--ox-signal);
+  color: #0b1158;
+}

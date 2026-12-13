@@ -17,6 +17,17 @@ npm --prefix site run preview -- --port 4173
 ```
 
 Visit `http://127.0.0.1:4173/oxap/`. Node 22 is used in CI.
+`npm --prefix site run dev` stages the content and serves it with hot reload.
+
+The home page is a custom theme under `.vitepress/theme/`. Its hero plays a
+scripted run in the 0.2 wire format: `theme/home/sim.js` is the script, and
+every branch a visitor can take through it is a trace the validator accepts.
+`home.json` names the backends and the invalid fixtures the page shows;
+staging resolves them against the harness catalog, the fixture manifest and
+the validator rule register, and fails the build when one is missing. Every
+count on the page is computed there too. The typeface is Recursive, bundled
+from `@fontsource-variable/recursive`, so the page loads nothing from another
+host.
 Browser verification is documented in the repository's docs-site verify journey.
 
 A repository administrator must select GitHub Actions as the Pages source and
