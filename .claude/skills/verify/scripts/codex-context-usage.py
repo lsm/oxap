@@ -59,6 +59,8 @@ def native():
             raise AssertionError(method)
         emit({"id": call["id"], "result": result})
         if method == "thread/compact/start":
+            if Path("omit-start").exists():
+                continue
             notify("turn/started", turn=turn("inProgress", "turn-3"))
             item = {"id": "compact-3", "type": "contextCompaction"}
             notify("item/started", turnId="turn-3", item=item)
@@ -167,6 +169,24 @@ def verify(binary, root, cleanup):
     first = connect("first")
     assert ring(opened(first)) == (None, None)
     assert first.call("events", session_id=SESSION)["ok"]
+    if "--compact-timeout" in sys.argv:
+        (root / "omit-start").touch()
+        reply = first.call("submit", wait=45, session_id=SESSION, request=HUB["envelope"](
+            "session.compact.request", {"session_id": SESSION}))
+        assert not reply["ok"], reply
+        recovered = first.call("state", session_id=SESSION)
+        print("compact error", reply["error"], "state", recovered.get("error"), flush=True)
+        assert recovered["ok"], recovered
+        idle = recovered["result"]["payload"]
+        assert idle["status"] == "idle" and not idle.get("active_run_id"), idle
+        assert "deadline exceeded" in reply["error"]["message"], reply
+        (root / "compact").touch()
+        (root / "finish").touch()
+        run = submit(first)
+        assert first.completed(SESSION)["run_id"] == run
+        first.stop()
+        print("compact timeouts=1 subsequent turns=1 hub exit=0")
+        return
     if "--automatic" in sys.argv:
         for name in ("compact", "finish", "finish-switch"):
             (root / name).touch()
