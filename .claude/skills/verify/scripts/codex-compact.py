@@ -7,7 +7,14 @@ import shlex
 import threading
 
 fixture = runpy.run_path(str(Path(__file__).with_name("codex-turn-steer.py")))
-Responses = fixture["Responses"]
+class Responses(fixture["Responses"]):
+    def do_POST(self):
+        if self.server.requests:
+            assert self.server.finish.wait(40)
+        super().do_POST()
+
+
+
 HUB = fixture["HUB"]
 
 
@@ -63,6 +70,12 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
         assert features["session.compact"]["level"] == "degraded"
         assert features["run.compaction"]["level"] == "native"
         run = reply["result"]["payload"]["run_id"]
+        steer = hub.call("submit", session_id="s1", request=HUB["envelope"](
+            "session.message.submit.request", {"session_id": "s1", "delivery": "steer",
+            "target_run_id": run, "messages": [{"role": "user", "content": "guidance"}]}))
+        server.finish.set()
+        assert not steer["ok"] and steer["error"]["code"] == "invalid_steer_target", steer
+        assert steer["error"]["details"]["reason"] == "no_model_turn", steer
         terminal = hub.completed("s1")
         events = [line["envelope"] for line in hub.seen if line.get("envelope", {}).get("run_id") == run]
         events.append(terminal)
@@ -74,6 +87,7 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
         assert terminal["run_id"] == run
         hub.stop()
         methods = [json.loads(line).get("method") for line in wire.read_text().splitlines()]
+        assert "turn/steer" not in methods, methods
         assert methods.count("turn/start") == methods.count("thread/compact/start") == 1, methods
         native = [json.loads(line) for line in native_events.read_text().splitlines()]
         items = [event for event in native if event.get("params", {}).get("item", {}).get("type") == "contextCompaction"]
@@ -83,6 +97,7 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
         print("turn/start=1 thread/compact/start=1 model=2", *kinds, "stop=compacted hub=0")
     finally:
         server.release.set()
+        server.finish.set()
         hub.cleanup()
 
 
@@ -95,6 +110,7 @@ if __name__ == "__main__":
     root = args.output.resolve()
     root.mkdir()
     with ThreadingHTTPServer(("127.0.0.1", 0), Responses) as server:
+        server.finish = threading.Event()
         server.requests = []
         server.sampling = threading.Event()
         server.release = threading.Event()

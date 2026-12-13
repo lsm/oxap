@@ -156,6 +156,13 @@ def verify(binary, root, cleanup):
     assert ring(initial[0]["envelope"]["payload"]) == (54000 / 128000, None)
     (root / "compact").touch()
     updates = at_delta(first, "after compaction")
+    pair = [line["envelope"] for line in first.seen
+            if line.get("envelope", {}).get("type", "").startswith("run.compaction.")]
+    assert [event["type"] for event in pair] == ["run.compaction.started", "run.compaction.ended"], pair
+    assert all(event["run_id"] == run_id for event in pair)
+    start, end = [event["payload"] for event in pair]
+    assert start["reason"] == "threshold" and end["outcome"] == "completed"
+    assert start["compaction_id"] == end["compaction_id"]
     assert len(updates) == 4, f"expected 4 live context updates before run.completed; received {len(updates)}"
     assert all("sequence" not in frame for frame in updates)
     envelopes = [frame["envelope"] for frame in updates]
