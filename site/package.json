@@ -4,12 +4,14 @@
   "type": "module",
   "scripts": {
     "stage": "node scripts/stage.mjs",
+    "dev": "npm run stage && vitepress dev . --host 127.0.0.1",
     "build": "npm run stage && vitepress build . && node scripts/llm-links.mjs",
     "preview": "vitepress preview . --host 127.0.0.1",
     "check": "node scripts/check.mjs",
     "browser-check": "node scripts/browser-check.mjs"
   },
   "devDependencies": {
+    "@fontsource-variable/recursive": "5.3.1",
     "mermaid": "11.17.2",
     "playwright": "1.64.1",
     "vitepress": "1.6.4",

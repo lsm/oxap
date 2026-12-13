@@ -177,7 +177,6 @@
   "sdk/python/tests/test_transport.py": 2,
   "sdk/typescript/test/fixtures/oxap-server.js": 1,
   "sdk/typescript/test/oxap_client.test.ts": 1,
-  "site/.vitepress/config.mjs": 1,
   "site/conflicts.json": 54,
   "zig/src/adapter/config.zig": 3,
   "zig/src/adapter/endpoint.zig": 3,

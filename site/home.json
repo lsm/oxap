@@ -1,0 +1,21 @@
+{
+  "backends": [
+    { "type": "oxap", "runs": "oxap's own agent loop, calling a model provider directly", "bare": true },
+    { "type": "claude", "catalog": "claude-code", "runs": "a Claude Code child", "bare": true },
+    { "type": "codex", "catalog": "codex-app-server", "runs": "a Codex app-server child", "bare": true },
+    { "type": "pi", "catalog": "pi", "runs": "a Pi RPC child", "bare": true },
+    { "type": "opencode", "catalog": "opencode", "runs": "an OpenCode server, started by oxap or already running", "bare": true },
+    { "type": "acp", "catalog": "acp", "runs": "any agent that speaks ACP v1", "bare": false },
+    { "type": "hermes", "catalog": "hermes", "runs": "a Hermes gateway", "bare": false },
+    { "type": "deepseek", "catalog": "deepseek-harness", "runs": "a DeepSeek harness, at a release candidate", "bare": false }
+  ],
+  "valid": "core-completed",
+  "rules": [
+    { "fixture": "duplicate-terminal", "at": 4, "label": "End the run twice", "rule": "0001#one-foreground-invocation-is-one-run/3" },
+    { "fixture": "sequence-gap", "at": 3, "label": "Skip a sequence number", "rule": "0001#deterministic-run-event-order/1" },
+    { "fixture": "event-before-started", "at": 2, "label": "Complete before starting", "rule": "0002#pre-start-settlement/1" },
+    { "fixture": "event-after-terminal", "at": 4, "label": "Keep streaming after the end", "rule": "0001#deterministic-run-event-order/2" },
+    { "fixture": "cancel-not-settled", "at": null, "label": "Leave a cancel unsettled", "rule": "0001#one-foreground-invocation-is-one-run/4" },
+    { "fixture": "pending-tool", "at": 6, "label": "Finish with a call open", "rule": "0001#correlated-reverse-interactions/5" }
+  ]
+}
