@@ -19,9 +19,8 @@ const app_server_args = [_][]const u8{ "-c", "thread_unload_delay_secs=0", "app-
 
 const features = table: {
     @setEvalBranchQuota(20000);
-    var built: [session.features.len + session.compact_features.len + 1]contract.Feature = undefined;
-    var index: usize = 0;
-    for (session.features ++ session.compact_features) |feature| {
+    var built: [session.live_features.len]contract.Feature = undefined;
+    for (session.live_features, 0..) |feature, index| {
         built[index] = .{
             .key = feature.name,
             .level = std.meta.stringToEnum(oxap_types.SupportLevel, feature.level).?,
@@ -30,11 +29,6 @@ const features = table: {
             .modes = feature.modes,
             .constraints_json = if (std.mem.eql(u8, feature.name, "run.tool_selection")) session.selection_constraints else null,
         };
-        index += 1;
-        if (std.mem.eql(u8, feature.name, "session.message.delivery.auto")) {
-            built[index] = .{ .key = "session.message.delivery.steer", .level = .native };
-            index += 1;
-        }
     }
     const done = built;
     break :table done;
@@ -1843,12 +1837,9 @@ test "the live descriptor extends the pinned features with steer and manual comp
     try testing.expectEqual(.degraded, descriptor.level("session.compact"));
     try testing.expectEqual(.native, descriptor.level("run.compaction"));
     try testing.expectEqual(.native, descriptor.level("session.message.delivery.steer"));
-    try testing.expectEqual(session.features.len + session.compact_features.len + 1, descriptor.features.len);
-    var index: usize = 0;
-    for (descriptor.features) |served| {
-        if (std.mem.eql(u8, served.key, "session.message.delivery.steer")) continue;
-        const pinned = (session.features ++ session.compact_features)[index];
-        index += 1;
+    try testing.expectEqual(session.live_features.len, descriptor.features.len);
+    for (descriptor.features, session.live_features, 0..) |served, pinned, index| {
+        if (index > 0) try testing.expect(std.mem.lessThan(u8, descriptor.features[index - 1].key, served.key));
         try testing.expectEqualStrings(pinned.name, served.key);
         try testing.expectEqualStrings(pinned.level, @tagName(served.level));
         try testing.expectEqualStrings(pinned.reason, served.reason orelse "");

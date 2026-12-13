@@ -16,5 +16,6 @@ requested compaction events must bracket a completed outcome before the run
 stops with `compacted`. Busy, focused without consent and continuation
 requests must be refused. Expect hub and probe exit 0.
 
-During the held compaction, guidance must return `invalid_steer_target` with
+During the held compaction, session state must report the admitted run as
+active with status `running`. Guidance must return `invalid_steer_target` with
 `no_model_turn`. No native `turn/steer` may reach Codex.

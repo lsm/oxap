@@ -522,8 +522,7 @@ pub const Reducer = struct {
         };
         try self.runs.ensureUnusedCapacity(self.allocator(), 1);
         try self.call(.{ .compact = index }, native.method_compact, .{ .object = params });
-        self.runs.appendAssumeCapacity(run);
-        self.active = index;
+        self.activate(run);
     }
 
     pub fn submit(self: *Reducer, submission: Submission) !void {
@@ -551,10 +550,14 @@ pub const Reducer = struct {
         const index = self.runs.items.len;
         try self.runs.ensureUnusedCapacity(self.allocator(), 1);
         try self.queueCall(.{ .turn_start = index }, frame);
-        self.runs.appendAssumeCapacity(.{ .id = run_id, .message_id = message_id, .model = model, .message_ids = message_ids, .output_schema = output_schema, .usage_base = self.thread_usage });
-        self.active = index;
+        self.activate(.{ .id = run_id, .message_id = message_id, .model = model, .message_ids = message_ids, .output_schema = output_schema, .usage_base = self.thread_usage });
+    }
+
+    fn activate(self: *Reducer, run: Run) void {
+        self.active = self.runs.items.len;
+        self.runs.appendAssumeCapacity(run);
         self.state.status = "queued";
-        self.state.active_run_id = run_id;
+        self.state.active_run_id = run.id;
         self.state.updated_at_ms = self.now();
     }
 
@@ -1955,9 +1958,19 @@ const tool_families = "only pinned command, file-change, and MCP item families a
 
 pub const skill_selection_reason = "Reattaches the thread with skill filters. Earlier skill instructions stay in history. A first run's choice must ride the open message.";
 
-pub const compact_features = [_]Feature{
-    .{ .name = "run.compaction", .level = "native", .reason = "requested and automatic context compactions" },
-    .{ .name = "session.compact", .level = "degraded", .reason = "thread/compact/start takes only a thread id. Focus requires consent to ignore it and continue is unsupported." },
+pub const live_features = live: {
+    @setEvalBranchQuota(20000);
+    var all = features ++ [_]Feature{
+        .{ .name = "run.compaction", .level = "native", .reason = "requested and automatic context compactions" },
+        .{ .name = "session.compact", .level = "degraded", .reason = "thread/compact/start takes only a thread id. Focus requires consent to ignore it and continue is unsupported." },
+        .{ .name = "session.message.delivery.steer", .level = "native" },
+    };
+    std.mem.sort(Feature, &all, {}, struct {
+        fn before(_: void, a: Feature, b: Feature) bool {
+            return std.mem.lessThan(u8, a.name, b.name);
+        }
+    }.before);
+    break :live all;
 };
 
 pub const features = [_]Feature{
