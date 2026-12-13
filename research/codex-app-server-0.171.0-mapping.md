@@ -121,7 +121,9 @@ Zig applies its configured request timeout. All three close the transport on tim
 turn could otherwise replace history or bind to a later request.
 
 Inside an ordinary turn, each `contextCompaction` item opens and closes
-its own event pair. The item carries only its ID and type. The adapter
+its own event pair. If the turn ends with a pair open, the adapter closes
+pending interactions and actions before emitting `run.compaction.ended`
+and then the run terminal. The item carries only its ID and type. The adapter
 reports `overflow` after a `contextWindowExceeded` error on that turn and
 otherwise infers `threshold`. The schema names the string variant and also
 permits arbitrary objects. All three adapters recognize the same tag as a top-level key

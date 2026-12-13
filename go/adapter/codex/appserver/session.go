@@ -1329,6 +1329,8 @@ func failedTurnOutcome(code, message string, usage *protocol.Usage, settledBy st
 }
 
 func (session *session) settleRun(run *runState, outcome turnOutcome) {
+	session.closePendingInteractions(run, outcome.status)
+	session.closePendingActions(run, outcome.status)
 	if run.compaction != "" {
 		if outcome.status == protocol.RunCompleted {
 			outcome = failedTurnOutcome("incomplete_compaction", "Codex did not complete the compaction item", outcome.usage, "")
@@ -1339,8 +1341,6 @@ func (session *session) settleRun(run *runState, outcome turnOutcome) {
 			session.endCompaction(run, protocol.CompactionFailed, &outcome.failure)
 		}
 	}
-	session.closePendingInteractions(run, outcome.status)
-	session.closePendingActions(run, outcome.status)
 	sessionID := session.state.SessionID
 	switch outcome.status {
 	case protocol.RunCompleted:
