@@ -1020,7 +1020,7 @@ pub const Reducer = struct {
             .session_id = self.session_id,
             .submission_id = submission_id,
             .run_id = run.id,
-            .model_id = run.model,
+            .model_id = if (run.compact == .none) run.model else "",
             .message_ids = run.message_ids,
         } });
     }

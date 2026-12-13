@@ -17,6 +17,7 @@ stops with `compacted`. A busy thread returns `run_active` with or without
 `continue: true`. An idle thread refuses continuation as `unsupported_feature`
 and focus without consent as `capability_degraded`. Expect hub and probe exit 0.
 
+The compact response must omit `model_id`, `message_ids` and `target_sequence`.
 During the held compaction, session state must report the admitted run as
 active with status `running`. Guidance must return `invalid_steer_target` with
 `no_model_turn`. No native `turn/steer` may reach Codex.
