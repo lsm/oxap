@@ -26,3 +26,12 @@ For automatic compaction run
 `python3 .claude/skills/verify/scripts/codex-context-usage.py "$EVIDENCE/goxap" --go --automatic`.
 Expect four paired compactions across two ordinary turns, with reasons
 threshold, overflow, overflow and threshold. Both runs finish with `end_turn`.
+
+For Go, withhold the native turn after acknowledgement and let the caller's
+deadline expire. The hub must release the session ID and close the subscription
+without another adapter call.
+
+```sh
+go run .claude/skills/verify/scripts/go-codex-compact-timeout.go \
+  "$(command -v python3)" "$PWD/.claude/skills/verify/scripts/codex-context-usage.py"
+```

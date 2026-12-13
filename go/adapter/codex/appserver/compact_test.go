@@ -85,7 +85,7 @@ func TestCompactMissingTurnClosesSession(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	_, _, err := s.(adapter.Compactor).Compact(ctx, adapter.CompactRequest{Request: protocol.SessionCompactRequest{SessionID: "session-1"}})
-	if !errors.Is(err, context.DeadlineExceeded) {
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, adapter.ErrSessionClosed) {
 		t.Fatal(err)
 	}
 	if _, err := s.State(t.Context()); !errors.Is(err, adapter.ErrSessionClosed) {
