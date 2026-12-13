@@ -48,6 +48,7 @@ def native():
         notify("item/completed", item={"id": "message", "type": "agentMessage", "text": "{}"})
         notify("thread/tokenUsage/updated", tokenUsage={"total": {
             "inputTokens": 7, "outputTokens": 2, "totalTokens": 9}})
+        notify("item/started", item={"id": "replace", "type": "contextCompaction"})
         notify("turn/completed", turn={"id": SCOPE["turnId"], "status": "completed"})
 
 
@@ -114,16 +115,17 @@ def verify(binary, output):
     assert kinds == [
         "run.started", "action.call.requested", "action.call.started",
         "action.call.requested", "action.call.started", "user.input.requested",
-        "run.status.updated", "content.delta", "user.input.resolved",
-        "action.call.failed", "action.call.failed", "run.failed",
+        "run.status.updated", "content.delta", "run.compaction.started", "user.input.resolved",
+        "action.call.failed", "action.call.failed", "run.compaction.ended", "run.failed",
     ], kinds
     assert all(frame["run_id"] == run_id for frame in events)
     assert [frame["sequence"] for frame in events] == list(range(1, len(events) + 1))
-    assert events[8]["payload"]["status"] == "cancelled", events[8]
-    assert events[8]["payload"]["interaction_id"] == events[5]["payload"]["interaction_id"]
-    for started, failed in zip(events[2:5:2], events[9:11]):
+    assert events[9]["payload"]["status"] == "cancelled", events[9]
+    assert events[9]["payload"]["interaction_id"] == events[5]["payload"]["interaction_id"]
+    for started, failed in zip(events[2:5:2], events[10:12]):
         assert failed["tool_call_id"] == started["tool_call_id"], failed
         assert failed["payload"]["error"]["code"] == "native_action_incomplete", failed
+    assert events[-2]["payload"]["outcome"] == "failed", events[-2]
     failure = events[-1]["payload"]
     assert failure["error"] == {
         "code": "structured_output_failed",
@@ -136,7 +138,7 @@ def verify(binary, output):
     (output / "validation.log").write_text(result.stdout + result.stderr)
     result.check_returncode()
     print(f"PASS: {len(events)} events; input cancelled, two actions failed in start order, "
-          "one structured_output_failed with usage; endpoint exit=0; validator exit=0")
+          "automatic compaction failed, one structured_output_failed with usage; endpoint exit=0; validator exit=0")
 
 
 if __name__ == "__main__":

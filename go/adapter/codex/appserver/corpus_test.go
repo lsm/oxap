@@ -255,6 +255,11 @@ func runCorpusCase(t *testing.T, root string, entry corpusManifestCase) {
 		writeExpected(t, paths.expectedOXAP, events)
 		expected = events
 	}
+	for i := range expected {
+		if expected[i].CapabilityRevision == CapabilityRevision {
+			expected[i].CapabilityRevision = pin.RustCapabilityRevision
+		}
+	}
 	want, err := json.Marshal(expected)
 	if err != nil {
 		t.Fatal(err)

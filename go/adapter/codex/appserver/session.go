@@ -56,6 +56,12 @@ type session struct {
 }
 
 type runState struct {
+	compactStart   chan struct{}
+	compactAck     chan struct{}
+	cancelCompact  context.CancelFunc
+	compaction     protocol.CompactionID
+	compactItem    string
+	overflow       bool
 	id             protocol.RunID
 	turnID         string
 	blockedSkills  []string
@@ -584,15 +590,23 @@ func (session *session) Close(ctx context.Context) error {
 	}
 	session.opMu.Lock()
 	defer session.opMu.Unlock()
+	return session.closeWithOpLock()
+}
+
+func (session *session) closeWithOpLock() error {
 	session.mu.Lock()
 	if session.closed {
 		session.mu.Unlock()
 		return nil
 	}
-	if session.active != nil && !session.active.terminal {
+	if run := session.active; run != nil && !run.terminal && !run.awaitingCompactTurn() {
 		session.mu.Unlock()
 		return adapter.ErrRunActive
 	}
+	if run := session.active; run != nil && run.cancelCompact != nil {
+		run.cancelCompact()
+	}
+	session.active = nil
 	session.closed = true
 	session.state.Status = protocol.SessionClosed
 	session.state.ActiveRunID = ""
@@ -867,13 +881,20 @@ func (session *session) handleNotification(notification rpc.NotificationMessage)
 	case "thread/closed":
 		session.observeThreadClosed(notification.Params)
 		return
-	case native.MethodTurnStarted, native.MethodTurnCompleted, native.MethodAgentDelta, native.MethodReasoningDelta, native.MethodItemStarted, native.MethodItemCompleted, native.MethodTokenUsage:
+	case "error", native.MethodTurnStarted, native.MethodTurnCompleted, native.MethodAgentDelta, native.MethodReasoningDelta, native.MethodItemStarted, native.MethodItemCompleted, native.MethodTokenUsage:
 	default:
 		return
 	}
 	session.opMu.Lock()
 	defer session.opMu.Unlock()
 	switch notification.Method {
+	case "error":
+		var value native.ErrorNotification
+		if json.Unmarshal(notification.Params, &value) == nil && contextOverflow(value.Error.CodexErrorInfo) {
+			if run := session.runFor(value.ThreadID, value.TurnID); run != nil && !run.terminal {
+				run.overflow = true
+			}
+		}
 	case native.MethodTurnStarted:
 		var value native.TurnStartedNotification
 		if json.Unmarshal(notification.Params, &value) != nil {
@@ -958,12 +979,28 @@ func (session *session) prepareEvent(run *runState) bool {
 }
 
 func (session *session) onStarted(value native.TurnStartedNotification) {
-	run := session.runFor(value.ThreadID, value.Turn.ID)
-	if run == nil {
+	if value.ThreadID != session.threadID || value.Turn.ID == "" {
 		return
 	}
+	if pending := session.active; pending != nil && pending.compactAck != nil {
+		ack := pending.compactAck
+		session.opMu.Unlock()
+		<-ack
+		session.opMu.Lock()
+		if session.active != pending {
+			return
+		}
+	}
 	session.mu.Lock()
-	if run.started || run.terminal {
+	run := session.runs[session.turns[value.Turn.ID]]
+	if run == nil && session.active != nil && session.active.awaitingCompactTurn() && value.Turn.Status == native.TurnInProgress {
+		run = session.active
+		run.turnID = value.Turn.ID
+		session.turns[run.turnID] = run.id
+		session.runs[run.id] = run
+		session.state.ActiveRunID = run.id
+	}
+	if run == nil || run.started || run.terminal {
 		session.mu.Unlock()
 		return
 	}
@@ -973,6 +1010,10 @@ func (session *session) onStarted(value native.TurnStartedNotification) {
 	session.state.UpdatedAtMS = session.clock.Now().UnixMilli()
 	session.mu.Unlock()
 	_ = session.emit(run, protocol.TypeRunStarted, protocol.RunStartedPayload{SessionID: session.state.SessionID, RunID: run.id, Status: protocol.RunRunning, ModelID: run.model, StartedAtMS: session.clock.Now().UnixMilli()}, false)
+	if run.compactStart != nil {
+		session.startCompaction(run, protocol.CompactionRequested, "")
+		close(run.compactStart)
+	}
 }
 
 func (session *session) onDelta(value native.AgentMessageDeltaNotification, reasoning bool) {
@@ -995,6 +1036,10 @@ func (session *session) onDelta(value native.AgentMessageDeltaNotification, reas
 func (session *session) onItem(method string, value native.ItemNotification) {
 	run := session.runFor(value.ThreadID, value.TurnID)
 	if run == nil || !run.started || run.terminal {
+		return
+	}
+	if value.Item.Type == "contextCompaction" {
+		session.compactItemEvent(run, method, value.Item.ID)
 		return
 	}
 	if method == native.MethodItemCompleted && value.Item.Type == "agentMessage" {
@@ -1282,7 +1327,7 @@ func (session *session) failActiveSettled(code, message, settledBy string) {
 	session.mu.Lock()
 	run := session.active
 	session.mu.Unlock()
-	if run != nil {
+	if run != nil && !run.awaitingCompactTurn() {
 		session.failRunSettled(run, code, message, settledBy)
 	}
 }
@@ -1305,11 +1350,25 @@ func failedTurnOutcome(code, message string, usage *protocol.Usage, settledBy st
 func (session *session) settleRun(run *runState, outcome turnOutcome) {
 	session.closePendingInteractions(run, outcome.status)
 	session.closePendingActions(run, outcome.status)
+	if run.compaction != "" {
+		if outcome.status == protocol.RunCompleted {
+			outcome = failedTurnOutcome("incomplete_compaction", "Codex did not complete the compaction item", outcome.usage, "")
+		}
+		if outcome.status == protocol.RunCancelled {
+			session.endCompaction(run, protocol.CompactionCancelled, nil)
+		} else {
+			session.endCompaction(run, protocol.CompactionFailed, &outcome.failure)
+		}
+	}
 	sessionID := session.state.SessionID
 	switch outcome.status {
 	case protocol.RunCompleted:
+		stop := "end_turn"
+		if run.compactStart != nil {
+			stop = "compacted"
+		}
 		_ = session.emit(run, protocol.TypeRunCompleted, protocol.RunCompletedPayload{
-			SessionID: sessionID, RunID: run.id, StopReason: "end_turn", Usage: outcome.usage, Result: outcome.result,
+			SessionID: sessionID, RunID: run.id, StopReason: stop, Usage: outcome.usage, Result: outcome.result,
 			FinalResponse: protocol.Message{ID: run.messageID, Role: protocol.RoleAssistant, Content: protocol.TextContent(outcome.text)},
 		}, true)
 	case protocol.RunCancelled:

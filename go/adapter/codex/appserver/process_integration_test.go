@@ -45,7 +45,7 @@ func TestPinnedCodexProcessAgainstResponsesMock(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := adaptertest.Drain(t, stream, 30*time.Second)
-	adaptertest.AssertRunEvents(t, admission, CapabilityRevision, events)
+	adaptertest.AssertRunEvents(t, admission, pin.RustCapabilityRevision, events)
 	if events[len(events)-1].Type != protocol.TypeRunCompleted {
 		t.Fatalf("terminal=%s", events[len(events)-1].Type)
 	}

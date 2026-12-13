@@ -57,9 +57,13 @@ def native():
             continue
         else:
             raise AssertionError(method)
+        if method == "thread/compact/start" and Path("omit-ack").exists():
+            Path("received").touch()
+            continue
         emit({"id": call["id"], "result": result})
         if method == "thread/compact/start":
             if Path("omit-start").exists():
+                Path("acknowledged").touch()
                 continue
             if Path("late-start").exists():
                 time.sleep(31)
@@ -124,6 +128,11 @@ def verify(binary, root, cleanup):
         "working_directory": str(root), "sandbox": "read-only", "approval_policy": "never",
         "environment": ["HOME", "PATH"]}}}}))
     command = [str(binary), "serve", "--config", str(config)]
+
+    if "--go" in sys.argv:
+        adapters = json.loads(config.read_text())["agent"]["adapters"]
+        config.write_text(json.dumps({"adapters": adapters}))
+        command = [str(binary), "hub", "--stdio", "--config", str(config)]
 
     def connect(label):
         hub = HUB["Hub"](command, root, label)

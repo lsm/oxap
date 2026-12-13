@@ -47,6 +47,9 @@ type fakeClient struct {
 	turnID          string
 	calls           []string
 	interruptGate   chan struct{}
+	compactCalled   chan struct{}
+	withholdAck     bool
+	compactErr      error
 	inbound         chan rpc.InboundMessage
 	done            chan struct{}
 	closeOnce       sync.Once
@@ -112,6 +115,21 @@ func (client *fakeClient) Call(ctx context.Context, method string, params, resul
 		response := result.(*native.TurnStartResponse)
 		response.Turn.ID = client.turnID
 		response.Turn.Status = native.TurnInProgress
+	case "thread/compact/start":
+		if client.compactCalled != nil {
+			close(client.compactCalled)
+		}
+		if client.withholdAck {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		if client.compactErr != nil {
+			return client.compactErr
+		}
+		if client.turnID != "" {
+			client.notify("turn/started", json.RawMessage(`{"threadId":"other","turn":{"id":"wrong","status":"inProgress"}}`))
+			client.notify("turn/started", json.RawMessage(`{"threadId":"native-thread","turn":{"id":"native-turn","status":"inProgress"}}`))
+		}
 	case native.MethodTurnInterrupt:
 		if client.interruptGate != nil {
 			select {

@@ -143,7 +143,7 @@ func (client *processClient) Close() error {
 
 func (implementation *Adapter) Probe(context.Context) (adapter.Descriptor, error) {
 	features := advertisedFeatures()
-	revision := CapabilityRevision
+	revision := pin.RustCapabilityRevision
 	if implementation.discover != nil {
 		implementation.discover()
 	}
@@ -195,6 +195,8 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"user_input":                     {Level: protocol.SupportDegraded, Reason: "Codex option questions normalize to OXAP single-choice input"},
 		protocol.FeatureOpenReopen:       {Level: protocol.SupportNative, Reason: "thread/resume reloads the thread the session's binding names and reports the model it resumed under"},
 		protocol.FeatureSessionReasoning: {Level: protocol.SupportNative, Modes: []string{protocol.ModeSessionOpen, protocol.ModeSessionLive}, Reason: "thread/start's config sets model_reasoning_effort, and a live change rides the next turn/start's effort, which Codex keeps for the turns after it; off is Codex's none"},
+		protocol.FeatureSessionCompact:   {Level: protocol.SupportDegraded, Reason: "thread/compact/start takes only a thread id. Focus requires consent to ignore it and continue is unsupported."},
+		protocol.FeatureRunCompaction:    {Level: protocol.SupportNative, Reason: "requested and automatic context compactions"},
 		protocol.FeatureCompactionPolicy: {Level: protocol.SupportNative, Modes: []string{protocol.ModeSessionOpen}, Reason: "thread/start's config sets model_auto_compact_token_limit for tokens; Codex has no off, and its share applies only at a turn's end, so both are refused"},
 	}
 }

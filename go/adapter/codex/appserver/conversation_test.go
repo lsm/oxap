@@ -202,6 +202,12 @@ func TestCodexProcessWritesTheRecordedConversation(t *testing.T) {
 	if err := json.Unmarshal(data, &frames); err != nil {
 		t.Fatal(err)
 	}
+	features := descriptor.Capabilities.Features
+	if descriptor.CapabilityRevision != pin.RustCapabilityRevision || features[protocol.FeatureSessionCompact].Level != protocol.SupportDegraded || features[protocol.FeatureRunCompaction].Level != protocol.SupportNative {
+		t.Fatalf("unexpected compaction descriptor: %+v", descriptor)
+	}
+	delete(features, protocol.FeatureSessionCompact)
+	delete(features, protocol.FeatureRunCompaction)
 	capabilities, err := json.Marshal(descriptor.Capabilities)
 	if err != nil {
 		t.Fatal(err)

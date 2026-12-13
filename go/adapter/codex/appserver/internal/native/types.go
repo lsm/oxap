@@ -5,6 +5,7 @@ import "encoding/json"
 const (
 	MethodThreadStart     = "thread/start"
 	MethodThreadResume    = "thread/resume"
+	MethodThreadCompact   = "thread/compact/start"
 	MethodTurnStart       = "turn/start"
 	MethodTurnInterrupt   = "turn/interrupt"
 	MethodTurnStarted     = "turn/started"
@@ -64,6 +65,15 @@ type TurnError struct {
 	CodexErrorInfo    json.RawMessage `json:"codexErrorInfo,omitempty"`
 	AdditionalDetails *string         `json:"additionalDetails,omitempty"`
 	Misalignment      json.RawMessage `json:"misalignment,omitempty"`
+}
+
+type ThreadCompactParams struct {
+	ThreadID string `json:"threadId"`
+}
+type ErrorNotification struct {
+	ThreadID string    `json:"threadId"`
+	TurnID   string    `json:"turnId"`
+	Error    TurnError `json:"error"`
 }
 
 type ThreadStartParams struct {

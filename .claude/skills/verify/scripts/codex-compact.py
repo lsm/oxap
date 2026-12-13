@@ -38,13 +38,16 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
 """)
     launcher.chmod(0o700)
     config = root / "hub.json"
-    config.write_text(json.dumps({"agent": {
+    agent = {
         "stdio": "multi_session", "save_sessions": False, "session_history": str(root / "sessions.jsonl"),
         "adapters": {"codex": {
         "type": "codex", "executable": str(launcher), "working_directory": str(root),
         "sandbox": "read-only", "approval_policy": "never", "environment": ["HOME", "PATH"],
-    }}}}))
-    hub = HUB["Hub"]([str(binary), "serve", "--config", str(config)], root, "hub")
+    }}}
+    go = backend == "go"
+    config.write_text(json.dumps({"adapters": agent["adapters"]} if go else {"agent": agent}))
+    command = ["hub", "--stdio"] if go else ["serve"]
+    hub = HUB["Hub"]([str(binary), *command, "--config", str(config)], root, "hub")
 
     def compact(**fields):
         return hub.call("submit", session_id="s1", request=HUB["envelope"](
@@ -117,7 +120,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("codex", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--hub", choices=["zig", "rust"], default="zig")
+    parser.add_argument("--hub", choices=["zig", "rust", "go"], default="zig")
     args = parser.parse_args()
     root = args.output.resolve()
     root.mkdir()
