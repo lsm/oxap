@@ -111,10 +111,10 @@ The matching `contextCompaction` item completes the history replacement
 even if the turn is later interrupted. A successful turn yields `compacted`.
 Zig refuses guidance as `not_steerable` once cancellation is accepted. Rust does not advertise steering.
 
-Rust waits up to 30 seconds after acknowledgement for `turn/started`.
-If that wait expires while the transport is healthy, admission fails with
-a deadline error and the session returns to idle. Zig uses its configured
-request timeout for the whole exchange and closes an unresponsive transport.
+Rust keeps the session reserved for up to 60 seconds after acknowledgement
+while it waits for `turn/started`. Zig applies its configured request timeout
+to the whole exchange. Both close the transport on timeout because a late
+turn could otherwise replace history or bind to a later request.
 
 Inside an ordinary turn, each `contextCompaction` item opens and closes
 its own event pair. The item carries only its ID and type. The adapter

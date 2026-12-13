@@ -420,7 +420,7 @@ impl Shared {
                     recv(turn) -> id => id.unwrap_or_default(),
                     recv(self.client.done()) -> _ => String::new(),
                     recv(caller.cancelled()) -> _ => String::new(),
-                    default(std::time::Duration::from_secs(30)) => {
+                    default(std::time::Duration::from_secs(60)) => {
                         return Err(crate::rpc::error(crate::rpc::Fault::DeadlineExceeded));
                     }
                 })
@@ -463,6 +463,11 @@ impl Shared {
         drop(operating);
         let starting = Starting(self);
         let started = start();
+        let ambiguous = run.manual
+            && matches!(&started, Err(failure) if matches!(failure.fault, crate::rpc::Fault::DeadlineExceeded));
+        if ambiguous {
+            self.client.abort();
+        }
         let mut operating = hold(&self.operating);
         let outcome = (|| -> Result<(RunId, SubmissionId, EventStream), Error> {
             let mut inner = self.lock();
@@ -474,7 +479,7 @@ impl Shared {
                     let (error, closes) = match outcome {
                         Err(failure) => (
                             Error::Harness(format!("start Codex turn: {failure}")),
-                            self.client.err().is_some(),
+                            ambiguous || self.client.err().is_some(),
                         ),
                         Ok(_) => (
                             native_protocol(if run.manual {

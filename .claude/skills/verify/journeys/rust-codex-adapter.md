@@ -34,9 +34,10 @@ python3 .claude/skills/verify/scripts/codex-context-usage.py "$OXAP_BIN" --compa
 ```
 
 The automatic replay expects four completed pairs across two ordinary runs.
-The timeout replay acknowledges compaction and withholds the turn start.
-After 30 seconds expect a deadline error, idle state, one completed prompt
-on that session and hub exit 0.
+The timeout replay delays the first turn start by 31 seconds. Expect one
+completed compaction on the original request. The next request receives an
+acknowledgement but no turn start. After 60 seconds expect a deadline error,
+closed native input, a refused retry and hub exit 0.
 
 The descriptor test checks the two live compaction features and the
 `-compact` revision suffix against the recorded Codex conversation. The other tests pin Go's construction
