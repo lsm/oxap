@@ -81,8 +81,12 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
             "session.message.submit.request", {"session_id": "s1", "delivery": "steer",
             "target_run_id": run, "messages": [{"role": "user", "content": "guidance"}]}))
         server.finish.set()
-        assert not steer["ok"] and steer["error"]["code"] == "invalid_steer_target", steer
-        assert steer["error"]["details"]["reason"] == "no_model_turn", steer
+        assert not steer["ok"], steer
+        if "session.message.delivery.steer" in features:
+            assert steer["error"]["code"] == "invalid_steer_target", steer
+            assert steer["error"]["details"]["reason"] == "no_model_turn", steer
+        else:
+            assert steer["error"]["code"] == "unsupported_feature", steer
         terminal = hub.completed("s1")
         events = [line["envelope"] for line in hub.seen if line.get("envelope", {}).get("run_id") == run]
         events.append(terminal)
