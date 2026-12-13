@@ -150,12 +150,28 @@ const Steer = struct {
     observed: bool = false,
 };
 
+const Compact = union(enum) {
+    none,
+    pending,
+    acknowledged,
+    started: []const u8,
+    completed,
+
+    fn observeItem(self: Compact, started: bool, id: []const u8) Compact {
+        if (self != .started or id.len == 0) return self;
+        if (started and self.started.len == 0) return .{ .started = id };
+        if (!started and std.mem.eql(u8, self.started, id)) return .completed;
+        return self;
+    }
+};
+
 const Run = struct {
     id: []const u8,
     message_id: []const u8,
     model: []const u8,
     message_ids: []const []const u8,
     turn_id: []const u8 = "",
+    compact: Compact = .none,
     admitted: bool = false,
     status: []const u8 = "queued",
     next_sequence: u64 = 1,
@@ -245,6 +261,7 @@ const Interaction = struct {
 const Call = union(enum) {
     thread_start,
     thread_resume,
+    compact: usize,
     turn_start: usize,
     turn_steer: struct { index: usize, target_sequence: u64, status: oxap.RunStatus },
     turn_interrupt: usize,
@@ -483,6 +500,26 @@ pub const Reducer = struct {
         host.skill_config = skill_config;
         const params = try native.threadResumeParams(self.allocator(), self.options.resume_thread_id, host);
         try self.call(.thread_resume, native.method_thread_resume, params);
+    }
+
+    pub fn requestCompact(self: *Reducer) !void {
+        if (self.closed or self.transport_closed or !self.opened) return Error.SessionClosed;
+        if (self.active != null) return Error.RunActive;
+        var params = std.json.ObjectMap.empty;
+        try self.put(&params, "threadId", str(self.thread_id));
+        const index = self.runs.items.len;
+        const run = Run{
+            .id = try self.nextID("run"),
+            .message_id = try self.nextID("message"),
+            .model = self.state.current_model_id,
+            .message_ids = &.{},
+            .compact = .pending,
+            .usage_base = self.thread_usage,
+        };
+        try self.runs.ensureUnusedCapacity(self.allocator(), 1);
+        try self.call(.{ .compact = index }, native.method_compact, .{ .object = params });
+        self.runs.appendAssumeCapacity(run);
+        self.active = index;
     }
 
     pub fn submit(self: *Reducer, submission: Submission) !void {
@@ -757,7 +794,7 @@ pub const Reducer = struct {
         switch (message.kind) {
             .response, .failure => try self.settle(message),
             .request, .notification => {
-                if (!self.opened) {
+                if (!self.opened or (self.active != null and self.runs.items[self.active.?].compact == .pending)) {
                     try self.early.append(self.allocator(), message);
                     return;
                 }
@@ -839,6 +876,7 @@ pub const Reducer = struct {
         return switch (what) {
             .thread_start => native.method_thread_start,
             .thread_resume => native.method_thread_resume,
+            .compact => native.method_compact,
             .turn_start => native.method_turn_start,
             .turn_steer => native.method_turn_steer,
             .turn_interrupt => native.method_turn_interrupt,
@@ -877,6 +915,12 @@ pub const Reducer = struct {
                 self.skill_directory = native.text(result, &.{"cwd"});
                 try self.opens(thread);
                 self.state.recovered = self.options.reopen;
+            },
+            .compact => |index| {
+                if (result != .object) return self.callFailed(what, undecodable(what));
+                // The empty ack has no turn id. Wait for turn/started before admitting.
+                self.runs.items[index].compact = .acknowledged;
+                try self.replayEarly();
             },
             .turn_start => |index| {
                 if (!native.decodes(result, native.turn_start_response)) return self.callFailed(what, undecodable(what));
@@ -923,7 +967,8 @@ pub const Reducer = struct {
     fn callFailed(self: *Reducer, what: Call, refusal: Refusal) !void {
         switch (what) {
             .thread_start, .thread_resume => self.opening = false,
-            .turn_start => {
+            .compact, .turn_start => {
+                self.early = .empty;
                 self.active = null;
                 self.state.active_run_id = "";
                 if (self.transport_closed) {
@@ -950,6 +995,10 @@ pub const Reducer = struct {
         self.opening = false;
         self.opened = true;
         try self.settled.append(self.allocator(), .opened);
+        try self.replayEarly();
+    }
+
+    fn replayEarly(self: *Reducer) !void {
         const early = self.early.items;
         self.early = .empty;
         for (early) |message| try self.observe(message);
@@ -992,7 +1041,11 @@ pub const Reducer = struct {
         for (outstanding) |entry| {
             if (!entry.expired) try self.callFailed(entry.call, .{ .method = callMethod(entry.call), .message = message });
         }
-        if (self.active) |index| try self.failRun(index, "native_transport_closed", message, "inferred");
+        if (self.active) |index| {
+            if (self.runs.items[index].compact == .acknowledged)
+                return self.callFailed(.{ .compact = index }, .{ .method = native.method_compact, .message = message });
+            try self.failRun(index, "native_transport_closed", message, "inferred");
+        }
     }
 
     fn finishDeferredTurn(self: *Reducer, index: usize) !void {
@@ -1046,6 +1099,13 @@ pub const Reducer = struct {
         const run = &self.runs.items[index];
         if (run.terminal) return;
         if (terminal) {
+            if (run.compact == .started or run.compact == .completed) {
+                var end = try self.runPayload(index);
+                try self.put(&end, "compaction_id", str(run.id));
+                try self.put(&end, "outcome", str(terminalStatus(kind)));
+                if (payload.get("error")) |failure| try self.put(&end, "error", failure);
+                try self.emitWithExtensions(index, "run.compaction.ended", end, "", false, null);
+            }
             while (run.steers.items.len != 0 and run.steers.items[0].admitted) {
                 try self.settleSteer(index, 0, false);
             }
@@ -1086,7 +1146,11 @@ pub const Reducer = struct {
     }
 
     fn failActive(self: *Reducer, code: []const u8, message: []const u8) !void {
-        if (self.active) |index| try self.failRun(index, code, message, "");
+        if (self.active) |index| {
+            if (self.runs.items[index].compact == .acknowledged)
+                return self.callFailed(.{ .compact = index }, .{ .method = native.method_compact, .message = message });
+            try self.failRun(index, code, message, "");
+        }
     }
 
     fn failRun(self: *Reducer, index: usize, code: []const u8, message: []const u8, settled_by: []const u8) !void {
@@ -1188,7 +1252,15 @@ pub const Reducer = struct {
     }
 
     fn onStarted(self: *Reducer, params: std.json.Value) !void {
-        const index = self.runFor(native.text(params, &.{"threadId"}), native.text(params, &.{ "turn", "id" })) orelse return;
+        const thread = native.text(params, &.{"threadId"});
+        const turn = native.text(params, &.{ "turn", "id" });
+        const index = self.runFor(thread, turn) orelse blk: {
+            const active = self.active orelse return;
+            if (self.runs.items[active].compact != .acknowledged or !std.mem.eql(u8, thread, self.thread_id)) return;
+            if (turn.len == 0) return self.failActive("invalid_native_event", "compact turn has no id");
+            try self.admit(active, turn);
+            break :blk active;
+        };
         const run = &self.runs.items[index];
         if (run.started or run.terminal) return;
         run.started = true;
@@ -1203,6 +1275,13 @@ pub const Reducer = struct {
         try self.putNonEmpty(&payload, "model_id", run.model);
         try self.put(&payload, "started_at_ms", int(self.now()));
         try self.emit(index, "run.started", payload, "", false);
+        if (run.compact == .acknowledged) {
+            run.compact = .{ .started = "" };
+            var start = try self.runPayload(index);
+            try self.put(&start, "compaction_id", str(run.id));
+            try self.put(&start, "reason", str("requested"));
+            try self.emit(index, "run.compaction.started", start, "", false);
+        }
     }
 
     fn onDelta(self: *Reducer, params: std.json.Value, reasoning: bool) !void {
@@ -1300,6 +1379,10 @@ pub const Reducer = struct {
         const run = self.runs.items[index];
         if (!run.started or run.terminal) return;
         const kind = native.text(params, &.{ "item", "type" });
+        if (std.mem.eql(u8, kind, "contextCompaction")) {
+            self.runs.items[index].compact = run.compact.observeItem(started, native.text(params, &.{ "item", "id" }));
+            return;
+        }
         if (!started and std.mem.eql(u8, kind, "userMessage")) {
             const client_id = native.text(params, &.{ "item", "clientId" });
             if (client_id.len != 0) try self.observeSteer(index, client_id);
@@ -1393,6 +1476,7 @@ pub const Reducer = struct {
         try self.closePendingActions(index, status);
         var payload = try self.runPayload(index);
         if (std.mem.eql(u8, status, native.turn_completed)) {
+            if (run.compact == .started) return self.failRun(index, "incomplete_compaction", "Codex did not complete the requested compaction item", "");
             var result: ?std.json.Value = null;
             if (run.output_schema) |schema| {
                 switch (try structuredResult(self.allocator(), schema, run.final_text)) {
@@ -1412,7 +1496,7 @@ pub const Reducer = struct {
             try self.put(&response, "role", str("assistant"));
             try self.put(&response, "content", str(run.text.items));
             try self.put(&payload, "final_response", .{ .object = response });
-            try self.put(&payload, "stop_reason", str("end_turn"));
+            try self.put(&payload, "stop_reason", str(if (run.compact == .completed) "compacted" else "end_turn"));
             if (result) |value| try self.put(&payload, "result", value);
             try self.putUsage(&payload, index);
             return self.emit(index, "run.completed", payload, "", true);
@@ -1833,6 +1917,12 @@ const tool_families = "only pinned command, file-change, and MCP item families a
 
 pub const skill_selection_reason = "Reattaches the thread with skill filters. Earlier skill instructions stay in history. A first run's choice must ride the open message.";
 
+// Live capabilities extend the recorded replay descriptor.
+pub const compact_features = [_]Feature{
+    .{ .name = "run.compaction", .level = "native", .reason = "requested compactions on idle threads" },
+    .{ .name = "session.compact", .level = "degraded", .reason = "thread/compact/start takes only a thread id. Focus requires consent to ignore it and continue is unsupported." },
+};
+
 pub const features = [_]Feature{
     .{ .name = "action.permissions", .level = "native", .reason = "command and file-change reverse approvals are correlated and round-trip once" },
     .{ .name = "action.tools", .level = "degraded", .reason = tool_families },
@@ -1979,6 +2069,54 @@ test "open writes thread/start with only the configured members and settles on t
     try testing.expectEqualStrings("m", reducer.state.current_model_id);
     try testing.expectEqual(@as(i64, 1), reducer.state.updated_at_ms);
     try testing.expect(reducer.settled.items[0] == .opened);
+}
+
+test "a compact ack needs a matching turn and a completed compaction item" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var reducer = try opened(&arena);
+    try reducer.requestCompact();
+    try testing.expectEqualStrings("{\"id\":2,\"method\":\"thread/compact/start\",\"params\":{\"threadId\":\"native-thread\"}}", lastWrite(&reducer));
+    try answerCall(&reducer, "{}");
+    try feed(&reducer, "{\"method\":\"turn/started\",\"params\":{\"threadId\":\"foreign\",\"turn\":{\"id\":\"other\"}}}");
+    try testing.expectEqual(0, reducer.envelopes.items.len);
+    try feed(&reducer, started_frame);
+    try feed(&reducer, "{\"method\":\"item/started\",\"params\":{\"threadId\":\"native-thread\",\"turnId\":\"native-turn\",\"item\":{\"type\":\"contextCompaction\",\"id\":\"a\"}}}");
+    try feed(&reducer, "{\"method\":\"item/completed\",\"params\":{\"threadId\":\"native-thread\",\"turnId\":\"native-turn\",\"item\":{\"type\":\"contextCompaction\",\"id\":\"b\"}}}");
+    try feed(&reducer, "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"native-thread\",\"turn\":{\"id\":\"native-turn\",\"status\":\"completed\"}}}");
+    try testing.expectEqualStrings("run.compaction.ended", typeAt(&reducer, 2));
+    try testing.expectEqualStrings("failed", payloadAt(&reducer, 2).get("outcome").?.string);
+    try testing.expectEqualStrings("run.failed", lastType(&reducer));
+}
+
+test "early compact turn waits for acknowledgement and pairs cancellation" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var reducer = try opened(&arena);
+    try reducer.requestCompact();
+    try feed(&reducer, started_frame);
+    try testing.expectEqual(0, reducer.envelopes.items.len);
+    try answerCall(&reducer, "{}");
+    try feed(&reducer, "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"native-thread\",\"turn\":{\"id\":\"native-turn\",\"status\":\"interrupted\"}}}");
+    try testing.expectEqualStrings("run.started", typeAt(&reducer, 0));
+    try testing.expectEqualStrings("run.compaction.started", typeAt(&reducer, 1));
+    try testing.expectEqualStrings("cancelled", payloadAt(&reducer, 2).get("outcome").?.string);
+    try testing.expectEqualStrings("run.cancelled", lastType(&reducer));
+}
+
+test "refused compact discards early events and leaves the session usable" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var reducer = try opened(&arena);
+    try reducer.requestCompact();
+    try feed(&reducer, started_frame);
+    try failCall(&reducer);
+    try testing.expect(reducer.settled.items[1] == .refused);
+    try testing.expectEqual(0, reducer.envelopes.items.len);
+    try reducer.submit(.{ .messages = &.{.{ .text = "hello" }} });
+    try answerCall(&reducer, turn_result);
+    try feed(&reducer, started_frame);
+    try testing.expectEqualStrings("run.started", lastType(&reducer));
 }
 
 test "a resumed thread must come back under the id it was resumed with" {

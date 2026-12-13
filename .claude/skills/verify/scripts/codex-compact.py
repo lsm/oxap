@@ -54,14 +54,14 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
         busy = compact()
         server.release.set()
         hub.completed("s1")
-        for fields in [{"focus": "history"}, {"continue": True}]:
+        for fields, code in [({"focus": "history"}, "capability_degraded"), ({"continue": True}, "unsupported_feature")]:
             refused = compact(**fields)
-            assert refused["error"]["code"] == "unsupported_feature", refused
+            assert refused["error"]["code"] == code, refused
         reply = compact()
         assert reply["ok"], reply
         assert busy["error"]["code"] == "run_active", busy
-        for feature in ["session.compact", "run.compaction"]:
-            assert features[feature]["level"] == "native"
+        assert features["session.compact"]["level"] == "degraded"
+        assert features["run.compaction"]["level"] == "native"
         run = reply["result"]["payload"]["run_id"]
         terminal = hub.completed("s1")
         events = [line["envelope"] for line in hub.seen if line.get("envelope", {}).get("run_id") == run]
@@ -75,6 +75,10 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
         hub.stop()
         methods = [json.loads(line).get("method") for line in wire.read_text().splitlines()]
         assert methods.count("turn/start") == methods.count("thread/compact/start") == 1, methods
+        native = [json.loads(line) for line in native_events.read_text().splitlines()]
+        items = [event for event in native if event.get("params", {}).get("item", {}).get("type") == "contextCompaction"]
+        assert [event["method"] for event in items] == ["item/started", "item/completed"]
+        assert items[0]["params"]["item"]["id"] == items[1]["params"]["item"]["id"]
         assert len(server.requests) == 2
         print("turn/start=1 thread/compact/start=1 model=2", *kinds, "stop=compacted hub=0")
     finally:

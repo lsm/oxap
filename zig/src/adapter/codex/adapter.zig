@@ -19,9 +19,9 @@ const app_server_args = [_][]const u8{ "-c", "thread_unload_delay_secs=0", "app-
 
 const features = table: {
     @setEvalBranchQuota(20000);
-    var built: [session.features.len + 1]contract.Feature = undefined;
+    var built: [session.features.len + session.compact_features.len + 1]contract.Feature = undefined;
     var index: usize = 0;
-    for (session.features) |feature| {
+    for (session.features ++ session.compact_features) |feature| {
         built[index] = .{
             .key = feature.name,
             .level = std.meta.stringToEnum(oxap_types.SupportLevel, feature.level).?,
@@ -976,6 +976,7 @@ pub const Session = struct {
         .id = idOf,
         .state = state,
         .submit = submit,
+        .compact = requestCompact,
         .resolve = resolve,
         .cancel = cancel,
         .pump = pump,
@@ -1323,6 +1324,24 @@ pub const Session = struct {
         return index;
     }
 
+    fn requestCompact(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionCompactRequest, _: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
+        const self = cast(ptr);
+        if (!std.mem.eql(u8, request.session_id, self.id)) return error.InvalidSubmission;
+        switch (request.delivery) {
+            .auto => {},
+            .queue => return refusal.unsupported("session.message.delivery.queue", contract.reason_unadvertised),
+            .steer, .btw => return refusal.unsupportedField(contract.feature_session_compact, contract.reason_unsatisfiable, "delivery"),
+        }
+        if (request.continue_run) return refusal.unsupportedField(contract.feature_session_compact, contract.reason_unsatisfiable, "continue");
+        if (request.focus != null and !request.allowsDegraded(contract.feature_session_compact)) return refusal.degraded(contract.feature_session_compact);
+        self.reducer.requestCompact() catch |err| return switch (err) {
+            error.SessionClosed => error.SessionClosed,
+            error.RunActive => error.RunActive,
+            else => lift(err),
+        };
+        return self.awaitAdmission(arena, native.method_compact, .auto, null, refusal);
+    }
+
     fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         const self = cast(ptr);
         const steering = request.delivery == .steer;
@@ -1392,11 +1411,16 @@ pub const Session = struct {
             error.RunActive => error.RunActive,
             else => lift(err),
         };
-        try self.flush();
         const method = if (steering) native.method_turn_steer else native.method_turn_start;
+        return self.awaitAdmission(arena, method, request.delivery, target, refusal);
+    }
+
+    fn awaitAdmission(self: *Session, arena: std.mem.Allocator, method: []const u8, delivery: oxap_types.RequestedDelivery, target: ?usize, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
+        try self.flush();
+        const steering = target != null;
         switch (try self.awaitSettled(arena, method, refusal)) {
             .admitted => |admission| {
-                if (!steering) self.pending_effort = "";
+                if (std.mem.eql(u8, method, native.method_turn_start)) self.pending_effort = "";
                 const message_ids = try arena.alloc([]const u8, admission.message_ids.len);
                 for (admission.message_ids, message_ids) |source, *slot| slot.* = try arena.dupe(u8, source);
                 const submission_id = try arena.dupe(u8, admission.submission_id);
@@ -1406,7 +1430,7 @@ pub const Session = struct {
                     .session_id = self.id,
                     .accepted = true,
                     .submission_id = submission_id,
-                    .requested_delivery = request.delivery,
+                    .requested_delivery = delivery,
                     .effective_delivery = if (steering) .steer else .start,
                     .delivery_resolution = if (steering) null else "session_idle",
                     .admission = if (steering) .steered else .started,
@@ -1814,13 +1838,15 @@ fn kinds(allocator: std.mem.Allocator, events: []const contract.Event) ![]const 
     return names;
 }
 
-test "the descriptor adds native steer to the pinned features" {
+test "the live descriptor extends the pinned features with steer and manual compaction" {
+    try testing.expectEqual(.degraded, descriptor.level("session.compact"));
+    try testing.expectEqual(.native, descriptor.level("run.compaction"));
     try testing.expectEqual(.native, descriptor.level("session.message.delivery.steer"));
-    try testing.expectEqual(session.features.len + 1, descriptor.features.len);
+    try testing.expectEqual(session.features.len + session.compact_features.len + 1, descriptor.features.len);
     var index: usize = 0;
     for (descriptor.features) |served| {
         if (std.mem.eql(u8, served.key, "session.message.delivery.steer")) continue;
-        const pinned = session.features[index];
+        const pinned = (session.features ++ session.compact_features)[index];
         index += 1;
         try testing.expectEqualStrings(pinned.name, served.key);
         try testing.expectEqualStrings(pinned.level, @tagName(served.level));

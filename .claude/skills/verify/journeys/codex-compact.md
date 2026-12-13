@@ -1,0 +1,17 @@
+# Manual Codex compaction
+
+Build the Zig hub using the shared Verify setup. Use the pinned Codex CLI
+and a fresh evidence directory.
+
+```sh
+python3 .claude/skills/verify/scripts/codex-compact.py \
+  "$OXAP_BIN" "$(command -v codex)" "$EVIDENCE/codex-compact"
+```
+
+The probe sends the request behind `/compact` through the stdio hub after
+one ordinary turn. It uses an empty home and a loopback Responses model on
+a free port. Expect one native `turn/start`, one `thread/compact/start`, a
+matching pair of `contextCompaction` items and two model requests. The
+requested compaction events must bracket a completed outcome before the run
+stops with `compacted`. Busy, focused without consent and continuation
+requests must be refused. Expect hub and probe exit 0.

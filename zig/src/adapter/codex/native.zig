@@ -5,6 +5,7 @@ pub const method_initialize = "initialize";
 pub const method_initialized = "initialized";
 pub const method_thread_start = "thread/start";
 pub const method_thread_resume = "thread/resume";
+pub const method_compact = "thread/compact/start";
 pub const method_turn_start = "turn/start";
 pub const method_turn_steer = "turn/steer";
 pub const method_model_list = "model/list";
