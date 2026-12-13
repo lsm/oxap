@@ -223,11 +223,16 @@ function follow() {
 
 function grab(event) {
   if (event.pointerType === 'mouse' && event.button !== 0) return
-  drag = { x: event.clientX, from: offset.value, moved: false }
+  drag = { id: event.pointerId, x: event.clientX, from: offset.value, moved: false }
 }
 
 function slide(event) {
-  if (!drag) return
+  if (!drag || drag.id !== event.pointerId) return
+  if (event.buttons === 0) {
+    drag = null
+    dragging.value = false
+    return
+  }
   const moved = event.clientX - drag.x
   if (!drag.moved && Math.abs(moved) < 6) return
   if (!drag.moved) band.value.setPointerCapture(event.pointerId)

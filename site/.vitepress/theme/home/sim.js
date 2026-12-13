@@ -87,7 +87,7 @@ export class Wire {
 
   close() {
     this.closed = true
-    for (const run of this.runs.values()) run.gate?.('closed')
+    for (const run of this.runs.values()) this.pass(run, 'closed')
   }
 
   send(type, fields = {}, payload = {}) {
@@ -247,8 +247,6 @@ export class Wire {
     run.pending = { interaction, call, step }
     this.event(run, 'action.permission.requested', { ...parties, tool_call_id: call, title: step.title, description: Object.values(step.args)[0], arguments_json: step.args, choices: [{ id: 'allow', label: 'Allow' }, { id: 'deny', label: 'Deny' }] }, { tool_call_id: call })
     const answer = await new Promise(resolve => { run.gate = resolve })
-    run.gate = null
-    run.pending = null
     if (this.closed) return false
     await this.wait(120)
     if (answer === 'cancelled') {
@@ -279,6 +277,13 @@ export class Wire {
     return this.steps(run, step.granted)
   }
 
+  pass(run, answer) {
+    const gate = run.gate
+    run.gate = null
+    run.pending = null
+    gate?.(answer)
+  }
+
   waiting() {
     const run = this.active ? this.runs.get(this.active) : null
     return run?.pending ? { run, ...run.pending } : null
@@ -290,7 +295,7 @@ export class Wire {
     const { run, interaction } = held
     const request = this.send('action.permission.resolve.request', { session_id: SESSION, run_id: run.id, capability_revision: REVISION }, { interaction_id: interaction, session_id: SESSION, run_id: run.id, requested_by: AGENT, responded_by: CONTROL, granted: choice === 'allow', choice_id: choice })
     this.send('action.permission.resolve.response', { in_reply_to: request.id, session_id: SESSION, run_id: run.id, capability_revision: REVISION }, { interaction_id: interaction, session_id: SESSION, run_id: run.id, accepted: true })
-    run.gate(choice)
+    this.pass(run, choice)
     return true
   }
 
@@ -314,7 +319,7 @@ export class Wire {
     }
     run.status = 'cancelling'
     if (run.started) this.event(run, 'run.status.updated', { status: 'cancelling' })
-    run.gate?.('cancelled')
+    this.pass(run, 'cancelled')
     return true
   }
 }
