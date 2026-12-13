@@ -57,6 +57,8 @@ type session struct {
 
 type runState struct {
 	compactStart   chan struct{}
+	compactAck     chan struct{}
+	cancelCompact  context.CancelFunc
 	compaction     protocol.CompactionID
 	compactItem    string
 	overflow       bool
@@ -601,6 +603,9 @@ func (session *session) closeWithOpLock() error {
 		session.mu.Unlock()
 		return adapter.ErrRunActive
 	}
+	if run := session.active; run != nil && run.cancelCompact != nil {
+		run.cancelCompact()
+	}
 	session.active = nil
 	session.closed = true
 	session.state.Status = protocol.SessionClosed
@@ -976,6 +981,15 @@ func (session *session) prepareEvent(run *runState) bool {
 func (session *session) onStarted(value native.TurnStartedNotification) {
 	if value.ThreadID != session.threadID || value.Turn.ID == "" {
 		return
+	}
+	if pending := session.active; pending != nil && pending.compactAck != nil {
+		ack := pending.compactAck
+		session.opMu.Unlock()
+		<-ack
+		session.opMu.Lock()
+		if session.active != pending {
+			return
+		}
 	}
 	session.mu.Lock()
 	run := session.runs[session.turns[value.Turn.ID]]

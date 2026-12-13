@@ -8,6 +8,7 @@ import (
 
 	"github.com/lsm/oxap/go/adapter"
 	"github.com/lsm/oxap/go/adapter/codex/appserver/internal/native"
+	"github.com/lsm/oxap/go/adapter/codex/appserver/internal/rpc"
 	"github.com/lsm/oxap/go/protocol"
 )
 
@@ -147,6 +148,9 @@ func checkCompactClose(t *testing.T, withholdAck bool) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
+	if _, _, err := s.Submit(ctx, adapter.SubmitRequest{Request: fakeSubmit}); !errors.Is(err, adapter.ErrRunActive) {
+		t.Fatalf("submit during compaction startup: %v", err)
+	}
 	closeCtx, stop := context.WithTimeout(ctx, time.Second)
 	defer stop()
 	if err := s.Close(closeCtx); err != nil {
@@ -163,4 +167,17 @@ func checkCompactClose(t *testing.T, withholdAck bool) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
+}
+
+func TestCompactRejectionReleasesSession(t *testing.T) {
+	client, s, _ := openFake(t)
+	defer s.Close(t.Context())
+	client.compactErr = &rpc.RemoteError{Object: rpc.ErrorObject{Code: -32602, Message: "rejected"}}
+	_, _, err := s.(adapter.Compactor).Compact(t.Context(), adapter.CompactRequest{Request: protocol.SessionCompactRequest{SessionID: "session-1"}})
+	if !errors.Is(err, client.compactErr) {
+		t.Fatal(err)
+	}
+	_, stream := submitFake(t, s)
+	client.send(t, native.MethodTurnCompleted, native.TurnCompletedNotification{ThreadID: client.threadID, Turn: native.Turn{ID: client.turnID, Status: native.TurnFailed}})
+	conversationEvent(t, stream, protocol.TypeRunFailed)
 }

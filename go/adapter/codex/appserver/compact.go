@@ -46,20 +46,23 @@ func (session *session) Compact(ctx context.Context, compact adapter.CompactRequ
 	}
 	ctx, cancel := context.WithTimeout(ctx, nativeCallLimit)
 	defer cancel()
-	params := native.ThreadCompactParams{ThreadID: session.threadID}
-	err = session.client.Call(ctx, native.MethodThreadCompact, params, &struct{}{})
-	var rejected *rpc.RemoteError
-	if errors.As(err, &rejected) {
-		return response, nil, err
-	}
 	stream := make(chan adapter.Result, liveStreamCapacity+1)
 	run := &runState{
 		id: protocol.RunID(session.ids.NewID("run")), messageID: protocol.MessageID(session.ids.NewID("message")),
-		model: model, usageBase: base, nextSequence: 1, compactStart: make(chan struct{}),
+		model: model, usageBase: base, nextSequence: 1,
+		compactStart: make(chan struct{}), compactAck: make(chan struct{}), cancelCompact: cancel,
 		subscribers: []*subscriber{{stream: stream}},
 	}
-	if err == nil {
-		err = session.awaitCompactTurn(ctx, run)
+	err = session.startCompactTurn(ctx, run)
+	if session.closed && !run.started {
+		return response, nil, adapter.ErrSessionClosed
+	}
+	var rejected *rpc.RemoteError
+	if errors.As(err, &rejected) {
+		session.mu.Lock()
+		session.active = nil
+		session.mu.Unlock()
+		return response, nil, err
 	}
 	if !run.started {
 		_ = session.closeWithOpLock()
@@ -79,10 +82,20 @@ func (run *runState) awaitingCompactTurn() bool {
 	return run.compactStart != nil && !run.started
 }
 
-func (session *session) awaitCompactTurn(ctx context.Context, run *runState) error {
+func (session *session) startCompactTurn(ctx context.Context, run *runState) error {
 	session.mu.Lock()
 	session.active = run
 	session.mu.Unlock()
+	session.opMu.Unlock()
+	params := native.ThreadCompactParams{ThreadID: session.threadID}
+	err := session.client.Call(ctx, native.MethodThreadCompact, params, &struct{}{})
+	session.opMu.Lock()
+	close(run.compactAck)
+	run.compactAck = nil
+	run.cancelCompact = nil
+	if err != nil || session.closed {
+		return err
+	}
 	session.opMu.Unlock()
 	defer session.opMu.Lock()
 	select {

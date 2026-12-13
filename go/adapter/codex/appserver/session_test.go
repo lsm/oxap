@@ -49,6 +49,7 @@ type fakeClient struct {
 	interruptGate   chan struct{}
 	compactCalled   chan struct{}
 	withholdAck     bool
+	compactErr      error
 	inbound         chan rpc.InboundMessage
 	done            chan struct{}
 	closeOnce       sync.Once
@@ -121,6 +122,9 @@ func (client *fakeClient) Call(ctx context.Context, method string, params, resul
 		if client.withholdAck {
 			<-ctx.Done()
 			return ctx.Err()
+		}
+		if client.compactErr != nil {
+			return client.compactErr
 		}
 		if client.turnID != "" {
 			client.notify("turn/started", json.RawMessage(`{"threadId":"other","turn":{"id":"wrong","status":"inProgress"}}`))
