@@ -78,7 +78,7 @@ fn each_item_scenario_emits_the_actions_go_emits() {
         let events = drain(&mut stream, Duration::from_secs(5));
         assert_eq!(
             go_marshal(&serde_json::to_string(&events).unwrap()),
-            go_marshal(scenario.events.get()),
+            go_marshal(&support::compact_revision(scenario.events.get())),
             "{}",
             scenario.name
         );

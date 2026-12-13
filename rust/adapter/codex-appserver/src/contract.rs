@@ -92,6 +92,10 @@ impl SessionContract for Session {
         Some(self.shared.native_session_id())
     }
 
+    fn compactor(&self) -> Option<&dyn oxap_adapter::Compactor> {
+        Some(self)
+    }
+
     fn skill_lister(&self) -> Option<&dyn SkillLister> {
         Some(self)
     }
@@ -126,5 +130,15 @@ impl SkillLister for Session {
     fn skills(&self, request: SkillsListRequest) -> BoxFuture<'_, SkillCatalog> {
         let shared = self.shared.clone();
         background(move |_| shared.skills(request))
+    }
+}
+
+impl oxap_adapter::Compactor for Session {
+    fn compact(
+        &self,
+        request: oxap_adapter::CompactRequest,
+    ) -> BoxFuture<'_, (oxap_protocol::SessionCompactResponse, EventStream)> {
+        let shared = self.shared.clone();
+        background(move |caller| shared.compact(request.request, caller))
     }
 }

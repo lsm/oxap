@@ -28,7 +28,11 @@ use crate::native::{TokenUsageBreakdown, TurnStartParams, TurnStartResponse, MET
 use crate::rpc::{Inbound, IncomingRequest, Message, DIALECT};
 use crate::selection::Selection;
 
+#[derive(Default)]
 pub(crate) struct Run {
+    pub(crate) manual: bool,
+    pub(crate) compaction: Option<(oxap_protocol::CompactionId, String)>,
+    pub(crate) overflow: bool,
     pub(crate) model: String,
     pub(crate) blocked_skills: Vec<String>,
     pub(crate) message_id: MessageId,
@@ -85,6 +89,46 @@ pub(crate) struct Inner {
     pub(crate) completed_turn: bool,
 }
 
+fn compact_run(
+    inner: &Inner,
+    request: &oxap_protocol::SessionCompactRequest,
+) -> Result<Run, Error> {
+    use oxap_protocol::FEATURE_SESSION_COMPACT;
+    if request.session_id != inner.state.session_id {
+        return Err(Error::InvalidSubmission);
+    }
+    if !request.delivery.is_empty() && request.delivery != RequestedDeliveryMode::AUTO {
+        return Err(Error::UnsupportedControl(Box::new(
+            UnsupportedControl::unadvertised(&format!(
+                "session.message.delivery.{}",
+                request.delivery.as_str()
+            )),
+        )));
+    }
+    if request.focus.is_some() && !request.allows_degraded(FEATURE_SESSION_COMPACT) {
+        return Err(Error::DegradedControl(FEATURE_SESSION_COMPACT.into()));
+    }
+    if inner.closed {
+        return Err(Error::SessionClosed);
+    }
+    if inner.active.is_some() {
+        return Err(Error::RunActive);
+    }
+    if request.continue_after {
+        return Err(Error::UnsupportedControl(Box::new(UnsupportedControl {
+            feature: FEATURE_SESSION_COMPACT.into(),
+            reason: CONTROL_UNSATISFIABLE,
+            field: "continue".into(),
+            ..UnsupportedControl::default()
+        })));
+    }
+    Ok(Run {
+        manual: true,
+        model: inner.state.current_model_id.clone(),
+        ..Run::default()
+    })
+}
+
 pub(crate) struct TurnRoute {
     pub(crate) model: String,
     pub(crate) skill_directory: String,
@@ -113,6 +157,7 @@ pub(crate) struct Shared {
 #[derive(Default)]
 pub(crate) struct Operating {
     pub(crate) starting: bool,
+    pub(crate) compact_turn: Option<Sender<String>>,
     pub(crate) deferred: Vec<Inbound>,
 }
 
@@ -314,12 +359,99 @@ impl Shared {
                 _ => MessageId::from(self.runtime.new_id("message")),
             })
             .collect();
-        let base = self.lock().thread_usage;
         let blocked_skills = hold(&self.route.selection).skills.clone();
+        let run = Run {
+            model: model.clone(),
+            blocked_skills,
+            schema,
+            ..Run::default()
+        };
+        let (run_id, submission_id, stream) = self.start_run(operating, run, || {
+            caller
+                .call(&self.client, || match prepared {
+                    Some((id, raw)) => {
+                        let result = self.client.call_reserved(id, METHOD_TURN_START, raw)?;
+                        decode_reply::<TurnStartResponse>(METHOD_TURN_START, &result)
+                    }
+                    None => call::<TurnStartResponse>(&*self.client, METHOD_TURN_START, &params),
+                })
+                .map(|response| response.turn.id)
+        })?;
+        Ok((
+            MessageSubmitResponse {
+                session_id,
+                accepted: true,
+                submission_id,
+                requested_delivery: RequestedDeliveryMode::AUTO,
+                effective_delivery: EffectiveDeliveryMode::START,
+                delivery_resolution: "session_idle".into(),
+                admission: Admission::STARTED,
+                run_id: Some(run_id),
+                status: RunStatus::RUNNING,
+                model_id: model,
+                message_ids,
+                ..MessageSubmitResponse::default()
+            },
+            stream,
+        ))
+    }
+
+    pub(crate) fn compact(
+        &self,
+        request: oxap_protocol::SessionCompactRequest,
+        caller: &Caller,
+    ) -> Result<(oxap_protocol::SessionCompactResponse, EventStream), Error> {
+        use crate::native::{CompactParams, CompactResponse, METHOD_COMPACT};
+        let mut operating = self.operate();
+        caller.here()?;
+        let run = compact_run(&self.lock(), &request)?;
+        let (send, turn) = crossbeam_channel::bounded(1);
+        operating.compact_turn = Some(send);
+        let (id, submission_id, stream) = self.start_run(operating, run, || {
+            caller.call(&self.client, || {
+                call::<CompactResponse>(
+                    &*self.client,
+                    METHOD_COMPACT,
+                    &CompactParams {
+                        thread_id: &self.thread_id,
+                    },
+                )?;
+                Ok(crossbeam_channel::select! {
+                    recv(turn) -> id => id.unwrap_or_default(),
+                    recv(self.client.done()) -> _ => String::new(),
+                    recv(caller.cancelled()) -> _ => String::new(),
+                    default(std::time::Duration::from_secs(30)) => String::new(),
+                })
+            })
+        })?;
+        Ok((
+            oxap_protocol::SessionCompactResponse {
+                session_id: request.session_id,
+                accepted: true,
+                submission_id,
+                requested_delivery: RequestedDeliveryMode::AUTO,
+                effective_delivery: EffectiveDeliveryMode::START,
+                delivery_resolution: "session_idle".into(),
+                admission: Admission::STARTED,
+                run_id: Some(id),
+                status: RunStatus::RUNNING,
+            },
+            stream,
+        ))
+    }
+
+    fn start_run(
+        &self,
+        mut operating: MutexGuard<'_, Operating>,
+        mut run: Run,
+        start: impl FnOnce() -> Result<String, crate::rpc::Error>,
+    ) -> Result<(RunId, SubmissionId, EventStream), Error> {
         let run_id = RunId::from(self.runtime.new_id("run"));
-        let message_id = MessageId::from(self.runtime.new_id("message"));
+        run.message_id = MessageId::from(self.runtime.new_id("message"));
         {
             let mut inner = self.lock();
+            run.base = inner.thread_usage;
+            run.next = 1;
             inner.active = Some(run_id.clone());
             inner.state.status = SessionStatus::QUEUED;
             inner.state.active_run_id = Some(run_id.clone());
@@ -328,18 +460,12 @@ impl Shared {
         operating.starting = true;
         drop(operating);
         let starting = Starting(self);
-        let started = caller.call(&self.client, || match prepared {
-            Some((id, raw)) => {
-                let result = self.client.call_reserved(id, METHOD_TURN_START, raw)?;
-                decode_reply::<TurnStartResponse>(METHOD_TURN_START, &result)
-            }
-            None => call::<TurnStartResponse>(&*self.client, METHOD_TURN_START, &params),
-        });
+        let started = start();
         let mut operating = hold(&self.operating);
-        let outcome = (|| -> Result<(MessageSubmitResponse, EventStream), Error> {
+        let outcome = (|| -> Result<(RunId, SubmissionId, EventStream), Error> {
             let mut inner = self.lock();
             let turn = match started {
-                Ok(response) if !response.turn.id.is_empty() => response.turn.id,
+                Ok(turn) if !turn.is_empty() => turn,
                 outcome => {
                     inner.active = None;
                     inner.state.active_run_id = None;
@@ -348,7 +474,14 @@ impl Shared {
                             Error::Harness(format!("start Codex turn: {failure}")),
                             self.client.err().is_some(),
                         ),
-                        Ok(_) => (native_protocol("turn/start returned no turn id"), true),
+                        Ok(_) => (
+                            native_protocol(if run.manual {
+                                "compact returned no turn id"
+                            } else {
+                                "turn/start returned no turn id"
+                            }),
+                            true,
+                        ),
                     };
                     if closes {
                         inner.closed = true;
@@ -359,45 +492,17 @@ impl Shared {
                     return Err(error);
                 }
             };
-            inner.effort.clear();
+            if !run.manual {
+                inner.effort.clear();
+            }
             inner.turns.insert(turn.clone(), run_id.clone());
-            inner.runs.insert(
-                run_id.clone(),
-                Run {
-                    model: model.clone(),
-                    blocked_skills,
-                    message_id,
-                    started: false,
-                    terminal: false,
-                    next: 1,
-                    text: String::new(),
-                    schema,
-                    final_text: None,
-                    turn,
-                    settled: None,
-                    cancel_pending: false,
-                    flight: None,
-                    base,
-                    usage: None,
-                },
-            );
+            run.turn = turn;
+            inner.runs.insert(run_id.clone(), run);
             drop(inner);
             let stream = self.journal.follow(run_id.as_str(), 0);
             Ok((
-                MessageSubmitResponse {
-                    session_id,
-                    accepted: true,
-                    submission_id: SubmissionId::from(self.runtime.new_id("submission")),
-                    requested_delivery: RequestedDeliveryMode::AUTO,
-                    effective_delivery: EffectiveDeliveryMode::START,
-                    delivery_resolution: "session_idle".into(),
-                    admission: Admission::STARTED,
-                    run_id: Some(run_id),
-                    status: RunStatus::RUNNING,
-                    model_id: model,
-                    message_ids,
-                    ..MessageSubmitResponse::default()
-                },
+                run_id,
+                SubmissionId::from(self.runtime.new_id("submission")),
                 stream,
             ))
         })();
@@ -407,6 +512,7 @@ impl Shared {
     }
 
     fn finish_start(&self, operating: &mut Operating) {
+        operating.compact_turn = None;
         for message in std::mem::take(&mut operating.deferred) {
             self.handle(message);
         }

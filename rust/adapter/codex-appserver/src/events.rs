@@ -1,10 +1,11 @@
 use crossbeam_channel::select;
 use oxap_adapter::gojson::{decode, Decode};
 use oxap_protocol::{
-    ActionCallPayload, ContentDeltaPayload, ContentPart, ContentPartType, Envelope, EnvelopeType,
-    Message, MessageContent, MessageRole, ProtocolError, RunCancelledPayload, RunCompletedPayload,
-    RunFailedPayload, RunId, RunStartedPayload, RunStatus, SessionStatus, ToolCallId, Usage,
-    SETTLED_BY_INFERRED,
+    ActionCallPayload, CompactionId, CompactionOutcome, CompactionReason, ContentDeltaPayload,
+    ContentPart, ContentPartType, Envelope, EnvelopeType, Message, MessageContent, MessageRole,
+    ProtocolError, RunCancelledPayload, RunCompactionEndedPayload, RunCompactionStartedPayload,
+    RunCompletedPayload, RunFailedPayload, RunId, RunStartedPayload, RunStatus, SessionStatus,
+    ToolCallId, Usage, SETTLED_BY_INFERRED,
 };
 use oxap_validation::OutputSchema;
 use serde::Serialize;
@@ -102,6 +103,18 @@ impl Shared {
             message => {
                 let mut operating = hold(&self.operating);
                 if operating.starting {
+                    if let (Some(tx), Inbound::Notification(note)) =
+                        (&operating.compact_turn, &message)
+                    {
+                        if note.method == METHOD_TURN_STARTED {
+                            if let Some(start) = read::<TurnNotification>(note).filter(|v| {
+                                v.thread_id == self.thread_id
+                                    && !self.lock().turns.contains_key(&v.turn.id)
+                            }) {
+                                let _ = tx.try_send(start.turn.id);
+                            }
+                        }
+                    }
                     operating.deferred.push(message);
                     return;
                 }
@@ -142,6 +155,18 @@ impl Shared {
             self.fail_active(inner, "invalid_native_event", message, "");
         };
         match notification.method.as_str() {
+            "error" => {
+                if let Some(error) = read::<crate::native::ErrorNotification>(notification) {
+                    let info = error.error.info;
+                    if info == "contextWindowExceeded"
+                        || info.get("contextWindowExceeded").is_some()
+                    {
+                        if let Some(id) = self.run_for(&inner, &error.thread_id, &error.turn_id) {
+                            inner.runs.get_mut(&id).unwrap().overflow = true;
+                        }
+                    }
+                }
+            }
             METHOD_TURN_STARTED => match read::<TurnNotification>(notification) {
                 Some(value) => self.started(&mut inner, &value),
                 None => invalid(&mut inner, "invalid turn/started payload"),
@@ -203,7 +228,64 @@ impl Shared {
             started_at_ms: self.runtime.now_ms(),
             ..RunStartedPayload::default()
         };
+        let manual = run.manual;
         self.emit(inner, &id, EnvelopeType::RUN_STARTED, &payload, false);
+        if manual {
+            self.start_compaction(inner, &id, String::new(), CompactionReason::REQUESTED);
+        }
+    }
+
+    fn start_compaction(
+        &self,
+        inner: &mut Inner,
+        id: &RunId,
+        item: String,
+        reason: CompactionReason,
+    ) {
+        let compaction_id = CompactionId::from(self.runtime.new_id("compaction"));
+        inner.runs.get_mut(id).unwrap().compaction = Some((compaction_id.clone(), item));
+        let payload = RunCompactionStartedPayload {
+            session_id: inner.state.session_id.clone(),
+            run_id: id.clone(),
+            compaction_id,
+            reason,
+            ..Default::default()
+        };
+        self.emit(
+            inner,
+            id,
+            EnvelopeType::RUN_COMPACTION_STARTED,
+            &payload,
+            false,
+        );
+    }
+
+    fn end_compaction(
+        &self,
+        inner: &mut Inner,
+        id: &RunId,
+        outcome: CompactionOutcome,
+        error: Option<ProtocolError>,
+    ) {
+        let Some((compaction_id, _)) = inner.runs.get_mut(id).and_then(|run| run.compaction.take())
+        else {
+            return;
+        };
+        let payload = RunCompactionEndedPayload {
+            session_id: inner.state.session_id.clone(),
+            run_id: id.clone(),
+            compaction_id,
+            outcome,
+            error,
+            ..Default::default()
+        };
+        self.emit(
+            inner,
+            id,
+            EnvelopeType::RUN_COMPACTION_ENDED,
+            &payload,
+            false,
+        );
     }
 
     fn delta(&self, inner: &mut Inner, value: AgentMessageDeltaNotification, reasoning: bool) {
@@ -251,6 +333,27 @@ impl Shared {
         else {
             return;
         };
+        if value.item.kind == "contextCompaction" {
+            let item = value.item.id;
+            if item.is_empty() {
+                return;
+            }
+            if let Some((_, current)) = &mut run.compaction {
+                if method == METHOD_ITEM_STARTED && current.is_empty() {
+                    *current = item;
+                } else if method == METHOD_ITEM_COMPLETED && *current == item {
+                    self.end_compaction(inner, &id, CompactionOutcome::COMPLETED, None);
+                }
+            } else if !run.manual && method == METHOD_ITEM_STARTED {
+                let reason = if std::mem::take(&mut run.overflow) {
+                    CompactionReason::OVERFLOW
+                } else {
+                    CompactionReason::THRESHOLD
+                };
+                self.start_compaction(inner, &id, item, reason);
+            }
+            return;
+        }
         if method == METHOD_ITEM_COMPLETED && value.item.kind == "agentMessage" {
             if value.item.moderation.is_some() {
                 self.fail_run(
@@ -283,6 +386,16 @@ impl Shared {
         let usage = run.usage.clone();
         let session_id = inner.state.session_id.clone();
         match value.turn.status.as_str() {
+            TURN_COMPLETED if run.compaction.is_some() => {
+                self.failed(
+                    inner,
+                    &id,
+                    "incomplete_compaction",
+                    "Codex did not complete the compaction item",
+                    "",
+                    usage,
+                );
+            }
             TURN_COMPLETED => {
                 let result = match &run.schema {
                     Some(schema) => match structured(schema, run.final_text.as_deref()) {
@@ -303,7 +416,7 @@ impl Shared {
                         content: MessageContent::from_text(&run.text),
                         ..Message::default()
                     },
-                    stop_reason: "end_turn".into(),
+                    stop_reason: if run.manual { "compacted" } else { "end_turn" }.into(),
                     result,
                     usage,
                     ..RunCompletedPayload::default()
@@ -311,6 +424,7 @@ impl Shared {
                 self.emit(inner, &id, EnvelopeType::RUN_COMPLETED, &payload, true);
             }
             TURN_INTERRUPTED => {
+                self.end_compaction(inner, &id, CompactionOutcome::CANCELLED, None);
                 let payload = RunCancelledPayload {
                     session_id,
                     run_id: id.clone(),
@@ -380,6 +494,12 @@ impl Shared {
             usage,
             ..RunFailedPayload::default()
         };
+        self.end_compaction(
+            inner,
+            id,
+            CompactionOutcome::FAILED,
+            Some(payload.error.clone()),
+        );
         self.emit(inner, id, EnvelopeType::RUN_FAILED, &payload, true);
     }
 

@@ -19,7 +19,7 @@ class Responses(fixture["Responses"]):
 HUB = fixture["HUB"]
 
 
-def verify(binary, codex, root, server):
+def verify(binary, codex, root, server, backend):
     home = root / "home"
     (home / ".codex").mkdir(parents=True)
     (home / ".codex/config.toml").write_text(f"""
@@ -82,7 +82,7 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
             "target_run_id": run, "messages": [{"role": "user", "content": "guidance"}]}))
         server.finish.set()
         assert not steer["ok"], steer
-        if "session.message.delivery.steer" in features:
+        if backend == "zig":
             assert steer["error"]["code"] == "invalid_steer_target", steer
             assert steer["error"]["details"]["reason"] == "no_model_turn", steer
         else:
@@ -117,6 +117,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("codex", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--hub", choices=["zig", "rust"], default="zig")
     args = parser.parse_args()
     root = args.output.resolve()
     root.mkdir()
@@ -128,7 +129,7 @@ if __name__ == "__main__":
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
-            verify(args.binary.resolve(), args.codex.resolve(), root, server)
+            verify(args.binary.resolve(), args.codex.resolve(), root, server, args.hub)
         finally:
             server.shutdown()
             thread.join()

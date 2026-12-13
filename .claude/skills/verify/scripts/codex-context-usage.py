@@ -167,6 +167,23 @@ def verify(binary, root, cleanup):
     first = connect("first")
     assert ring(opened(first)) == (None, None)
     assert first.call("events", session_id=SESSION)["ok"]
+    if "--automatic" in sys.argv:
+        for name in ("compact", "finish", "finish-switch"):
+            (root / name).touch()
+        for options in ({}, {"model_id": "new-model"}):
+            run = submit(first, **options)
+            terminal = first.completed(SESSION)
+            assert terminal["run_id"] == run and terminal["payload"]["stop_reason"] == "end_turn"
+        pairs = [line["envelope"]["payload"] for line in first.seen
+                 if line.get("envelope", {}).get("type", "").startswith("run.compaction.")]
+        reasons = [entry["reason"] for entry in pairs[::2]]
+        assert reasons == ["threshold", "overflow", "overflow", "threshold"], reasons
+        assert len(pairs) == 8
+        for start, end in zip(pairs[::2], pairs[1::2]):
+            assert start["compaction_id"] == end["compaction_id"] and end["outcome"] == "completed"
+        first.stop()
+        print("automatic pairs=4", reasons, "ordinary runs=2 hub exit=0")
+        return
     run_id = submit(first)
     initial = at_delta(first, "before compaction")
     assert len(initial) == 1, f"expected 1 live context update before compaction; received {len(initial)}"

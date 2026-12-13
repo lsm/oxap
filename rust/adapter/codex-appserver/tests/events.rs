@@ -473,7 +473,7 @@ fn manual_compaction_pairs_early_notifications_and_keeps_completed_history() {
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while !fake.activated() {
         assert!(std::time::Instant::now() < deadline);
-        std::thread::yield_now();
+        std::thread::sleep(Duration::from_millis(1));
     }
     fake.hold_replies_behind_barriers();
     fake.always_reply("thread/compact/start", Ok("{}"));
@@ -503,4 +503,26 @@ fn manual_compaction_pairs_early_notifications_and_keeps_completed_history() {
         seen[3].envelope_type,
         oxap_protocol::EnvelopeType::RUN_FAILED
     );
+}
+
+#[test]
+fn automatic_compactions_pair_by_item_and_leave_the_turn_running() {
+    let (fake, adapter, session) = open();
+    let (admission, mut stream) = submit(&session);
+    fake.notify("turn/started", &completed("inProgress", Value::Null));
+    fake.notify("error", r#"{"threadId":"t-1","turnId":"turn-1","willRetry":true,"error":{"codexErrorInfo":{"contextWindowExceeded":{}}}}"#);
+    for id in ["one", "two"] {
+        let item =
+            json!({"threadId":"t-1","turnId":"turn-1","item":{"type":"contextCompaction","id":id}})
+                .to_string();
+        fake.notify("item/started", &item);
+        fake.notify("item/completed", &item);
+    }
+    fake.notify("turn/completed", &completed("completed", Value::Null));
+    let seen = events(&mut stream);
+    validate(&adapter, admission, &seen);
+    assert_eq!(seen.len(), 6);
+    assert_eq!(payload(&seen[1])["reason"], "overflow");
+    assert_eq!(payload(&seen[3])["reason"], "threshold");
+    assert_eq!(payload(&seen[5])["stop_reason"], "end_turn");
 }

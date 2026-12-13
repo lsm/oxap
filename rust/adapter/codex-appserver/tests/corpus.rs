@@ -278,7 +278,7 @@ fn replay(root: &Path, entry: &Entry) {
     events.extend(drain(&mut stream, WAIT));
     assert_eq!(
         go_marshal(&serde_json::to_string(&events).unwrap()),
-        go_marshal(&expected),
+        go_marshal(&support::compact_revision(&expected)),
     );
     RunTrace {
         submitted: Some(submit),
