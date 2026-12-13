@@ -61,10 +61,14 @@ def native():
         if method == "thread/compact/start":
             if Path("omit-start").exists():
                 continue
+            if Path("late-start").exists():
+                time.sleep(31)
             notify("turn/started", turn=turn("inProgress", "turn-3"))
             item = {"id": "compact-3", "type": "contextCompaction"}
             notify("item/started", turnId="turn-3", item=item)
             notify("item/completed", turnId="turn-3", item=item)
+            if Path("late-start").exists():
+                notify("turn/completed", turn=turn("completed", "turn-3"))
         if method == "turn/interrupt":
             assert params["turnId"] == "turn-3"
             await_file(Path("finish-cancel"))
@@ -100,6 +104,8 @@ def native():
             delta("after compaction")
             await_file(Path("finish"))
             notify("turn/completed", turn=turn("completed"))
+    if Path("omit-start").exists():
+        Path("native-closed").touch()
 
 
 def await_file(path):
@@ -170,22 +176,28 @@ def verify(binary, root, cleanup):
     assert ring(opened(first)) == (None, None)
     assert first.call("events", session_id=SESSION)["ok"]
     if "--compact-timeout" in sys.argv:
+        def compact_request():
+            return first.call("submit", wait=75, session_id=SESSION, request=HUB["envelope"](
+                "session.compact.request", {"session_id": SESSION}))
+
+        (root / "late-start").touch()
+        late = compact_request()
+        assert late["ok"], (late, state(first))
+        run = late["result"]["payload"]["run_id"]
+        terminal = first.completed(SESSION)
+        assert terminal["run_id"] == run and terminal["payload"]["stop_reason"] == "compacted"
+        pair = [line["envelope"]["payload"] for line in first.seen
+                if line.get("envelope", {}).get("type", "").startswith("run.compaction.")]
+        assert len(pair) == 2 and pair[0]["reason"] == "requested" and pair[1]["outcome"] == "completed"
+        assert state(first)["status"] == "idle"
         (root / "omit-start").touch()
-        reply = first.call("submit", wait=45, session_id=SESSION, request=HUB["envelope"](
-            "session.compact.request", {"session_id": SESSION}))
-        assert not reply["ok"], reply
-        recovered = first.call("state", session_id=SESSION)
-        print("compact error", reply["error"], "state", recovered["result"]["payload"]["status"] if recovered["ok"] else recovered["error"], flush=True)
-        assert recovered["ok"], recovered
-        idle = recovered["result"]["payload"]
-        assert idle["status"] == "idle" and not idle.get("active_run_id"), idle
-        assert "deadline exceeded" in reply["error"]["message"], reply
-        (root / "compact").touch()
-        (root / "finish").touch()
-        run = submit(first)
-        assert first.completed(SESSION)["run_id"] == run
+        reply = compact_request()
+        assert not reply["ok"] and "deadline exceeded" in reply["error"]["message"], reply
+        assert state(first)["status"] == "closed"
+        await_file(root / "native-closed")
+        assert not compact_request()["ok"]
         first.stop()
-        print("compact timeouts=1 subsequent turns=1 hub exit=0")
+        print("late compact completed=1 timeouts=1 native transport closed, retry refused, hub exit=0")
         return
     if "--automatic" in sys.argv:
         for name in ("compact", "finish", "finish-switch"):
