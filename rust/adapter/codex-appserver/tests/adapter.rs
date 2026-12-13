@@ -59,10 +59,7 @@ fn the_descriptor_extends_the_recorded_revision_with_compaction() {
     .unwrap();
     let pin = oxap_harness::current("codex-app-server").unwrap();
     assert_eq!(pin.capability_revision, conversation["capability_revision"]);
-    assert_eq!(
-        descriptor.capability_revision,
-        format!("{}-compact", pin.capability_revision)
-    );
+    assert_eq!(descriptor.capability_revision, pin.rust_capability_revision);
     let wanted: serde_json::Value =
         serde_json::from_str(conversation["capabilities"].as_str().unwrap()).unwrap();
     let mut actual = serde_json::to_value(&descriptor.capabilities).unwrap();

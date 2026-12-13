@@ -330,7 +330,7 @@ impl Adapter {
             &self.config.model
         };
         let mut features = features();
-        let mut revision = format!("{}-compact", pin().capability_revision);
+        let mut revision = pin().rust_capability_revision.clone();
         if images.supports(model) {
             features.insert(FEATURE_CONTENT_IMAGE.into(), FeatureSupport {
                 level: SupportLevel::NATIVE,

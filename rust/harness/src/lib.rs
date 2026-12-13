@@ -67,6 +67,8 @@ pub struct Version {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub capability_revision: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rust_capability_revision: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub zig_capability_revision: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub admits: Vec<String>,

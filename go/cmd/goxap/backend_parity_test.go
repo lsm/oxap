@@ -87,7 +87,7 @@ type backendExchange struct {
 func codexExpectations(t *testing.T, lines []string, steer bool) []string {
 	t.Helper()
 	pin := harnesses.Current("codex-app-server")
-	revision := pin.CapabilityRevision + "-compact"
+	revision := pin.RustCapabilityRevision
 	if steer {
 		revision = pin.ZigCapabilityRevision
 	}

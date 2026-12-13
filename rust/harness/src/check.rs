@@ -118,6 +118,7 @@ fn check_harness(tree: &Path, harness: &Harness, findings: &mut Vec<Finding>) {
         }
         for revision in [
             &version.capability_revision,
+            &version.rust_capability_revision,
             &version.zig_capability_revision,
         ] {
             if revision.is_empty() {

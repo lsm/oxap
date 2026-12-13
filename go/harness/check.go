@@ -86,7 +86,7 @@ func checkHarness(tree fs.FS, harness Harness) []Finding {
 			findings = append(findings, Finding{Harness: harness.ID, Version: version.Label, Code: CodeDuplicateLabel, Detail: "the label keys more than one version"})
 		}
 		labels[version.Label] = true
-		for _, revision := range []string{version.CapabilityRevision, version.ZigCapabilityRevision} {
+		for _, revision := range []string{version.CapabilityRevision, version.RustCapabilityRevision, version.ZigCapabilityRevision} {
 			if revision == "" {
 				continue
 			}

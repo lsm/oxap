@@ -103,6 +103,10 @@ so this adapter leaves the marker absent.
 
 ## Compaction in Zig and Rust
 
+The catalog records Rust’s compact support under `rust_capability_revision`.
+Zig’s `zig_capability_revision` also covers steering. The recorded Go corpus
+keeps its original `capability_revision` without either feature.
+
 On an idle thread, `session.compact.request` calls `thread/compact/start`
 with only `threadId`. Focus requires consent to ignore it. Continuation is
 unsupported. The empty acknowledgement and the matching thread's new
