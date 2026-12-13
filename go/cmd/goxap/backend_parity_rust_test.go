@@ -61,9 +61,6 @@ func compareRustBackendExchanges(t *testing.T, dir string, goExchange, rustExcha
 
 func rustParityExpectations(t *testing.T, dir string, goExchange backendExchange) backendExchange {
 	t.Helper()
-	if filepath.Base(dir) == "codex" {
-		goExchange.envelopes = codexExpectations(t, goExchange.envelopes, false)
-	}
 	if filepath.Base(dir) != "pi-two-open-calls" {
 		return goExchange
 	}

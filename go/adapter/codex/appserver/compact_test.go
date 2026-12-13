@@ -1,0 +1,94 @@
+package appserver
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/lsm/oxap/go/adapter"
+	"github.com/lsm/oxap/go/adapter/codex/appserver/internal/native"
+	"github.com/lsm/oxap/go/protocol"
+)
+
+func TestCompactTracksTheMatchingItemThroughSettlement(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		finish   bool
+		cancel   bool
+		outcome  protocol.CompactionOutcome
+		terminal protocol.EnvelopeType
+	}{
+		{"completed", true, false, protocol.CompactionCompleted, protocol.TypeRunCompleted},
+		{"missing completion", false, false, protocol.CompactionFailed, protocol.TypeRunFailed},
+		{"cancel before replacement", false, true, protocol.CompactionCancelled, protocol.TypeRunCancelled},
+		{"cancel after replacement", true, true, protocol.CompactionCompleted, protocol.TypeRunCancelled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, s, descriptor := openFake(t)
+			defer s.Close(t.Context())
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			reply, stream, err := s.(adapter.Compactor).Compact(ctx, adapter.CompactRequest{Request: protocol.SessionCompactRequest{SessionID: "session-1", Focus: protocol.ControlValue("history"), AllowDegradedFeatures: []string{protocol.FeatureSessionCompact}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := conversationEvent(t, stream, protocol.TypeRunStarted)
+			if first.RunID != reply.RunID || first.CapabilityRevision != descriptor.CapabilityRevision {
+				t.Fatal(first)
+			}
+			var start protocol.RunCompactionStartedPayload
+			started := conversationEvent(t, stream, protocol.TypeRunCompactionStarted)
+			if err := started.DecodePayload(&start); err != nil || start.Reason != protocol.CompactionRequested {
+				t.Fatal(start, err)
+			}
+			item := native.ItemNotification{ThreadID: client.threadID, TurnID: client.turnID, Item: native.Item{Type: "contextCompaction", ID: "replace"}}
+			client.send(t, "item/started", item)
+			wrong := item
+			wrong.Item.ID = "other"
+			client.send(t, "item/completed", wrong)
+			if tc.finish {
+				client.send(t, "item/completed", item)
+			}
+			status := native.TurnCompleted
+			if tc.cancel {
+				if _, err := s.Cancel(ctx, reply.RunID); err != nil {
+					t.Fatal(err)
+				}
+				status = native.TurnInterrupted
+			}
+			client.send(t, "turn/completed", native.TurnCompletedNotification{ThreadID: client.threadID, Turn: native.Turn{ID: client.turnID, Status: status}})
+			events := drainClosed(t, stream)
+			if len(events) < 2 || events[len(events)-1].Type != tc.terminal {
+				t.Fatal(events)
+			}
+			var end protocol.RunCompactionEndedPayload
+			count := 0
+			for _, event := range events {
+				if event.Type == protocol.TypeRunCompactionEnded {
+					count++
+					if err := event.DecodePayload(&end); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if count != 1 || end.CompactionID != start.CompactionID || end.Outcome != tc.outcome || (end.Error != nil) != (tc.outcome == protocol.CompactionFailed) {
+				t.Fatal(events)
+			}
+		})
+	}
+}
+
+func TestCompactMissingTurnClosesSession(t *testing.T) {
+	client, s, _ := openFake(t)
+	client.turnID = ""
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, _, err := s.(adapter.Compactor).Compact(ctx, adapter.CompactRequest{Request: protocol.SessionCompactRequest{SessionID: "session-1"}})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if _, err := s.State(t.Context()); !errors.Is(err, adapter.ErrSessionClosed) {
+		t.Fatalf("session still usable: %v", err)
+	}
+}

@@ -21,3 +21,8 @@ The compact response must omit `model_id`, `message_ids` and `target_sequence`.
 During the held compaction, session state must report the admitted run as
 active with status `running`. Zig refuses guidance as `invalid_steer_target` with
 `no_model_turn`. Go and Rust refuse unadvertised steering as `unsupported_feature`. No native `turn/steer` may reach Codex.
+
+For automatic compaction run
+`python3 .claude/skills/verify/scripts/codex-context-usage.py "$EVIDENCE/goxap" --go --automatic`.
+Expect four paired compactions across two ordinary turns, with reasons
+threshold, overflow, overflow and threshold. Both runs finish with `end_turn`.

@@ -112,6 +112,11 @@ func (client *fakeClient) Call(ctx context.Context, method string, params, resul
 		response := result.(*native.TurnStartResponse)
 		response.Turn.ID = client.turnID
 		response.Turn.Status = native.TurnInProgress
+	case "thread/compact/start":
+		if client.turnID != "" {
+			client.notify("turn/started", json.RawMessage(`{"threadId":"other","turn":{"id":"wrong","status":"inProgress"}}`))
+			client.notify("turn/started", json.RawMessage(`{"threadId":"native-thread","turn":{"id":"native-turn","status":"inProgress"}}`))
+		}
 	case native.MethodTurnInterrupt:
 		if client.interruptGate != nil {
 			select {

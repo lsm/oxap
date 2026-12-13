@@ -101,9 +101,9 @@ usage. The notification has no effective compaction threshold. Codex can clamp
 the configured limit and can count a different portion of context against it,
 so this adapter leaves the marker absent.
 
-## Compaction in Zig and Rust
+## Compaction in Zig, Rust and Go
 
-The catalog records Rust’s compact support under `rust_capability_revision`.
+Go and Rust share the catalog’s `rust_capability_revision`.
 Zig’s `zig_capability_revision` also covers steering. The recorded Go corpus
 keeps its original `capability_revision` without either feature.
 
@@ -113,18 +113,18 @@ unsupported. The empty acknowledgement and the matching thread's new
 `turn/started` identify a requested run with no model turn for guidance.
 The matching `contextCompaction` item completes the history replacement
 even if the turn is later interrupted. A successful turn yields `compacted`.
-Zig refuses guidance as `not_steerable` once cancellation is accepted. Rust does not advertise steering.
+Zig refuses guidance as `not_steerable` once cancellation is accepted. Go and Rust do not advertise steering.
 
 Rust keeps the session reserved for up to 60 seconds after acknowledgement
-while it waits for `turn/started`. Zig applies its configured request timeout
-to the whole exchange. Both close the transport on timeout because a late
+while it waits for `turn/started`. Go bounds the whole exchange to 60 seconds.
+Zig applies its configured request timeout. All three close the transport on timeout because a late
 turn could otherwise replace history or bind to a later request.
 
 Inside an ordinary turn, each `contextCompaction` item opens and closes
 its own event pair. The item carries only its ID and type. The adapter
 reports `overflow` after a `contextWindowExceeded` error on that turn and
 otherwise infers `threshold`. The schema names the string variant and also
-permits arbitrary objects. Both adapters recognize the same tag as a top-level key
+permits arbitrary objects. All three adapters recognize the same tag as a top-level key
 in an object, covered by scripted replay. The ordinary run continues.
 
 ## MCP tool-call approval in Go

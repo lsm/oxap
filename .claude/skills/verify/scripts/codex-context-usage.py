@@ -125,6 +125,11 @@ def verify(binary, root, cleanup):
         "environment": ["HOME", "PATH"]}}}}))
     command = [str(binary), "serve", "--config", str(config)]
 
+    if "--go" in sys.argv:
+        adapters = json.loads(config.read_text())["agent"]["adapters"]
+        config.write_text(json.dumps({"adapters": adapters}))
+        command = [str(binary), "hub", "--stdio", "--config", str(config)]
+
     def connect(label):
         hub = HUB["Hub"](command, root, label)
         cleanup.callback(hub.cleanup)

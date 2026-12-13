@@ -82,8 +82,8 @@ the other way round makes this fixture fail, which is what makes it worth having
 
 **The served backend tests compare content, run order and child messages.**
 `TestBackendsMatchOxap` uses a single Go exchange per fixture and compares
-it with Zig and, when available, Rust. For Codex, Zig advertises native
-steering under its own `-steer` capability revision. The parity comparison
+it with Zig and, when available, Rust. For Codex, Go and Rust share a compaction revision.
+Zig also advertises native steering under its own revision. The parity comparison
 expects the cataloged Zig revision and native feature. It also expects Zig
 to refuse an idle steer with `invalid_steer_target` and `no_active_run`.
 The other envelope fields, run order, and native traffic are compared directly. The three-way fixtures are `acp`,
