@@ -1,0 +1,103 @@
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import runpy
+import shlex
+import threading
+
+fixture = runpy.run_path(str(Path(__file__).with_name("codex-turn-steer.py")))
+Responses = fixture["Responses"]
+HUB = fixture["HUB"]
+
+
+def verify(binary, codex, root, server):
+    home = root / "home"
+    (home / ".codex").mkdir(parents=True)
+    (home / ".codex/config.toml").write_text(f"""
+model = "gpt-5.4"
+model_provider = "local_fixture"
+[model_providers.local_fixture]
+name = "Local fixture"
+base_url = "http://127.0.0.1:{server.server_port}/v1"
+wire_api = "responses"
+""")
+    wire = root / "native-requests.jsonl"
+    native_events = root / "native-output.jsonl"
+    launcher = root / "codex"
+    launcher.write_text(f"""#!/bin/sh
+tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex.quote(str(native_events))}
+""")
+    launcher.chmod(0o700)
+    config = root / "hub.json"
+    config.write_text(json.dumps({"agent": {
+        "stdio": "multi_session", "save_sessions": False, "session_history": str(root / "sessions.jsonl"),
+        "adapters": {"codex": {
+        "type": "codex", "executable": str(launcher), "working_directory": str(root),
+        "sandbox": "read-only", "approval_policy": "never", "environment": ["HOME", "PATH"],
+    }}}}))
+    hub = HUB["Hub"]([str(binary), "serve", "--config", str(config)], root, "hub")
+
+    def compact(**fields):
+        return hub.call("submit", session_id="s1", request=HUB["envelope"](
+            "session.compact.request", {"session_id": "s1", **fields}))
+
+    try:
+        features = hub.call("capabilities", adapter="codex")["result"]["payload"]["features"]
+        assert hub.call("open", adapter="codex", request=HUB["envelope"](
+            "session.open.request", {"session_id": "s1"}))["ok"]
+        assert hub.call("events", session_id="s1")["ok"]
+        assert hub.call("submit", session_id="s1", request=HUB["envelope"](
+            "session.message.submit.request", {"session_id": "s1", "delivery": "auto",
+            "messages": [{"role": "user", "content": "Reply with ORIGINAL."}]}))["ok"]
+        assert server.sampling.wait(30)
+        busy = compact()
+        server.release.set()
+        hub.completed("s1")
+        for fields in [{"focus": "history"}, {"continue": True}]:
+            refused = compact(**fields)
+            assert refused["error"]["code"] == "unsupported_feature", refused
+        reply = compact()
+        assert reply["ok"], reply
+        assert busy["error"]["code"] == "run_active", busy
+        for feature in ["session.compact", "run.compaction"]:
+            assert features[feature]["level"] == "native"
+        run = reply["result"]["payload"]["run_id"]
+        terminal = hub.completed("s1")
+        events = [line["envelope"] for line in hub.seen if line.get("envelope", {}).get("run_id") == run]
+        events.append(terminal)
+        kinds = [event["type"] for event in events]
+        assert kinds == ["run.started", "run.compaction.started", "run.compaction.ended", "run.completed"], kinds
+        start, end = [event["payload"] for event in events[1:3]]
+        assert start["compaction_id"] == end["compaction_id"] and start["reason"] == "requested"
+        assert end["outcome"] == "completed" and terminal["payload"]["stop_reason"] == "compacted"
+        assert terminal["run_id"] == run
+        hub.stop()
+        methods = [json.loads(line).get("method") for line in wire.read_text().splitlines()]
+        assert methods.count("turn/start") == methods.count("thread/compact/start") == 1, methods
+        assert len(server.requests) == 2
+        print("turn/start=1 thread/compact/start=1 model=2", *kinds, "stop=compacted hub=0")
+    finally:
+        server.release.set()
+        hub.cleanup()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("codex", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    root = args.output.resolve()
+    root.mkdir()
+    with ThreadingHTTPServer(("127.0.0.1", 0), Responses) as server:
+        server.requests = []
+        server.sampling = threading.Event()
+        server.release = threading.Event()
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            verify(args.binary.resolve(), args.codex.resolve(), root, server)
+        finally:
+            server.shutdown()
+            thread.join()
