@@ -118,5 +118,50 @@ for (const dir of ['decisions', 'drafts']) {
 }
 const conflictLines = ['# Open conflicts', '', `Audit snapshot: \`${audit.auditCommit}\`. Each ID comes from the reviewed conflicts.md audit. These are **open conflicts**, not resolved corrections. Source documents and implementation observations are retained separately.`, '', ...audit.items.flatMap(item => [`## ${item.id}: ${item.area} {#${item.id.toLowerCase()}}`, '', '::: warning Open conflict', 'This site does not choose a side. Consult both sources before relying on this behavior.', ':::', '', `**Document claim:** ${item.claim}`, '', item.document, '', `**Implementation observation:** ${item.observation}`, '', item.implementation, ''])]
 await put('conflicts.md', conflictLines.join('\n'))
+const home = JSON.parse(await readFile(path.join(site, 'home.json'), 'utf8'))
+const byId = new Map(manifest.fixtures.map(fixture => [fixture.id, fixture]))
+const register = (await Promise.all((await readdir(path.join(root, 'drafts/validator-rules'))).filter(name => name.endsWith('.md')).map(name => readFile(path.join(root, 'drafts/validator-rules', name), 'utf8')))).join('\n').split('\n')
+async function trace(id) {
+  const fixture = byId.get(id)
+  if (!fixture) throw new Error(`home.json names fixture ${id}, which the manifest does not list`)
+  return { id, path: `fixtures/${fixture.path}`, codes: fixture.codes, envelopes: JSON.parse(await readFile(path.join(root, 'fixtures', fixture.path), 'utf8')) }
+}
+const rules = []
+for (const entry of home.rules) {
+  const fixture = await trace(entry.fixture)
+  if (fixture.codes.length !== 1) throw new Error(`home.json fixture ${entry.fixture} must expect exactly one code`)
+  const row = register.find(line => line.startsWith(`| \`${entry.rule}\` |`))
+  if (!row) throw new Error(`home.json rule ${entry.rule} is not in drafts/validator-rules`)
+  const cells = row.split(' | ')
+  if (!cells[3].includes(`\`${fixture.codes[0]}\``)) throw new Error(`rule ${entry.rule} does not report ${fixture.codes[0]}`)
+  if (entry.at !== null && !fixture.envelopes[entry.at]) throw new Error(`home.json fixture ${entry.fixture} has no envelope ${entry.at}`)
+  rules.push({ ...fixture, code: fixture.codes[0], at: entry.at, label: entry.label, rule: entry.rule, text: cells[1] })
+}
+const backends = []
+for (const backend of home.backends) {
+  if (!backend.catalog) { backends.push({ ...backend, pin: null, name: 'oxap' }); continue }
+  const catalog = JSON.parse(await readFile(path.join(root, 'harnesses', `${backend.catalog}.json`), 'utf8'))
+  const current = catalog.versions.filter(version => version.status === 'current')
+  if (current.length !== 1) throw new Error(`harnesses/${backend.catalog}.json must have exactly one current version`)
+  backends.push({ ...backend, name: catalog.name, pin: current[0].label.replace(/-oxap$/, '') })
+}
+const kinds = Object.fromEntries(['positive', 'schema-invalid', 'semantic-invalid', 'load-invalid'].map(kind => [kind, manifest.fixtures.filter(fixture => fixture.kind === kind).length]))
+const facts = {
+  revision,
+  decisions: sources.filter(source => /^decisions\/\d{4}-/.test(source)).length,
+  drafts: sources.filter(source => source.startsWith('drafts/')).length,
+  schemas: schemas.length,
+  fixtures: manifest.fixtures.length,
+  accepted: kinds.positive,
+  rejected: manifest.fixtures.length - kinds.positive,
+  providers: JSON.parse(await readFile(path.join(root, 'providers/catalog.json'), 'utf8')).providers.length,
+  conflicts: audit.items.length,
+  backends,
+  valid: await trace(home.valid),
+  rules
+}
+if (facts.valid.codes.length) throw new Error(`home.json valid fixture ${home.valid} is not a positive trace`)
+await put('home.json', JSON.stringify(facts))
+await writeFile(path.join(out, 'index.md'), (await readFile(path.join(out, 'index.md'), 'utf8')).replace(/%([a-z]+)%/g, (token, name) => typeof facts[name] === 'number' ? facts[name].toLocaleString('en-US') : token))
 await put('public/staging.json', JSON.stringify({ revision, sources, schemas, manifestEntries: manifest.fixtures.length }, null, 2))
 console.log(`Staged ${sources.length} source pages and ${schemas.length} schemas at ${revision}`)
