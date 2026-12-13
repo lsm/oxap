@@ -229,7 +229,11 @@ def verify(binary, root, cleanup):
         error = compact(delivery)["error"]
         assert error["code"] == "unsupported_feature", error
         refusals[delivery] = error["details"]["feature"]
-    run = compact("auto")["result"]["payload"]["run_id"]
+    response = compact("auto")["result"]
+    assert response["type"] == "session.compact.response"
+    payload = response["payload"]
+    assert not {"model_id", "message_ids", "target_sequence"}.intersection(payload), payload
+    run = payload["run_id"]
     cancel = HUB["envelope"]("run.cancel.request", {"session_id": SESSION, "run_id": run})
     cancelled = second.call("cancel", session_id=SESSION, request={**cancel, "run_id": run})
     assert cancelled["result"]["payload"]["status"] == "cancelling", cancelled
