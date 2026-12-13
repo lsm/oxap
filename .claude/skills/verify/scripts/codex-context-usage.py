@@ -60,6 +60,7 @@ def native():
         emit({"id": call["id"], "result": result})
         if method == "thread/compact/start":
             if Path("omit-start").exists():
+                Path("acknowledged").touch()
                 continue
             if Path("late-start").exists():
                 time.sleep(31)

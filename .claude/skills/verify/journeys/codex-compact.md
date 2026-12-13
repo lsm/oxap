@@ -28,7 +28,8 @@ Expect four paired compactions across two ordinary turns, with reasons
 threshold, overflow, overflow and threshold. Both runs finish with `end_turn`.
 
 For Go, withhold the native turn after acknowledgement and let the caller's
-deadline expire. The hub must release the session ID and close the subscription
+deadline expire, then repeat with hub shutdown before the deadline. Shutdown
+must return the pending request with a closed-session error. Both paths must release the session ID and close the subscription
 without another adapter call.
 
 ```sh

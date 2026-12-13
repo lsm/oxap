@@ -117,3 +117,32 @@ func TestInterruptCancelsToolBeforeEndingAutomaticCompaction(t *testing.T) {
 	conversationEvent(t, stream, protocol.TypeRunCompactionEnded)
 	conversationEvent(t, stream, protocol.TypeRunCancelled)
 }
+
+func TestCloseWhileWaitingForCompactTurn(t *testing.T) {
+	client, s, _ := openFake(t)
+	client.turnID = ""
+	client.compactCalled = make(chan struct{})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, _, err := s.(adapter.Compactor).Compact(ctx, adapter.CompactRequest{Request: protocol.SessionCompactRequest{SessionID: "session-1"}})
+		result <- err
+	}()
+	select {
+	case <-client.compactCalled:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := s.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-result:
+		if !errors.Is(err, adapter.ErrSessionClosed) || errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+}

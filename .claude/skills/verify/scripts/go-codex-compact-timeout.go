@@ -15,13 +15,15 @@ import (
 )
 
 func main() {
-	if err := verify(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	for _, shutdown := range []bool{false, true} {
+		if err := verify(shutdown); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	}
 }
 
-func verify() error {
+func verify(shutdown bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	dir, err := os.MkdirTemp("", "compact-")
@@ -50,14 +52,42 @@ func verify() error {
 		return err
 	}
 	defer events.Close()
-	start, stop := context.WithTimeout(ctx, time.Second)
-	defer stop()
-	_, startup := session.Compact(start, adapter.CompactRequest{Request: protocol.SessionCompactRequest{SessionID: state.SessionID}})
+	request := adapter.CompactRequest{Request: protocol.SessionCompactRequest{SessionID: state.SessionID}}
+	var startup error
+	want := context.DeadlineExceeded
+	if shutdown {
+		want = adapter.ErrSessionClosed
+		result := make(chan error, 1)
+		go func() {
+			_, err := session.Compact(ctx, request)
+			result <- err
+		}()
+		for {
+			if _, err := os.Stat(dir + "/acknowledged"); err == nil {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+		hub.CloseSessions(ctx)
+		select {
+		case startup = <-result:
+		case <-time.After(time.Second):
+			return errors.New("shutdown left compaction waiting for a turn")
+		}
+	} else {
+		start, stop := context.WithTimeout(ctx, time.Second)
+		defer stop()
+		_, startup = session.Compact(start, request)
+	}
 	_, lookup := hub.Session(state.SessionID)
 	_, subscription := events.NextWithin(time.Second)
 	fmt.Printf("startup=%v lookup=%v subscription=%v\n", startup, lookup, subscription)
-	if !errors.Is(startup, context.DeadlineExceeded) || !errors.Is(lookup, serve.ErrUnknownSession) || !errors.Is(subscription, io.EOF) {
-		return errors.New("expected a deadline, a released session ID and a closed subscription")
+	if !errors.Is(startup, want) || !errors.Is(lookup, serve.ErrUnknownSession) || !errors.Is(subscription, io.EOF) {
+		return errors.New("unexpected startup error, session lookup or subscription result")
 	}
 	return nil
 }
