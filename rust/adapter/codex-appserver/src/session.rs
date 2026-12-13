@@ -420,7 +420,9 @@ impl Shared {
                     recv(turn) -> id => id.unwrap_or_default(),
                     recv(self.client.done()) -> _ => String::new(),
                     recv(caller.cancelled()) -> _ => String::new(),
-                    default(std::time::Duration::from_secs(30)) => String::new(),
+                    default(std::time::Duration::from_secs(30)) => {
+                        return Err(crate::rpc::error(crate::rpc::Fault::DeadlineExceeded));
+                    }
                 })
             })
         })?;

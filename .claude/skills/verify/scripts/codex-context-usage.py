@@ -175,7 +175,7 @@ def verify(binary, root, cleanup):
             "session.compact.request", {"session_id": SESSION}))
         assert not reply["ok"], reply
         recovered = first.call("state", session_id=SESSION)
-        print("compact error", reply["error"], "state", recovered.get("error"), flush=True)
+        print("compact error", reply["error"], "state", recovered["result"]["payload"]["status"] if recovered["ok"] else recovered["error"], flush=True)
         assert recovered["ok"], recovered
         idle = recovered["result"]["payload"]
         assert idle["status"] == "idle" and not idle.get("active_run_id"), idle
