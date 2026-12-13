@@ -588,15 +588,20 @@ func (session *session) Close(ctx context.Context) error {
 	}
 	session.opMu.Lock()
 	defer session.opMu.Unlock()
+	return session.closeWithOpLock()
+}
+
+func (session *session) closeWithOpLock() error {
 	session.mu.Lock()
 	if session.closed {
 		session.mu.Unlock()
 		return nil
 	}
-	if session.active != nil && !session.active.terminal {
+	if run := session.active; run != nil && !run.terminal && !run.awaitingCompactTurn() {
 		session.mu.Unlock()
 		return adapter.ErrRunActive
 	}
+	session.active = nil
 	session.closed = true
 	session.state.Status = protocol.SessionClosed
 	session.state.ActiveRunID = ""
@@ -974,7 +979,7 @@ func (session *session) onStarted(value native.TurnStartedNotification) {
 	}
 	session.mu.Lock()
 	run := session.runs[session.turns[value.Turn.ID]]
-	if run == nil && session.active != nil && session.active.compactStart != nil && !session.active.started && value.Turn.Status == native.TurnInProgress {
+	if run == nil && session.active != nil && session.active.awaitingCompactTurn() && value.Turn.Status == native.TurnInProgress {
 		run = session.active
 		run.turnID = value.Turn.ID
 		session.turns[run.turnID] = run.id
@@ -1308,7 +1313,7 @@ func (session *session) failActiveSettled(code, message, settledBy string) {
 	session.mu.Lock()
 	run := session.active
 	session.mu.Unlock()
-	if run != nil && (run.compactStart == nil || run.started) {
+	if run != nil && !run.awaitingCompactTurn() {
 		session.failRunSettled(run, code, message, settledBy)
 	}
 }

@@ -62,13 +62,10 @@ func (session *session) Compact(ctx context.Context, compact adapter.CompactRequ
 		err = session.awaitCompactTurn(ctx, run)
 	}
 	if !run.started {
-		session.mu.Lock()
-		session.active = nil
-		session.closed = true
-		session.state.Status = protocol.SessionClosed
-		close(session.stop)
-		session.mu.Unlock()
-		_ = session.client.Close()
+		_ = session.closeWithOpLock()
+		if errors.Is(err, adapter.ErrSessionClosed) {
+			return response, nil, err
+		}
 		return response, nil, fmt.Errorf("start Codex compaction: %w (%w)", err, adapter.ErrSessionClosed)
 	}
 	return protocol.SessionCompactResponse{
@@ -76,6 +73,10 @@ func (session *session) Compact(ctx context.Context, compact adapter.CompactRequ
 		RequestedDelivery: protocol.DeliveryAuto, EffectiveDelivery: protocol.DeliveryStart, DeliveryResolution: "session_idle",
 		Admission: protocol.AdmissionStarted, RunID: run.id, Status: protocol.RunRunning,
 	}, stream, nil
+}
+
+func (run *runState) awaitingCompactTurn() bool {
+	return run.compactStart != nil && !run.started
 }
 
 func (session *session) awaitCompactTurn(ctx context.Context, run *runState) error {
@@ -89,6 +90,8 @@ func (session *session) awaitCompactTurn(ctx context.Context, run *runState) err
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
+	case <-session.stop:
+		return adapter.ErrSessionClosed
 	case <-session.client.Done():
 		return adapter.ErrSessionClosed
 	}

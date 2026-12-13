@@ -33,6 +33,9 @@ func TestCompactTracksTheMatchingItemThroughSettlement(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if err := s.Close(ctx); !errors.Is(err, adapter.ErrRunActive) {
+				t.Fatalf("close after admission: %v", err)
+			}
 			first := conversationEvent(t, stream, protocol.TypeRunStarted)
 			if first.RunID != reply.RunID || first.CapabilityRevision != descriptor.CapabilityRevision {
 				t.Fatal(first)
