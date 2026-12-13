@@ -504,9 +504,10 @@ pub const Reducer = struct {
         try self.call(.thread_resume, native.method_thread_resume, params);
     }
 
-    pub fn requestCompact(self: *Reducer) !void {
+    pub fn requestCompact(self: *Reducer, continue_run: bool) !void {
         if (self.closed or self.transport_closed or !self.opened) return Error.SessionClosed;
         if (self.active != null) return Error.RunActive;
+        if (continue_run) return Error.UnsupportedInput;
         var params = std.json.ObjectMap.empty;
         try self.put(&params, "threadId", str(self.thread_id));
         const index = self.runs.items.len;
@@ -2127,7 +2128,7 @@ test "a compact ack needs a matching turn and a completed compaction item" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var reducer = try opened(&arena);
-    try reducer.requestCompact();
+    try reducer.requestCompact(false);
     try testing.expectEqualStrings("{\"id\":2,\"method\":\"thread/compact/start\",\"params\":{\"threadId\":\"native-thread\"}}", lastWrite(&reducer));
     try answerCall(&reducer, "{}");
     try feed(&reducer, "{\"method\":\"turn/started\",\"params\":{\"threadId\":\"foreign\",\"turn\":{\"id\":\"other\"}}}");
@@ -2145,7 +2146,7 @@ test "early compact turn waits for acknowledgement and pairs cancellation" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var reducer = try opened(&arena);
-    try reducer.requestCompact();
+    try reducer.requestCompact(false);
     try feed(&reducer, started_frame);
     try testing.expectEqual(0, reducer.envelopes.items.len);
     try answerCall(&reducer, "{}");
@@ -2160,7 +2161,7 @@ test "refused compact discards early events and leaves the session usable" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var reducer = try opened(&arena);
-    try reducer.requestCompact();
+    try reducer.requestCompact(false);
     try feed(&reducer, started_frame);
     try failCall(&reducer);
     try testing.expect(reducer.settled.items[1] == .refused);

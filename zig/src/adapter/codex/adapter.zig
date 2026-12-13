@@ -1328,9 +1328,9 @@ pub const Session = struct {
             .steer => return refusal.unsupported("session.message.delivery.steer", contract.reason_unadvertised),
             .btw => return refusal.unsupported("session.message.delivery.btw", contract.reason_unadvertised),
         }
-        if (request.continue_run) return refusal.unsupportedField(contract.feature_session_compact, contract.reason_unsatisfiable, "continue");
         if (request.focus != null and !request.allowsDegraded(contract.feature_session_compact)) return refusal.degraded(contract.feature_session_compact);
-        self.reducer.requestCompact() catch |err| return switch (err) {
+        self.reducer.requestCompact(request.continue_run) catch |err| return switch (err) {
+            error.UnsupportedInput => refusal.unsupportedField(contract.feature_session_compact, contract.reason_unsatisfiable, "continue"),
             error.SessionClosed => error.SessionClosed,
             error.RunActive => error.RunActive,
             else => lift(err),

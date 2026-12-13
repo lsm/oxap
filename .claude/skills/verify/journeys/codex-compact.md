@@ -13,8 +13,9 @@ one ordinary turn. It uses an empty home and a loopback Responses model on
 a free port. Expect one native `turn/start`, one `thread/compact/start`, a
 matching pair of `contextCompaction` items and two model requests. The
 requested compaction events must bracket a completed outcome before the run
-stops with `compacted`. Busy, focused without consent and continuation
-requests must be refused. Expect hub and probe exit 0.
+stops with `compacted`. A busy thread returns `run_active` with or without
+`continue: true`. An idle thread refuses continuation as `unsupported_feature`
+and focus without consent as `capability_degraded`. Expect hub and probe exit 0.
 
 During the held compaction, session state must report the admitted run as
 active with status `running`. Guidance must return `invalid_steer_target` with
