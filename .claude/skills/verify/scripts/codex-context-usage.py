@@ -51,19 +51,36 @@ def native():
         elif method == "turn/start":
             turn_id = "turn-2" if params.get("model") == "new-model" else "turn-1"
             result = {"turn": turn("inProgress", turn_id)}
-        elif method == "turn/interrupt":
+        elif method in ("thread/compact/start", "turn/interrupt"):
             result = {}
         elif "id" not in call:
             continue
         else:
             raise AssertionError(method)
         emit({"id": call["id"], "result": result})
+        if method == "thread/compact/start":
+            notify("turn/started", turn=turn("inProgress", "turn-3"))
+            item = {"id": "compact-3", "type": "contextCompaction"}
+            notify("item/started", turnId="turn-3", item=item)
+            notify("item/completed", turnId="turn-3", item=item)
+        if method == "turn/interrupt":
+            assert params["turnId"] == "turn-3"
+            await_file(Path("finish-cancel"))
+            notify("turn/completed", turn=turn("interrupted", "turn-3"))
         if method == "thread/resume":
             await_file(Path("replay"))
             usage(18000, 128000, 80000)
         if method == "turn/start":
             notify("turn/started", turn=turn("inProgress", turn_id))
             if turn_id == "turn-2":
+                errors = ["contextWindowExceeded", {"contextWindowExceeded": {}},
+                          {"httpConnectionFailed": {"httpStatusCode": 503}}]
+                for index, info in enumerate(errors):
+                    notify("error", turnId=turn_id, willRetry=True,
+                           error={"codexErrorInfo": info, "message": "retry"})
+                    item = {"id": f"retry-{index}", "type": "contextCompaction"}
+                    notify("item/started", turnId=turn_id, item=item)
+                    notify("item/completed", turnId=turn_id, item=item)
                 delta("model changed", turn_id)
                 await_file(Path("finish-switch"))
                 notify("turn/completed", turn=turn("completed", turn_id))
@@ -156,6 +173,13 @@ def verify(binary, root, cleanup):
     assert ring(initial[0]["envelope"]["payload"]) == (54000 / 128000, None)
     (root / "compact").touch()
     updates = at_delta(first, "after compaction")
+    pair = [line["envelope"] for line in first.seen
+            if line.get("envelope", {}).get("type", "").startswith("run.compaction.")]
+    assert [event["type"] for event in pair] == ["run.compaction.started", "run.compaction.ended"], pair
+    assert all(event["run_id"] == run_id for event in pair)
+    start, end = [event["payload"] for event in pair]
+    assert start["reason"] == "threshold" and end["outcome"] == "completed"
+    assert start["compaction_id"] == end["compaction_id"]
     assert len(updates) == 4, f"expected 4 live context updates before run.completed; received {len(updates)}"
     assert all("sequence" not in frame for frame in updates)
     envelopes = [frame["envelope"] for frame in updates]
@@ -183,12 +207,51 @@ def verify(binary, root, cleanup):
     assert ring(state(second)) == (18000 / 128000, None)
     switched_run = submit(second, model_id="new-model")
     cleared = at_delta(second, "model changed")[-1]["envelope"]["payload"]
+    events = [line["envelope"] for line in second.seen
+              if line.get("envelope", {}).get("type", "").startswith("run.compaction.")]
+    reasons = [event["payload"]["reason"] for event in events[::2]]
+    assert reasons == ["overflow", "overflow", "threshold"], reasons
+    assert len(events) == 6 and all(event["run_id"] == switched_run for event in events)
+    for start, end in zip(events[::2], events[1::2]):
+        assert end["payload"]["compaction_id"] == start["payload"]["compaction_id"]
+        assert end["payload"]["outcome"] == "completed"
     assert cleared["active_run_id"] == switched_run and "context_usage" not in cleared, cleared
     assert ring(state(second)) == (None, None)
     (root / "finish-switch").touch()
     second.completed(SESSION)
+
+    def compact(delivery):
+        return second.call("submit", session_id=SESSION, request=HUB["envelope"](
+            "session.compact.request", {"session_id": SESSION, "delivery": delivery}))
+
+    refusals = {}
+    for delivery in ("steer", "btw"):
+        error = compact(delivery)["error"]
+        assert error["code"] == "unsupported_feature", error
+        refusals[delivery] = error["details"]["feature"]
+    response = compact("auto")["result"]
+    assert response["type"] == "session.compact.response"
+    payload = response["payload"]
+    assert not {"model_id", "message_ids", "target_sequence"}.intersection(payload), payload
+    run = payload["run_id"]
+    cancel = HUB["envelope"]("run.cancel.request", {"session_id": SESSION, "run_id": run})
+    cancelled = second.call("cancel", session_id=SESSION, request={**cancel, "run_id": run})
+    assert cancelled["result"]["payload"]["status"] == "cancelling", cancelled
+    steer = second.call("submit", session_id=SESSION, request=HUB["envelope"](
+        "session.message.submit.request", {"session_id": SESSION, "delivery": "steer",
+        "target_run_id": run, "messages": [{"role": "user", "content": "guidance"}]}))
+    assert steer["error"]["code"] == "invalid_steer_target", steer
+    (root / "finish-cancel").touch()
+    terminal = event_until(second, lambda e: e.get("type") == "run.cancelled" and e.get("run_id") == run)
+    end = event_until(second, lambda e: e.get("type") == "run.compaction.ended" and e.get("run_id") == run)
+    assert end["sequence"] < terminal["sequence"]
+    reason = steer["error"]["details"]["reason"]
+    print("delivery refusals", refusals, "steer", reason, "outcome", end["payload"]["outcome"])
+    assert refusals == {"steer": "session.message.delivery.steer", "btw": "session.message.delivery.btw"}
+    assert reason == "not_steerable"
+    assert end["payload"]["outcome"] == "completed" and "error" not in end["payload"]
     second.stop()
-    print(f"PASS: live updates={len(updates)}, restored=18000/128000, cleared after model change, threshold marker absent; "
+    print(f"PASS: retry reasons={reasons}, live updates={len(updates)}, restored=18000/128000, cleared after model change, threshold marker absent; "
           f"hub exits={first.process.returncode},{second.process.returncode}")
 
 

@@ -56,7 +56,7 @@ func TestBackendsMatchOxap(t *testing.T) {
 			}
 			zigExpected := goExchange
 			if filepath.Base(dir) == "codex" {
-				zigExpected.envelopes = codexSteerExpectations(t, goExchange.envelopes)
+				zigExpected.envelopes = codexZigExpectations(t, goExchange.envelopes)
 			}
 			zigExchange := exchangeWithChild(t, dir, backend, scenario, oxap, true)
 			if backend == "memory" {
@@ -84,7 +84,7 @@ type backendExchange struct {
 	child     string
 }
 
-func codexSteerExpectations(t *testing.T, lines []string) []string {
+func codexZigExpectations(t *testing.T, lines []string) []string {
 	t.Helper()
 	pin := harnesses.Current("codex-app-server")
 	expected := make([]string, 0, len(lines))
@@ -102,6 +102,8 @@ func codexSteerExpectations(t *testing.T, lines []string) []string {
 			if !ok {
 				t.Fatalf("Codex capabilities response has no feature map: %s", line)
 			}
+			features["session.compact"] = map[string]any{"level": "degraded", "reason": "thread/compact/start takes only a thread id. Focus requires consent to ignore it and continue is unsupported."}
+			features["run.compaction"] = map[string]any{"level": "native", "reason": "requested and automatic context compactions"}
 			features["session.message.delivery.steer"] = map[string]any{"level": "native"}
 		}
 		if frame["in_reply_to"] == "r2" {
