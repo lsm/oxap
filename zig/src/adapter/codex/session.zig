@@ -172,6 +172,8 @@ const Run = struct {
     message_ids: []const []const u8,
     turn_id: []const u8 = "",
     compact: Compact = .none,
+    automatic: ?struct { item: []const u8, id: []const u8 } = null,
+    overflow: bool = false,
     admitted: bool = false,
     status: []const u8 = "queued",
     next_sequence: u64 = 1,
@@ -508,9 +510,11 @@ pub const Reducer = struct {
         var params = std.json.ObjectMap.empty;
         try self.put(&params, "threadId", str(self.thread_id));
         const index = self.runs.items.len;
+        const run_id = try self.nextID("run");
+        const message_id = try self.nextID("message");
         const run = Run{
-            .id = try self.nextID("run"),
-            .message_id = try self.nextID("message"),
+            .id = run_id,
+            .message_id = message_id,
             .model = self.state.current_model_id,
             .message_ids = &.{},
             .compact = .pending,
@@ -918,7 +922,6 @@ pub const Reducer = struct {
             },
             .compact => |index| {
                 if (result != .object) return self.callFailed(what, undecodable(what));
-                // The empty ack has no turn id. Wait for turn/started before admitting.
                 self.runs.items[index].compact = .acknowledged;
                 try self.replayEarly();
             },
@@ -1099,12 +1102,10 @@ pub const Reducer = struct {
         const run = &self.runs.items[index];
         if (run.terminal) return;
         if (terminal) {
-            if (run.compact == .started or run.compact == .completed) {
-                var end = try self.runPayload(index);
-                try self.put(&end, "compaction_id", str(run.id));
-                try self.put(&end, "outcome", str(terminalStatus(kind)));
-                if (payload.get("error")) |failure| try self.put(&end, "error", failure);
-                try self.emitWithExtensions(index, "run.compaction.ended", end, "", false, null);
+            if (run.automatic) |current| {
+                try self.endCompaction(index, current.id, terminalStatus(kind), payload.get("error"));
+            } else if (run.compact == .started or run.compact == .completed) {
+                try self.endCompaction(index, run.id, terminalStatus(kind), payload.get("error"));
             }
             while (run.steers.items.len != 0 and run.steers.items[0].admitted) {
                 try self.settleSteer(index, 0, false);
@@ -1168,6 +1169,13 @@ pub const Reducer = struct {
 
     fn handleNotification(self: *Reducer, message: rpc.Message) !void {
         const method = message.method;
+        if (std.mem.eql(u8, method, "error")) {
+            const params = message.params orelse return;
+            if (!std.mem.eql(u8, native.text(params, &.{ "error", "codexErrorInfo" }), "contextWindowExceeded")) return;
+            const index = self.runFor(native.text(params, &.{"threadId"}), native.text(params, &.{"turnId"})) orelse return;
+            self.runs.items[index].overflow = true;
+            return;
+        }
         if (std.mem.eql(u8, method, native.method_turn_started)) {
             if (!native.decodesPresent(message.params, native.turn_started_notification)) return self.failActive("invalid_native_event", "invalid turn/started payload");
             return self.onStarted(message.params.?);
@@ -1277,10 +1285,7 @@ pub const Reducer = struct {
         try self.emit(index, "run.started", payload, "", false);
         if (run.compact == .acknowledged) {
             run.compact = .{ .started = "" };
-            var start = try self.runPayload(index);
-            try self.put(&start, "compaction_id", str(run.id));
-            try self.put(&start, "reason", str("requested"));
-            try self.emit(index, "run.compaction.started", start, "", false);
+            try self.startCompaction(index, run.id, "requested");
         }
     }
 
@@ -1374,14 +1379,47 @@ pub const Reducer = struct {
         try self.emitWithExtensions(index, kind, payload, item.tool_call_id, false, if (extensions.count() > 0) extensions else null);
     }
 
+    fn startCompaction(self: *Reducer, index: usize, id: []const u8, reason: []const u8) !void {
+        var start = try self.runPayload(index);
+        try self.put(&start, "compaction_id", str(id));
+        try self.put(&start, "reason", str(reason));
+        try self.emit(index, "run.compaction.started", start, "", false);
+    }
+
+    fn endCompaction(self: *Reducer, index: usize, id: []const u8, outcome: []const u8, failure: ?std.json.Value) std.mem.Allocator.Error!void {
+        var end = try self.runPayload(index);
+        try self.put(&end, "compaction_id", str(id));
+        try self.put(&end, "outcome", str(outcome));
+        if (failure) |value| try self.put(&end, "error", value);
+        try self.emit(index, "run.compaction.ended", end, "", false);
+    }
+
+    fn onCompaction(self: *Reducer, index: usize, started: bool, item: []const u8) !void {
+        const run = &self.runs.items[index];
+        if (run.compact != .none) {
+            run.compact = run.compact.observeItem(started, item);
+            return;
+        }
+        if (item.len == 0) return;
+        if (run.automatic) |current| {
+            if (started or !std.mem.eql(u8, current.item, item)) return;
+            try self.endCompaction(index, current.id, "completed", null);
+            run.automatic = null;
+        } else if (started) {
+            const id = try self.nextID("compaction");
+            run.automatic = .{ .id = id, .item = item };
+            try self.startCompaction(index, id, if (run.overflow) "overflow" else "threshold");
+            run.overflow = false;
+        }
+    }
+
     fn onItem(self: *Reducer, started: bool, params: std.json.Value) !void {
         const index = self.runFor(native.text(params, &.{"threadId"}), native.text(params, &.{"turnId"})) orelse return;
         const run = self.runs.items[index];
         if (!run.started or run.terminal) return;
         const kind = native.text(params, &.{ "item", "type" });
         if (std.mem.eql(u8, kind, "contextCompaction")) {
-            self.runs.items[index].compact = run.compact.observeItem(started, native.text(params, &.{ "item", "id" }));
-            return;
+            return self.onCompaction(index, started, native.text(params, &.{ "item", "id" }));
         }
         if (!started and std.mem.eql(u8, kind, "userMessage")) {
             const client_id = native.text(params, &.{ "item", "clientId" });
@@ -1476,7 +1514,7 @@ pub const Reducer = struct {
         try self.closePendingActions(index, status);
         var payload = try self.runPayload(index);
         if (std.mem.eql(u8, status, native.turn_completed)) {
-            if (run.compact == .started) return self.failRun(index, "incomplete_compaction", "Codex did not complete the requested compaction item", "");
+            if (run.compact == .started or run.automatic != null) return self.failRun(index, "incomplete_compaction", "Codex did not complete the compaction item", "");
             var result: ?std.json.Value = null;
             if (run.output_schema) |schema| {
                 switch (try structuredResult(self.allocator(), schema, run.final_text)) {
@@ -1917,9 +1955,8 @@ const tool_families = "only pinned command, file-change, and MCP item families a
 
 pub const skill_selection_reason = "Reattaches the thread with skill filters. Earlier skill instructions stay in history. A first run's choice must ride the open message.";
 
-// Live capabilities extend the recorded replay descriptor.
 pub const compact_features = [_]Feature{
-    .{ .name = "run.compaction", .level = "native", .reason = "requested compactions on idle threads" },
+    .{ .name = "run.compaction", .level = "native", .reason = "requested and automatic context compactions" },
     .{ .name = "session.compact", .level = "degraded", .reason = "thread/compact/start takes only a thread id. Focus requires consent to ignore it and continue is unsupported." },
 };
 

@@ -101,6 +101,19 @@ usage. The notification has no effective compaction threshold. Codex can clamp
 the configured limit and can count a different portion of context against it,
 so this adapter leaves the marker absent.
 
+## Compaction in Zig
+
+On an idle thread, `session.compact.request` calls `thread/compact/start`
+with only `threadId`. Focus requires consent to ignore it. Continuation is
+unsupported. The empty acknowledgement and the matching thread's new
+`turn/started` identify a requested run with no model turn for guidance.
+A completed `contextCompaction` item and successful turn yield `compacted`.
+
+Inside an ordinary turn, each `contextCompaction` item opens and closes
+its own event pair. The item carries only its ID and type. The adapter
+reports `overflow` after a `contextWindowExceeded` error on that turn and
+otherwise infers `threshold`. The ordinary run continues.
+
 ## MCP tool-call approval in Go
 
 The Go adapter maps Codex's `mcpServer/elicitation/request` for an MCP tool

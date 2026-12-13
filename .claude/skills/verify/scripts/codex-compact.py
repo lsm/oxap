@@ -7,12 +7,13 @@ import shlex
 import threading
 
 fixture = runpy.run_path(str(Path(__file__).with_name("codex-turn-steer.py")))
+
+
 class Responses(fixture["Responses"]):
     def do_POST(self):
         if self.server.requests:
             assert self.server.finish.wait(40)
         super().do_POST()
-
 
 
 HUB = fixture["HUB"]
@@ -94,7 +95,7 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
         assert [event["method"] for event in items] == ["item/started", "item/completed"]
         assert items[0]["params"]["item"]["id"] == items[1]["params"]["item"]["id"]
         assert len(server.requests) == 2
-        print("turn/start=1 thread/compact/start=1 model=2", *kinds, "stop=compacted hub=0")
+        print("turn/start=1 thread/compact/start=1 model=2 turn/steer=0", *kinds, "stop=compacted hub=0")
     finally:
         server.release.set()
         server.finish.set()

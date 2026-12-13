@@ -1319,6 +1319,7 @@ pub const Session = struct {
             self.reducer.active orelse return invalidSteer(refusal, "no_active_run");
         const run = self.reducer.runs.items[index];
         if (run.terminal) return invalidSteer(refusal, "terminal");
+        if (run.compact != .none) return invalidSteer(refusal, "no_model_turn");
         if (!run.started) return invalidSteer(refusal, if (target != null) "queued" else "no_active_run");
         if (run.cancel_in_flight or run.cancel_pending) return invalidSteer(refusal, "not_steerable");
         return index;

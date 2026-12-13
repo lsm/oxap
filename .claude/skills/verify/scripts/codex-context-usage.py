@@ -64,6 +64,11 @@ def native():
         if method == "turn/start":
             notify("turn/started", turn=turn("inProgress", turn_id))
             if turn_id == "turn-2":
+                notify("error", turnId=turn_id, willRetry=True,
+                       error={"codexErrorInfo": "contextWindowExceeded", "message": "context limit"})
+                item = {"id": "compact-2", "type": "contextCompaction"}
+                notify("item/started", turnId=turn_id, item=item)
+                notify("item/completed", turnId=turn_id, item=item)
                 delta("model changed", turn_id)
                 await_file(Path("finish-switch"))
                 notify("turn/completed", turn=turn("completed", turn_id))
@@ -190,12 +195,17 @@ def verify(binary, root, cleanup):
     assert ring(state(second)) == (18000 / 128000, None)
     switched_run = submit(second, model_id="new-model")
     cleared = at_delta(second, "model changed")[-1]["envelope"]["payload"]
+    overflow = event_until(second, lambda event: event.get("type") == "run.compaction.started")
+    assert overflow["run_id"] == switched_run and overflow["payload"]["reason"] == "overflow"
+    ended = event_until(second, lambda event: event.get("type") == "run.compaction.ended")
+    assert ended["payload"]["compaction_id"] == overflow["payload"]["compaction_id"]
+    assert ended["payload"]["outcome"] == "completed"
     assert cleared["active_run_id"] == switched_run and "context_usage" not in cleared, cleared
     assert ring(state(second)) == (None, None)
     (root / "finish-switch").touch()
     second.completed(SESSION)
     second.stop()
-    print(f"PASS: live updates={len(updates)}, restored=18000/128000, cleared after model change, threshold marker absent; "
+    print(f"PASS: threshold and overflow pairs, live updates={len(updates)}, restored=18000/128000, cleared after model change, threshold marker absent; "
           f"hub exits={first.process.returncode},{second.process.returncode}")
 
 
