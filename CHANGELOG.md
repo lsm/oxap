@@ -86,18 +86,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **zig: Pin Google provider retry and stream behavior** ([#2412](https://github.com/lsm/oxap/pull/2412)): This adds a loopback regression test for the production Google provider before splitting its stages.
 - **rust: Settle Anthropic streams from a typed outcome** ([#2411](https://github.com/lsm/oxap/pull/2411)): This refactor gives the Rust Anthropic stream one terminal publisher.
 - **Go provider: Share the SSE read loop and terminal outcome** ([#2410](https://github.com/lsm/oxap/pull/2410)): OpenAI-compatible and Anthropic Go streams now share one SSE reader and one terminal outcome path.
-- **docs: import Zig, Rust, and Go style guides** ([#2409](https://github.com/lsm/oxap/pull/2409)): Agents working on Zig, Rust, or Go can now read the SuperPipe style guides from an offline OXAP checkout.
-- **zig: Settle Ollama streams in the worker** ([#2407](https://github.com/lsm/oxap/pull/2407)): Agent: gpt-6.2-sol (effort: medium) via Codex
-- **zig: Extract Ollama request retries** ([#2406](https://github.com/lsm/oxap/pull/2406)): Agent: gpt-6.2-sol (effort: medium) via Codex
-- **zig: Isolate Ollama request targets** ([#2405](https://github.com/lsm/oxap/pull/2405)): Agent: gpt-6.2-sol (effort: medium) via Codex
-- **zig: Pin Ollama NDJSON stream behavior** ([#2404](https://github.com/lsm/oxap/pull/2404)): Agent: gpt-6.2-sol (effort: medium) via Codex
-- **zig: Settle OpenAI Responses streams in the worker** ([#2403](https://github.com/lsm/oxap/pull/2403)): Agent: gpt-6.2-sol (effort: medium) via Codex
-- **zig: Extract OpenAI Responses request retries** ([#2402](https://github.com/lsm/oxap/pull/2402)): Agent: gpt-6.2-sol (effort: medium) via Codex
-- **zig: Isolate OpenAI Responses request targets** ([#2401](https://github.com/lsm/oxap/pull/2401)): Agent: gpt-6.2-sol (effort: medium) via Codex
-- **zig: Settle OpenAI Completions streams in the worker** ([#2400](https://github.com/lsm/oxap/pull/2400)): Agent: gpt-6.2-sol (effort: medium) via Codex
-- **zig: Extract OpenAI Completions request retries** ([#2399](https://github.com/lsm/oxap/pull/2399)): Agent: gpt-6.2-sol (effort: medium) via Codex
-- **zig: Isolate OpenAI Completions request targets** ([#2398](https://github.com/lsm/oxap/pull/2398)): Agent: gpt-6.2-sol (effort: medium) via Codex
-- **zig: Pin OpenAI provider stream behavior** ([#2397](https://github.com/lsm/oxap/pull/2397)): Agent: gpt-6.2-sol (effort: medium) via Codex
+- **docs: import Zig, Rust, and Go style guides** ([#2409](https://github.com/lsm/oxap/pull/2409)): Contributors can read the Zig, Rust and Go style guides offline in the repository.
+- **zig: Settle Ollama streams in the worker** ([#2407](https://github.com/lsm/oxap/pull/2407)): The Ollama worker releases request state before finishing a stream and frees partial replies on interruption.
+- **zig: Extract Ollama request retries** ([#2406](https://github.com/lsm/oxap/pull/2406)): Ollama handles retry delays and HTTP errors together while preserving cancellation messages.
+- **zig: Isolate Ollama request targets** ([#2405](https://github.com/lsm/oxap/pull/2405)): Ollama builds the URL and headers once and reuses them across retries.
+- **zig: Pin Ollama NDJSON stream behavior** ([#2404](https://github.com/lsm/oxap/pull/2404)): New tests check that Ollama reports the same tool IDs, usage and stop reason with or without a final newline.
+- **zig: Settle OpenAI Responses streams in the worker** ([#2403](https://github.com/lsm/oxap/pull/2403)): The Responses worker handles stream completion and errors in one place and releases tool IDs once copied.
+- **zig: Extract OpenAI Responses request retries** ([#2402](https://github.com/lsm/oxap/pull/2402)): Responses records failed HTTP attempts separately and retries the same request body after a rate limit.
+- **zig: Isolate OpenAI Responses request targets** ([#2401](https://github.com/lsm/oxap/pull/2401)): The Responses request builder prepares the URL, authorization and session headers together.
+- **zig: Settle OpenAI Completions streams in the worker** ([#2400](https://github.com/lsm/oxap/pull/2400)): The Completions worker releases the HTTP request and finishes each stream once, including when a reply is incomplete.
+- **zig: Extract OpenAI Completions request retries** ([#2399](https://github.com/lsm/oxap/pull/2399)): After a rate limit, Completions retries the same request body and emits a single start event.
+- **zig: Isolate OpenAI Completions request targets** ([#2398](https://github.com/lsm/oxap/pull/2398)): The Completions request builder selects the URL, headers and user agent before sending the request.
+- **zig: Pin OpenAI provider stream behavior** ([#2397](https://github.com/lsm/oxap/pull/2397)): New tests cover partial replies, stream errors, tool ordering and usage costs across both OpenAI APIs.
 - **zig: Settle Anthropic streams in the worker** ([#2396](https://github.com/lsm/oxap/pull/2396)): Give the Anthropic worker one place to complete the stream and release its context and request.
 - **zig: Isolate Anthropic stream reading** ([#2395](https://github.com/lsm/oxap/pull/2395)): Hand the successful response reader to a dedicated stream stage.
 - **zig: Extract Anthropic request retries** ([#2394](https://github.com/lsm/oxap/pull/2394)): Give the Anthropic worker a single HTTP send and retry stage.
