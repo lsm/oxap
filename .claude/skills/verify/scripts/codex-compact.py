@@ -60,6 +60,7 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
             "messages": [{"role": "user", "content": "Reply with ORIGINAL."}]}))["ok"]
         assert server.sampling.wait(30)
         busy = compact()
+        busy_continue = compact(**{"continue": True})
         server.release.set()
         hub.completed("s1")
         for fields, code in [({"focus": "history"}, "capability_degraded"), ({"continue": True}, "unsupported_feature")]:
@@ -68,6 +69,7 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
         reply = compact()
         assert reply["ok"], reply
         assert busy["error"]["code"] == "run_active", busy
+        assert busy_continue["error"]["code"] == "run_active", busy_continue
         assert features["session.compact"]["level"] == "degraded"
         assert features["run.compaction"]["level"] == "native"
         run = reply["result"]["payload"]["run_id"]
@@ -97,7 +99,7 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
         assert [event["method"] for event in items] == ["item/started", "item/completed"]
         assert items[0]["params"]["item"]["id"] == items[1]["params"]["item"]["id"]
         assert len(server.requests) == 2
-        print("turn/start=1 thread/compact/start=1 model=2 turn/steer=0", *kinds, "stop=compacted hub=0")
+        print("busy_continue=run_active turn/start=1 thread/compact/start=1 model=2 turn/steer=0", *kinds, "stop=compacted hub=0")
     finally:
         server.release.set()
         server.finish.set()
