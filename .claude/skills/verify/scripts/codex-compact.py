@@ -71,6 +71,8 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
         assert features["session.compact"]["level"] == "degraded"
         assert features["run.compaction"]["level"] == "native"
         run = reply["result"]["payload"]["run_id"]
+        state = hub.call("state", session_id="s1")["result"]["payload"]
+        assert state["status"] == "running" and state.get("active_run_id") == run, state
         steer = hub.call("submit", session_id="s1", request=HUB["envelope"](
             "session.message.submit.request", {"session_id": "s1", "delivery": "steer",
             "target_run_id": run, "messages": [{"role": "user", "content": "guidance"}]}))
