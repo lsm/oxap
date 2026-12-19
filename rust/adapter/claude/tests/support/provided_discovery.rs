@@ -1,7 +1,6 @@
 use std::{fs, path::Path};
 
 use futures::executor::block_on;
-use oxap_adapter::CONTROL_UNADVERTISED;
 use oxap_protocol::{ToolDefinition, ToolsListRequest, FEATURE_TOOLS_PROVIDE};
 use serde_json::{json, value::to_raw_value, Value};
 
@@ -65,7 +64,7 @@ fn provided_discovery_exchanges_discovery_before_open_and_lists_native_echoes() 
         } else {
             vec![echo.clone(), supplied_look]
         };
-        let session = block_on(adapter.open_staged(request(tools)))
+        let session = block_on(adapter.open(request(tools)))
             .unwrap_or_else(|err| panic!("{mode} open failed: {err}"));
         assert!(dir.join("discovered").is_file(), "{mode} discovery");
         let list = block_on(session.tool_lister().unwrap().tools(ToolsListRequest {
@@ -117,7 +116,6 @@ fn provided_discovery_refuses_unsatisfiable_definitions_before_spawn() {
             "mcp__oxap__echo".to_owned(),
             "",
         ),
-        (vec![tool("Bash")], "Bash".to_owned(), ""),
         (vec![tool("hello world")], "hello world".to_owned(), ""),
         (vec![tool(&"x".repeat(55))], "x".repeat(55), ""),
         (vec![dialect], "echo".to_owned(), ""),
@@ -130,7 +128,7 @@ fn provided_discovery_refuses_unsatisfiable_definitions_before_spawn() {
         ),
     ];
     for (tools, name, source) in cases {
-        let result = block_on(adapter.open_staged(request(tools)));
+        let result = block_on(adapter.open(request(tools)));
         assert!(
             matches!(
                 result.err(),
@@ -143,27 +141,43 @@ fn provided_discovery_refuses_unsatisfiable_definitions_before_spawn() {
             "wrong refusal for {name}"
         );
     }
-    println!("PASS 12 unsatisfiable declarations refused before spawn");
+    println!("PASS 11 unsatisfiable declarations refused before spawn");
 }
 
 #[test]
-fn provided_discovery_public_open_still_requires_the_capability() {
+fn provided_discovery_is_advertised_with_the_limits_an_open_enforces() {
     let adapter = Adapter::new(Config {
         tools: ToolPosture::Unrestricted,
         ..Default::default()
     })
     .unwrap();
-    assert!(!adapter
+    let support = adapter
         .describe()
         .capabilities
         .features
-        .contains_key(FEATURE_TOOLS_PROVIDE));
-    assert!(matches!(
-        block_on(adapter.open(request(vec![tool("echo")]))).err(),
-        Some(Error::UnsupportedControl(refusal))
-            if refusal.feature == FEATURE_TOOLS_PROVIDE && refusal.reason == CONTROL_UNADVERTISED
-    ));
-    println!("PASS public session open rejects provision while provisioning is staged");
+        .remove(FEATURE_TOOLS_PROVIDE)
+        .unwrap();
+    assert_eq!(support.level.as_str(), "native");
+    let limits: BTreeMap<_, _> = support
+        .limits
+        .iter()
+        .map(|(key, limit)| (key.as_str(), limit.get()))
+        .collect();
+    assert_eq!(
+        limits,
+        BTreeMap::from([
+            ("max_tools", "64"),
+            ("name_pattern", concat!(
+                "\"^(?:[a-ln-zA-Z0-9_-][a-zA-Z0-9_-]{0,52}|m(?:[abd-zA-Z0-9_-][a-zA-Z0-9_-]{0,51})?|",
+                "mc(?:[a-oq-zA-Z0-9_-][a-zA-Z0-9_-]{0,50})?|mcp(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,49})?|",
+                "mcp_(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,48})?)$\"",
+            )),
+            (
+                "schema_dialect",
+                r#""https://json-schema.org/draft/2020-12/schema""#
+            ),
+        ])
+    );
 }
 
 #[test]
@@ -197,7 +211,7 @@ fn provided_lifecycle_projects_and_cancels_only_permitted_calls() {
         provision.execution_owner = "operator".into();
         let mut open = request(vec![provision]);
         open.participant.id = "operator".into();
-        let session = block_on(adapter.open_staged(open.clone())).expect(mode);
+        let session = block_on(adapter.open(open.clone())).expect(mode);
         let submit = MessageSubmitRequest {
             session_id: open.session_id.clone(),
             delivery: RequestedDeliveryMode::AUTO,
@@ -331,7 +345,7 @@ fn provided_resolution_exchanges_results_in_both_orders_and_cancels_held_calls()
             ..Default::default()
         })
         .unwrap();
-        let session = block_on(adapter.open_staged(request(vec![tool("echo")]))).expect(mode);
+        let session = block_on(adapter.open(request(vec![tool("echo")]))).expect(mode);
         let (_, mut stream) = block_on(session.submit(SubmitRequest {
             request: MessageSubmitRequest {
                 session_id: "session".into(),

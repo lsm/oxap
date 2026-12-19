@@ -38,7 +38,7 @@ Paths are relative to the repository root, and every line number is at
 | 5 | Admission receipts, stable run and submission identity | partial: stable within a process, not across a restart | no for the receipt; yes for identity across a restart |
 | 6 | Negotiated capabilities, `capabilities.updated` | implemented for what can change: request and response served; under `serve` the oxap catalog never moves, so there is nothing to announce | no |
 | 7 | queue, steer and btw delivery | partial: queue and steer implemented, btw specified and refused | no (btw needs its unit decided) |
-| 8 | Control-layer-provided tools (`action.tools.provide`) | implemented on oxap's own loop only | no |
+| 8 | Control-layer-provided tools (`action.tools.provide`) | implemented on oxap's own loop and Claude Code | no |
 | 9 | `session.list` | implemented | no |
 | 10 | Endpoint and participant identity | partial: endpoint identity implemented, the hub is one participant | yes, for more than one participant |
 | 11 | Multi-connection session ownership | missing | yes |
@@ -228,10 +228,14 @@ open) and `:139` (a call is an interaction).
 
 **Implementation.** oxap's own loop: native, up to 64 tools
 (`zig/src/adapter/oxap/adapter.zig:54`). The hub routes the resolution to the
-session (`zig/src/hub/hub.zig:1197`). No harness adapter advertises it, so every one
-refuses a provided tool at open, as Decision 0011 requires.
+session (`zig/src/hub/hub.zig:1197`). Claude Code: native, up to 64 tools with names of at
+most 53 characters outside the `mcp__` namespace, served as an SDK MCP server over the
+control channel; one named like a built-in tool turns that built-in off. No other harness
+adapter advertises it, so each of those refuses a provided tool at open, as Decision 0011
+requires.
 
-**Status.** Implemented on oxap's own loop, which is where HyperNeo needs it.
+**Status.** Implemented on oxap's own loop, which is where HyperNeo needs it, and on
+Claude Code.
 
 **Spec revision.** No.
 
@@ -334,7 +338,7 @@ Levels are the adapter's own feature table. "Model switch" is
 | ACP (Devin) | `zig/src/adapter/acp/adapter.zig:160` | reopen native (`:103`); native list and read | degraded, observed only (`:116`) | native (`:119`) | in review (#1163); models list degraded (`:105`) | model switch (#1163); permissions answered at cancel (#1168) | P1 |
 | Pi | `zig/src/adapter/pi/adapter.zig:131` | reopen native (`:69`); native list and read | degraded (`:52`) | unavailable (`:51`) | none | permissions, model switch, models list | P2 |
 | DeepSeek's own harness | `zig/src/adapter/deepseek/adapter.zig:106` | native reopen through `session/resume` | degraded (`:19`) | unavailable (`:18`) | none | cancel (`:23`), permissions, model switch | P3 (oxap's loop is the default for DeepSeek) |
-| Claude Code / Agent SDK | `zig/src/adapter/claude/adapter.zig:162` | reopen native (`:27`); native list and read | degraded (`:43`) | native (`:46`) | none | model switch | P3 (HyperNeo keeps Claude on the Agent SDK, outside OXAP) |
+| Claude Code / Agent SDK | `zig/src/adapter/claude/adapter.zig:162` | reopen native (`:27`); native list and read | degraded (`:43`), plus `action.tools.provide` | native (`:46`) | none | model switch | P3 (HyperNeo keeps Claude on the Agent SDK, outside OXAP) |
 
 ## HyperNeo's plan against this inventory
 
@@ -348,7 +352,7 @@ From the dependency analysis of HyperNeo's `docs/architecture/oap-backend-plan.m
 - **Blocked:** PR 10 and PR 12's restart recovery, on rows 1 and 2 for oxap's
   own loop. A seeded reopen (a new session plus a summary) still works.
 - **Degraded by harness choice:** PR 9's provided tools reach only sessions
-  on oxap's own loop, because no Codex, OpenCode or Copilot adapter advertises
+  on oxap's own loop and Claude Code, because no Codex, OpenCode or Copilot adapter advertises
   `action.tools.provide`. Copilot is not a served backend yet.
 
 What a control layer has to assume today, which the spec should state:

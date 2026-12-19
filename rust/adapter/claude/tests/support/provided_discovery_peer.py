@@ -20,6 +20,7 @@ if mode == "allow":
     assert args[args.index("--tools") + 1] == "Read"
     expected_args.insert(0, "Read")
 if expected_args:
+    expected_args += ["--disallowedTools", "echo", "look"]
     assert args[args.index("--allowedTools") + 1:binding_at] == expected_args, args
 else:
     assert "--allowedTools" not in args, args

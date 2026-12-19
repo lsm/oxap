@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, HashSet};
 use oxap_adapter::{Error, UnsupportedControl, CONTROL_UNSATISFIABLE};
 use oxap_protocol::{
     FeatureSupport, ParticipantId, SessionId, SupportLevel, ToolDefinition, ToolSourceDescriptor,
-    ToolsListResponse, FEATURE_TOOLS_PROVIDE, TOOL_SOURCE_MCP, TOOL_SOURCE_NATIVE,
-    TOOL_SOURCE_PROCESS,
+    ToolsListResponse, FEATURE_TOOLS_PROVIDE, LIMIT_MAX_TOOLS, LIMIT_NAME_PATTERN,
+    LIMIT_SCHEMA_DIALECT, TOOL_SOURCE_MCP, TOOL_SOURCE_NATIVE, TOOL_SOURCE_PROCESS,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -43,6 +43,9 @@ impl Catalog {
     }
 
     pub(crate) fn attribution_for(&self, name: &str) -> &str {
+        if self.provided_tool(name).is_some() {
+            return NATIVE_SOURCE;
+        }
         self.attribution.get(name).map_or("", String::as_str)
     }
 
@@ -89,15 +92,10 @@ impl Catalog {
             .collect();
         for tool in &self.provided {
             let qualified = format!("{SDK_PREFIX}{}", tool.name);
-            let Some(echo) = tools.iter().position(|entry| entry.name == qualified) else {
-                continue;
-            };
-            let bare = tools.iter().position(|entry| entry.name == tool.name);
-            let first = bare.map_or(echo, |bare| bare.min(echo));
-            tools[first] = tool.clone();
-            if let Some(bare) = bare {
-                tools.remove(bare.max(echo));
-            }
+            let named = |entry: &ToolDefinition| entry.name == qualified || entry.name == tool.name;
+            let at = tools.iter().position(named).unwrap_or(tools.len());
+            tools.retain(|entry| !named(entry));
+            tools.insert(at, tool.clone());
         }
         if !self.served {
             let native_tools = tools.iter().filter(|tool| tool.source == NATIVE_SOURCE);
@@ -125,10 +123,11 @@ impl Catalog {
                 ..current.clone()
             };
         }
+        let tools = session_id.as_ref().map(|_| self.provided.clone());
         ToolsListResponse {
             session_id,
             sources: vec![native_source()],
-            ..ToolsListResponse::default()
+            tools: tools.unwrap_or_default(),
         }
     }
 }
@@ -155,14 +154,22 @@ pub(crate) const SDK_PREFIX: &str = "mcp__oxap__";
 const MAX_TOOLS: usize = 64;
 const NAME_LIMIT: usize = 64 - SDK_PREFIX.len();
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
-const BUILTINS: &str = concat!(
-    "Agent Artifact AskUserQuestion Bash ClaudeDesign CronCreate CronDelete CronList Edit ",
-    "EndConversation EnterPlanMode EnterWorktree ExitPlanMode ExitWorktree Glob Grep ListAgents ListMcpResourcesTool ",
-    "LSP Monitor NotebookEdit OfferChromeSetup PowerShell Projects propose_skills ProposeGoal PushNotification ",
-    "Read ReadMcpResourceDirTool ReadMcpResourceTool ReadNotifications RemoteTrigger ReportFindings ScheduleWakeup SendFeedback SendMessage ",
-    "SendUserFile SendUserMessage ShareOnboardingGuide ShowOnboardingRolePicker Skill SubagentHandback TaskCreate TaskGet TaskList ",
-    "TaskStop TaskUpdate TodoWrite ToolSearch WaitForMcpServers WebFetch WebSearch Workflow Write Task",
+const NAME_PATTERN: &str = concat!(
+    "^(?:[a-ln-zA-Z0-9_-][a-zA-Z0-9_-]{0,52}|m(?:[abd-zA-Z0-9_-][a-zA-Z0-9_-]{0,51})?|",
+    "mc(?:[a-oq-zA-Z0-9_-][a-zA-Z0-9_-]{0,50})?|mcp(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,49})?|",
+    "mcp_(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,48})?)$",
 );
+
+pub(crate) fn limits() -> BTreeMap<String, Box<RawValue>> {
+    [
+        (LIMIT_MAX_TOOLS, json!(MAX_TOOLS)),
+        (LIMIT_NAME_PATTERN, json!(NAME_PATTERN)),
+        (LIMIT_SCHEMA_DIALECT, json!(DIALECT)),
+    ]
+    .into_iter()
+    .map(|(key, limit)| (key.to_owned(), to_raw_value(&limit).expect("literal JSON")))
+    .collect()
+}
 
 pub(crate) fn admit(tools: &mut [ToolDefinition], opener: &ParticipantId) -> Result<(), Error> {
     let refuse = |tool: &ToolDefinition, source: &str, detail: &str| {
@@ -186,15 +193,13 @@ pub(crate) fn admit(tools: &mut [ToolDefinition], opener: &ParticipantId) -> Res
     for tool in tools {
         let name = tool.name.as_str();
         let allowed_chars = |byte: u8| byte.is_ascii_alphanumeric() || b"_-".contains(&byte);
-        let built_in = BUILTINS.split_ascii_whitespace().any(|word| word == name);
         if name.is_empty()
             || name.len() > NAME_LIMIT
             || !name.bytes().all(allowed_chars)
             || name.starts_with("mcp__")
-            || built_in
             || !seen.insert(name)
         {
-            return Err(refuse(tool, "", "invalid, reserved or duplicate tool name"));
+            return Err(refuse(tool, "", "tool name is duplicate or outside limits"));
         }
         if tool.execution_owner.as_str() != owner {
             return Err(refuse(tool, "", "execution_owner must be the opener"));

@@ -371,9 +371,10 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"action.tools":                   {Level: protocol.SupportDegraded, Reason: "tool_use/tool_result projection; started synthesized; tool_progress observed-only"},
 		"action.tools.execute":           {Level: protocol.SupportUnavailable, Reason: "the CLI executes tools internally"},
 
-		protocol.FeatureToolsList: {Level: protocol.SupportDegraded, Reason: "system/init republishes the tool and MCP server lists per turn; there is none before the first"},
-		"action.permissions":      {Level: protocol.SupportNative, Reason: "can_use_tool reverse control requests"},
-		"user_input":              {Level: protocol.SupportNative, Reason: "permission gates over the control plane"},
+		protocol.FeatureToolsProvide: {Level: protocol.SupportNative, Reason: "an SDK MCP server on the control channel lists the opener's tools for the session, and each tools/call waits for the opener's resolution", Limits: providedLimits()},
+		protocol.FeatureToolsList:    {Level: protocol.SupportDegraded, Reason: "system/init republishes the tool and MCP server lists per turn; there is none before the first"},
+		"action.permissions":         {Level: protocol.SupportNative, Reason: "can_use_tool reverse control requests"},
+		"user_input":                 {Level: protocol.SupportNative, Reason: "permission gates over the control plane"},
 		protocol.FeatureToolSelection: {
 			Level: protocol.SupportEmulated, Scope: protocol.ScopeRun,
 			Reason: "enforced per call: a PreToolUse hook, and the can_use_tool gate behind it, refuse an excluded tool before it runs and the call settles refused_by_policy; not retained past the run",
@@ -390,13 +391,6 @@ func (a *Adapter) Probe(ctx context.Context) (base.Descriptor, error) {
 }
 
 func (a *Adapter) Open(ctx context.Context, req base.OpenRequest) (base.Session, error) {
-	if err := base.RefuseUnadvertisedTools(req, advertisedFeatures()[protocol.FeatureToolsProvide]); err != nil {
-		return nil, err
-	}
-	return a.open(ctx, req)
-}
-
-func (a *Adapter) open(ctx context.Context, req base.OpenRequest) (base.Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

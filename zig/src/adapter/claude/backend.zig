@@ -82,6 +82,10 @@ pub fn spawnFor(arena: std.mem.Allocator, config: Config) !process.Spawn {
         },
     }
     for (config.provided) |name| try argv.append(arena, try std.mem.concat(arena, u8, &.{ session.provided_prefix, name }));
+    if (config.provided.len > 0) {
+        try argv.append(arena, "--disallowedTools");
+        try argv.appendSlice(arena, config.provided);
+    }
     if (config.native_session_id.len > 0) try argv.appendSlice(arena, &.{ "--session-id", config.native_session_id });
     try argv.appendSlice(arena, config.args);
     if (config.resume_session_id.len > 0) try argv.appendSlice(arena, &.{ "--resume", config.resume_session_id });
@@ -395,15 +399,15 @@ test "the argv is exactly the fixed set the pinned CLI needs, in the pinned orde
     for (want, spawn.args) |expected, got| try std.testing.expectEqualStrings(expected, got);
 }
 
-test "provided tools are pre-allowed by their MCP names, after any allowlist and under an unrestricted posture" {
+test "provided tools displace the same-named native ones and are pre-allowed by their MCP names, after any allowlist and under an unrestricted posture" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allowed = try spawnFor(arena.allocator(), .{ .executable = "/bin/claude", .tools = .{ .allowed = &.{"Read"} }, .provided = &.{ "echo", "look" } });
-    const want_allowed = [_][]const u8{ "--tools", "Read", "--allowedTools", "Read", "mcp__oxap__echo", "mcp__oxap__look" };
+    const want_allowed = [_][]const u8{ "--tools", "Read", "--allowedTools", "Read", "mcp__oxap__echo", "mcp__oxap__look", "--disallowedTools", "echo", "look" };
     try std.testing.expectEqual(want_allowed.len, allowed.args.len - fixed_argv.len);
     for (want_allowed, allowed.args[fixed_argv.len..]) |expected, got| try std.testing.expectEqualStrings(expected, got);
     const open = try spawnFor(arena.allocator(), .{ .executable = "/bin/claude", .tools = .unrestricted, .provided = &.{"echo"} });
-    const want_open = [_][]const u8{ "--allowedTools", "mcp__oxap__echo" };
+    const want_open = [_][]const u8{ "--allowedTools", "mcp__oxap__echo", "--disallowedTools", "echo" };
     try std.testing.expectEqual(want_open.len, open.args.len - fixed_argv.len);
     for (want_open, open.args[fixed_argv.len..]) |expected, got| try std.testing.expectEqualStrings(expected, got);
     const none = try spawnFor(arena.allocator(), .{ .executable = "/bin/claude", .tools = .unrestricted });

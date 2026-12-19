@@ -22,9 +22,10 @@ const native_source = session.native_source;
 const mcp_protocol_version = "2025-11-25";
 const max_provided_tools = 64;
 const EmptyObject = struct {};
-const builtin_tool_names = [_][]const u8{ "Agent", "Artifact", "AskUserQuestion", "Bash", "ClaudeDesign", "CronCreate", "CronDelete", "CronList", "Edit", "EndConversation", "EnterPlanMode", "EnterWorktree", "ExitPlanMode", "ExitWorktree", "Glob", "Grep", "ListAgents", "ListMcpResourcesTool", "LSP", "Monitor", "NotebookEdit", "OfferChromeSetup", "PowerShell", "Projects", "propose_skills", "ProposeGoal", "PushNotification", "Read", "ReadMcpResourceDirTool", "ReadMcpResourceTool", "ReadNotifications", "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "SendFeedback", "SendMessage", "SendUserFile", "SendUserMessage", "ShareOnboardingGuide", "ShowOnboardingRolePicker", "Skill", "SubagentHandback", "TaskCreate", "TaskGet", "TaskList", "TaskStop", "TaskUpdate", "TodoWrite", "ToolSearch", "WaitForMcpServers", "WebFetch", "WebSearch", "Workflow", "Write", "Task" };
 const provided_name_limit = 64 - session.provided_prefix.len;
 const provided_dialect = "https://json-schema.org/draft/2020-12/schema";
+const provided_name_pattern = "^(?:[a-ln-zA-Z0-9_-][a-zA-Z0-9_-]{0,52}|m(?:[abd-zA-Z0-9_-][a-zA-Z0-9_-]{0,51})?|mc(?:[a-oq-zA-Z0-9_-][a-zA-Z0-9_-]{0,50})?|mcp(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,49})?|mcp_(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,48})?)$";
+const provided_limits_json = std.fmt.comptimePrint("{{\"max_tools\":{d},\"name_pattern\":\"{s}\",\"schema_dialect\":\"{s}\"}}", .{ max_provided_tools, provided_name_pattern, provided_dialect });
 
 const features = [_]contract.Feature{
     .{ .key = "protocol.initialize", .level = .emulated, .reason = "initialize control exchange at open; no capability negotiation" },
@@ -48,6 +49,7 @@ const features = [_]contract.Feature{
     .{ .key = "run.tool_selection", .level = .emulated, .scope = "run", .reason = "enforced per call: a PreToolUse hook, and the can_use_tool gate behind it, refuse an excluded tool before it runs and the call settles refused_by_policy; not retained past the run" },
     .{ .key = "action.tools", .level = .degraded, .reason = "tool_use/tool_result projection; started synthesized; tool_progress observed-only" },
     .{ .key = "action.tools.execute", .level = .unavailable, .reason = "the CLI executes tools internally" },
+    .{ .key = contract.feature_tools_provide, .level = .native, .reason = "an SDK MCP server on the control channel lists the opener's tools for the session, and each tools/call waits for the opener's resolution", .limits_json = provided_limits_json },
     .{ .key = contract.feature_tools_list, .level = .degraded, .reason = "system/init republishes the tool and MCP server lists per turn; there is none before the first" },
     .{ .key = "action.permissions", .level = .native, .reason = "can_use_tool reverse control requests" },
     .{ .key = "user_input", .level = .native, .reason = "permission gates over the control plane" },
@@ -992,9 +994,13 @@ pub const Session = struct {
         const reducer = &self.engine.reducer;
         if (request.session_id == null or !reducer.catalog_known) {
             const sources = try arena.dupe(oxap_types.ToolSourceDescriptor, &native_sources);
+            const supplied = if (request.session_id == null) &.{} else self.provided;
+            const definitions = try arena.alloc(oxap_types.ToolDefinition, supplied.len);
+            for (supplied, definitions) |provided, *definition| definition.* = try copyDefinition(arena, provided);
             return .{ .revision = capability_revision, .response = .{
                 .session_id = request.session_id,
                 .sources = sources,
+                .tools = definitions,
             } };
         }
         const served = (reducer.listTools() catch |err| return lift(err)) orelse &.{};
@@ -1050,9 +1056,7 @@ fn admitProvided(arena: std.mem.Allocator, participant: []const u8, carried: ?[]
             return error.UnsupportedFeature;
         }
         for (provided[0..index]) |earlier| if (std.mem.eql(u8, earlier.name, name)) return refuseTool(arena, refusal, name, "the name is provided twice");
-        if (std.mem.startsWith(u8, name, session.mcp_tool_prefix)) return refuseTool(arena, refusal, name, "the name is in the CLI's MCP tool namespace");
-        for (builtin_tool_names) |builtin_name| if (std.mem.eql(u8, builtin_name, name)) return refuseTool(arena, refusal, name, "the name is one of the pinned CLI's built-in tools");
-        if (!providedNameFits(name)) return refuseTool(arena, refusal, name, std.fmt.comptimePrint("the name is outside the disclosed name_pattern ^[a-zA-Z0-9_-]{{1,{d}}}$", .{provided_name_limit}));
+        if (!providedNameFits(name)) return refuseTool(arena, refusal, name, "the name is outside the disclosed name_pattern " ++ provided_name_pattern);
         const schema = if (item == .object) item.object.get("input_schema") else null;
         if (!admissibleDialect(schema)) return refuseTool(arena, refusal, name, "the input schema declares a dialect outside the disclosed " ++ provided_dialect);
         const description = textOf(item, "description");
@@ -1116,7 +1120,7 @@ fn textOf(value: std.json.Value, key: []const u8) []const u8 {
 }
 
 fn providedNameFits(name: []const u8) bool {
-    if (name.len == 0 or name.len > provided_name_limit) return false;
+    if (name.len == 0 or name.len > provided_name_limit or std.mem.startsWith(u8, name, session.mcp_tool_prefix)) return false;
     for (name) |c| {
         if (!(std.ascii.isAlphanumeric(c) or c == '_' or c == '-')) return false;
     }
@@ -2187,7 +2191,17 @@ test "provided tools name their server at initialize, are pre-allowed, and the s
     try testing.expect(std.mem.indexOf(u8, argv, "--allowedTools mcp__oxap__echo") != null);
 }
 
-test "an open refuses a provided tool another participant owns, under another source, with an unfit name or schema, twice, or under a built-in or MCP name, naming it" {
+test "providing tools is advertised with the limits an open enforces" {
+    for (descriptor.features) |feature| {
+        if (!std.mem.eql(u8, feature.key, contract.feature_tools_provide)) continue;
+        try testing.expectEqual(oxap_types.SupportLevel.native, feature.level);
+        try testing.expectEqualStrings("{\"max_tools\":64,\"name_pattern\":\"" ++ provided_name_pattern ++ "\",\"schema_dialect\":\"https://json-schema.org/draft/2020-12/schema\"}", feature.limits_json.?);
+        return;
+    }
+    return error.TestUnexpectedResult;
+}
+
+test "an open refuses a provided tool another participant owns, under another source, with an unfit name or schema, twice, or under an MCP name, naming it, and lists the ones it takes before the first turn" {
     var probe: Probe = undefined;
     try probe.init(fake_prelude ++ fake_idle);
     defer probe.deinit();
@@ -2198,8 +2212,6 @@ test "an open refuses a provided tool another participant owns, under another so
         .{ .tools = "[{\"name\":\"" ++ repeat("x", 54) ++ "\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]", .tool = repeat("x", 54) },
         .{ .tools = "[{\"name\":\"echo\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\",\"input_schema\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\"}}]", .tool = "echo" },
         .{ .tools = "[{\"name\":\"echo\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"},{\"name\":\"echo\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]", .tool = "echo" },
-        .{ .tools = "[{\"name\":\"Bash\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]", .tool = "Bash" },
-        .{ .tools = "[{\"name\":\"Task\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]", .tool = "Task" },
         .{ .tools = "[{\"name\":\"mcp__files__read\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]", .tool = "mcp__files__read" },
     };
     for (cases) |case| {
@@ -2209,9 +2221,18 @@ test "an open refuses a provided tool another participant owns, under another so
         try testing.expectEqualStrings(contract.reason_unsatisfiable, refusal.reason);
         try testing.expectEqualStrings(case.tool, refusal.tool);
     }
-    const fitting = "[{\"name\":\"" ++ repeat("x", 53) ++ "\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]";
+    const fitting = "[{\"name\":\"Bash\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"},{\"name\":\"" ++ repeat("x", 53) ++ "\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]";
     var refusal = contract.Refusal{};
     probe.handle = try probe.adapter.adapter().open(probe.arena.allocator(), .{ .session_id = "s1", .participant = "user", .tools_json = fitting }, &refusal);
+    const before_turn = oxap_types.ToolsListRequest{ .session_id = "s1", .allow_degraded_features = &.{contract.feature_tools_list} };
+    const lister = probe.handle.?.vtable.tools.?;
+    const listed = try lister(probe.handle.?.ptr, probe.arena.allocator(), &before_turn, &refusal);
+    try testing.expectEqual(@as(usize, 2), listed.response.tools.len);
+    try testing.expectEqualStrings("Bash", listed.response.tools[0].name);
+    try testing.expectEqualStrings("user", listed.response.tools[0].execution_owner);
+    const endpoint_wide = oxap_types.ToolsListRequest{ .allow_degraded_features = &.{contract.feature_tools_list} };
+    const own = try lister(probe.handle.?.ptr, probe.arena.allocator(), &endpoint_wide, &refusal);
+    try testing.expectEqual(@as(usize, 0), own.response.tools.len);
 }
 
 fn fakeProvidedTurn(comptime pause: []const u8) []const u8 {

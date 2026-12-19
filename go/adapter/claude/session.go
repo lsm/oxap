@@ -465,7 +465,7 @@ func (s *Session) projectCatalogLocked(init *native.InitFrame) {
 			},
 		})
 	}
-	s.catalog, s.catalogSources, s.catalogKnown = catalog, sources, true
+	s.catalog, s.catalogSources, s.catalogKnown = s.withEveryProvidedLocked(catalog), sources, true
 	s.publishAttributionLocked()
 }
 
@@ -524,10 +524,14 @@ func (s *Session) Tools(ctx context.Context, request protocol.ToolsListRequest) 
 	}
 
 	if request.SessionID == "" || !s.catalogKnown {
+		tools := []protocol.ToolDefinition{}
+		if request.SessionID != "" {
+			tools = s.withEveryProvidedLocked(tools)
+		}
 		return base.ToolCatalog{Revision: CapabilityRevision, Tools: protocol.ToolsListResponse{
 			SessionID: request.SessionID,
 			Sources:   []protocol.ToolSourceDescriptor{{ID: nativeToolSource, Kind: protocol.ToolSourceNative, DisplayName: "Claude Code built-in tools"}},
-			Tools:     []protocol.ToolDefinition{},
+			Tools:     tools,
 		}}, nil
 	}
 

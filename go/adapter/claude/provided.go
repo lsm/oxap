@@ -19,11 +19,10 @@ const (
 	providedPrefix     = mcpToolPrefix + providedServer + "__"
 	maxProvidedTools   = 64
 	providedNameLimit  = 64 - len(providedPrefix)
+	providedPattern    = `^(?:[a-ln-zA-Z0-9_-][a-zA-Z0-9_-]{0,52}|m(?:[abd-zA-Z0-9_-][a-zA-Z0-9_-]{0,51})?|mc(?:[a-oq-zA-Z0-9_-][a-zA-Z0-9_-]{0,50})?|mcp(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,49})?|mcp_(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,48})?)$`
 	providedDialect    = "https://json-schema.org/draft/2020-12/schema"
 	mcpProtocolVersion = "2025-11-25"
 )
-
-var builtinToolNames = []string{"Agent", "Artifact", "AskUserQuestion", "Bash", "ClaudeDesign", "CronCreate", "CronDelete", "CronList", "Edit", "EndConversation", "EnterPlanMode", "EnterWorktree", "ExitPlanMode", "ExitWorktree", "Glob", "Grep", "ListAgents", "ListMcpResourcesTool", "LSP", "Monitor", "NotebookEdit", "OfferChromeSetup", "PowerShell", "Projects", "propose_skills", "ProposeGoal", "PushNotification", "Read", "ReadMcpResourceDirTool", "ReadMcpResourceTool", "ReadNotifications", "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "SendFeedback", "SendMessage", "SendUserFile", "SendUserMessage", "ShareOnboardingGuide", "ShowOnboardingRolePicker", "Skill", "SubagentHandback", "TaskCreate", "TaskGet", "TaskList", "TaskStop", "TaskUpdate", "TodoWrite", "ToolSearch", "WaitForMcpServers", "WebFetch", "WebSearch", "Workflow", "Write", "Task"}
 
 func admitProvided(req base.OpenRequest) ([]protocol.ToolDefinition, error) {
 	if len(req.Tools) > maxProvidedTools {
@@ -42,12 +41,8 @@ func admitProvided(req base.OpenRequest) ([]protocol.ToolDefinition, error) {
 			return nil, &base.UnsupportedControlError{Feature: protocol.FeatureToolsProvide, Reason: base.ControlUnsatisfiable, Tool: name, Source: tool.Source, Detail: "a provided tool names the source " + nativeToolSource + ", the one this adapter declares"}
 		case slices.ContainsFunc(provided, func(earlier protocol.ToolDefinition) bool { return earlier.Name == name }):
 			return nil, refuseTool(name, "the name is provided twice")
-		case strings.HasPrefix(name, mcpToolPrefix):
-			return nil, refuseTool(name, "the name is in the CLI's MCP tool namespace")
-		case slices.Contains(builtinToolNames, name):
-			return nil, refuseTool(name, "the name is one of the pinned CLI's built-in tools")
 		case !providedNameFits(name):
-			return nil, refuseTool(name, fmt.Sprintf("the name is outside the disclosed name_pattern ^[a-zA-Z0-9_-]{1,%d}$", providedNameLimit))
+			return nil, refuseTool(name, "the name is outside the disclosed name_pattern "+providedPattern)
 		case !admissibleDialect(tool.InputSchema):
 			return nil, refuseTool(name, "the input schema declares a dialect outside the disclosed "+providedDialect)
 		}
@@ -60,12 +55,24 @@ func admitProvided(req base.OpenRequest) ([]protocol.ToolDefinition, error) {
 	return provided, nil
 }
 
+func providedLimits() map[string]json.RawMessage {
+	encode := func(value any) json.RawMessage {
+		encoded, _ := json.Marshal(value)
+		return encoded
+	}
+	return map[string]json.RawMessage{
+		protocol.LimitMaxTools:      encode(maxProvidedTools),
+		protocol.LimitNamePattern:   encode(providedPattern),
+		protocol.LimitSchemaDialect: encode(providedDialect),
+	}
+}
+
 func refuseTool(tool, detail string) error {
 	return &base.UnsupportedControlError{Feature: protocol.FeatureToolsProvide, Reason: base.ControlUnsatisfiable, Tool: tool, Detail: detail}
 }
 
 func providedNameFits(name string) bool {
-	if name == "" || len(name) > providedNameLimit {
+	if name == "" || len(name) > providedNameLimit || strings.HasPrefix(name, mcpToolPrefix) {
 		return false
 	}
 	for _, c := range []byte(name) {
@@ -107,7 +114,8 @@ func providedArgv(names []string, unrestricted bool) []string {
 	for _, name := range names {
 		argv = append(argv, providedPrefix+name)
 	}
-	return argv
+	argv = append(argv, "--disallowedTools")
+	return append(argv, names...)
 }
 
 func providedServers(provided []protocol.ToolDefinition) []string {
@@ -115,6 +123,13 @@ func providedServers(provided []protocol.ToolDefinition) []string {
 		return nil
 	}
 	return []string{providedServer}
+}
+
+func (s *Session) withEveryProvidedLocked(catalog []protocol.ToolDefinition) []protocol.ToolDefinition {
+	for _, tool := range s.provided {
+		catalog = s.withProvidedLocked(catalog, tool.Name)
+	}
+	return catalog
 }
 
 func (s *Session) withProvidedLocked(catalog []protocol.ToolDefinition, name string) []protocol.ToolDefinition {

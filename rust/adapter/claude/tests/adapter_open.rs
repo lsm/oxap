@@ -234,6 +234,7 @@ fn the_descriptor_uses_go_feature_keys_and_reports_rust_support() {
             "action.tools",
             "action.tools.execute",
             "action.tools.list",
+            "action.tools.provide",
             "capabilities",
             "protocol.initialize",
             "run.cancel",
@@ -265,25 +266,6 @@ fn the_descriptor_uses_go_feature_keys_and_reports_rust_support() {
     let selection = &described.capabilities.features["run.tool_selection"];
     assert_eq!(selection.level.as_str(), "emulated");
     assert_eq!(selection.scope, "run");
-}
-
-#[test]
-fn an_open_refuses_what_the_adapter_does_not_advertise() {
-    let adapter = adapter();
-    let request = oxap_adapter::OpenRequest {
-        tools: vec![oxap_protocol::ToolDefinition {
-            name: "x".into(),
-            ..Default::default()
-        }],
-        ..oxap_adapter::OpenRequest::default()
-    };
-    let refused = futures::executor::block_on(adapter.open(request))
-        .err()
-        .unwrap();
-    assert!(
-        refused.to_string().contains("action.tools.provide"),
-        "{refused}"
-    );
 }
 
 #[test]
