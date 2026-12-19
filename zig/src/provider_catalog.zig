@@ -11,6 +11,8 @@ pub const Endpoint = data.Endpoint;
 pub const Header = data.Header;
 pub const Model = data.Model;
 pub const OAuthOrigin = data.OAuthOrigin;
+pub const Usage = data.Usage;
+pub const UsageShape = data.UsageShape;
 pub const Provider = data.Provider;
 pub const Pinned = data.Pinned;
 
@@ -973,9 +975,9 @@ test "a models URL is the row's own base and the path it records" {
 
 test "a region picks the endpoint that serves it, and names no default without one" {
     try std.testing.expectEqualStrings("https://api.kimi.com/coding/v1/chat/completions", requestUrl("kimi", "openai-completions", "china").?);
-    try std.testing.expectEqualStrings("https://api.moonshot.ai/v1/chat/completions", requestUrl("kimi", "openai-completions", "global").?);
+    try std.testing.expectEqualStrings("https://api.kimi.ai/coding/v1/chat/completions", requestUrl("kimi", "openai-completions", "global").?);
     try std.testing.expectEqualStrings("https://api.kimi.com/coding/v1/models", modelsUrl("kimi", "china").?);
-    try std.testing.expectEqualStrings("https://api.moonshot.ai/v1/models", modelsUrl("kimi", "global").?);
+    try std.testing.expectEqualStrings("https://api.kimi.ai/coding/v1/models", modelsUrl("kimi", "global").?);
     try std.testing.expect(requestUrl("kimi", "openai-completions", null) == null);
     try std.testing.expect(modelsUrl("kimi", null) == null);
     try std.testing.expect(requestUrl("kimi", "openai-completions", "mars") == null);
@@ -1025,6 +1027,17 @@ test "an offering is a plan, a subscription or an api key, and one host serves o
             }
         }
     }
+}
+
+test "the MiniMax M Plan is current and reads its usage from its own host" {
+    const row = provider("minimax-coding-plan") orelse return error.TestExpectedRow;
+    try std.testing.expect(row.status.? == .current);
+    try std.testing.expectEqualStrings("MiniMax M Plan", row.display_name.?);
+    const usage = row.usage orelse return error.TestExpectedUsage;
+    try std.testing.expectEqual(UsageShape.minimax_remains, usage.shape);
+    try std.testing.expect(std.mem.startsWith(u8, usage.url, "https://api.minimax.io/"));
+    try std.testing.expect(std.mem.startsWith(u8, row.endpoints[0].base_url, "https://api.minimax.io/"));
+    try std.testing.expect(provider("kimi").?.usage == null);
 }
 
 test "the current rows are the ones the catalog names first" {

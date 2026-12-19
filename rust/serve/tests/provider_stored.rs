@@ -162,7 +162,7 @@ fn a_stored_kimi_region_picks_the_endpoint_unless_the_environment_names_a_key_or
         })
     };
     let china = "https://api.kimi.com/coding";
-    let global = "https://api.moonshot.ai";
+    let global = "https://api.kimi.ai/coding";
     let cases = [
         (vec![], key(Some("global")), global),
         (vec![], login("region:global"), global),

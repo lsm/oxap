@@ -101,6 +101,8 @@ pub struct Provider {
     pub models: Vec<Model>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub oauth_origin: Option<OAuthOrigin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub docs: String,
     #[serde(skip)]
@@ -136,6 +138,13 @@ pub struct Endpoint {
     pub session_header: String,
     #[serde(skip)]
     pub catalogued_carries_version: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Usage {
+    pub url: String,
+    pub shape: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

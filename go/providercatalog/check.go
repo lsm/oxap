@@ -5,6 +5,7 @@ import (
 	"go/scanner"
 	"go/token"
 	"io/fs"
+	"net/url"
 	"path"
 	"regexp"
 	"sort"
@@ -23,6 +24,7 @@ const (
 	CodeCarriesOn      = "provider_carries_version_without_versioned_path"
 	CodeDefaultRegion  = "provider_default_region_unknown"
 	CodeDuplicateModel = "provider_duplicate_model"
+	CodeUsageOrigin    = "provider_usage_origin_foreign"
 )
 
 var LiteralRoots = []string{"go", "zig/src", "zig/build.zig"}
@@ -58,6 +60,9 @@ func Check(catalog Catalog) []Finding {
 		if provider.DefaultRegion != "" && !rowHasRegion(provider, provider.DefaultRegion) {
 			findings = append(findings, Finding{Provider: provider.ID, Code: CodeDefaultRegion, Detail: fmt.Sprintf("provider %q names default_region %q, which is not the region of any of its endpoints", provider.ID, provider.DefaultRegion)})
 		}
+		if provider.Usage != nil && !rowServesOrigin(provider, provider.Usage.URL) {
+			findings = append(findings, Finding{Provider: provider.ID, Code: CodeUsageOrigin, Detail: fmt.Sprintf("provider %q reads usage from %q, whose origin none of its endpoints shares, so the row's credential would reach another host", provider.ID, provider.Usage.URL)})
+		}
 		modelsSeen := map[string]struct{}{}
 		for _, model := range provider.Models {
 			if _, repeated := modelsSeen[model.ID]; repeated {
@@ -89,6 +94,27 @@ func rowHasRegion(provider Provider, region string) bool {
 	return false
 }
 
+func rowServesOrigin(provider Provider, target string) bool {
+	want, ok := originOf(target)
+	if !ok {
+		return false
+	}
+	for _, endpoint := range provider.Endpoints {
+		if have, ok := originOf(endpoint.BaseURL); ok && have == want {
+			return true
+		}
+	}
+	return false
+}
+
+func originOf(text string) (string, bool) {
+	parsed, err := url.Parse(text)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" || parsed.User != nil {
+		return "", false
+	}
+	return strings.ToLower(parsed.Scheme) + "://" + strings.ToLower(parsed.Host), true
+}
+
 type baseURLValue struct {
 	provider string
 	wire     string
@@ -109,6 +135,9 @@ func catalogBaseUrls(catalog Catalog) map[string]baseURLValue {
 				region:   endpoint.Region,
 				text:     endpoint.BaseURL,
 			}
+		}
+		if provider.Usage != nil {
+			values[provider.Usage.URL] = baseURLValue{provider: provider.ID, text: provider.Usage.URL}
 		}
 		for _, origin := range oauthOrigins(provider) {
 			values[origin] = baseURLValue{provider: provider.ID, text: origin}

@@ -105,6 +105,7 @@ type Provider struct {
 	MaxTokens        int                    `json:"max_tokens,omitempty"`
 	Models           []Model                `json:"models,omitempty"`
 	OAuthOrigin      *OAuthOrigin           `json:"oauth_origin,omitempty"`
+	Usage            *Usage                 `json:"usage,omitempty"`
 	Docs             string                 `json:"docs,omitempty"`
 }
 
@@ -122,6 +123,11 @@ type Endpoint struct {
 	Region         string `json:"region,omitempty"`
 	CarriesVersion bool   `json:"carries_version,omitempty"`
 	SessionHeader  string `json:"session_header,omitempty"`
+}
+
+type Usage struct {
+	URL   string `json:"url"`
+	Shape string `json:"shape"`
 }
 
 type OAuthOrigin struct {

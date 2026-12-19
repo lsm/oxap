@@ -89,9 +89,9 @@
       "id": "kimi",
       "wire": "openai-completions",
       "region": "global",
-      "base_url": "https://api.moonshot.ai",
-      "models_url": "https://api.moonshot.ai/v1/models",
-      "request_url": "https://api.moonshot.ai/v1/chat/completions"
+      "base_url": "https://api.kimi.ai/coding",
+      "models_url": "https://api.kimi.ai/coding/v1/models",
+      "request_url": "https://api.kimi.ai/coding/v1/chat/completions"
     },
     {
       "id": "opencode-go",
@@ -121,18 +121,18 @@
       "request_url": "https://chatgpt.com/backend-api/codex/responses"
     },
     {
-      "id": "alibaba-coding-plan",
-      "wire": "openai-completions",
-      "base_url": "https://coding-intl.dashscope.aliyuncs.com/v1",
-      "models_url": "https://coding-intl.dashscope.aliyuncs.com/v1/models",
-      "request_url": "https://coding-intl.dashscope.aliyuncs.com/v1/chat/completions"
-    },
-    {
       "id": "minimax-coding-plan",
       "wire": "anthropic-messages",
       "base_url": "https://api.minimax.io/anthropic/v1",
       "models_url": "https://api.minimax.io/anthropic/v1/models",
       "request_url": "https://api.minimax.io/anthropic/v1/messages"
+    },
+    {
+      "id": "alibaba-coding-plan",
+      "wire": "openai-completions",
+      "base_url": "https://coding-intl.dashscope.aliyuncs.com/v1",
+      "models_url": "https://coding-intl.dashscope.aliyuncs.com/v1/models",
+      "request_url": "https://coding-intl.dashscope.aliyuncs.com/v1/chat/completions"
     },
     {
       "id": "tencent-coding-plan",

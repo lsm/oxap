@@ -3626,6 +3626,10 @@ fn providerCatalogDataModule(b: *std.Build, target: std.Build.ResolvedTarget, op
         domain: ?[]const u8 = null,
         credential_declares_origin: bool = false,
     };
+    const Usage = struct {
+        url: []const u8,
+        shape: []const u8,
+    };
     const Model = struct {
         id: []const u8,
         name: ?[]const u8 = null,
@@ -3655,6 +3659,7 @@ fn providerCatalogDataModule(b: *std.Build, target: std.Build.ResolvedTarget, op
         max_tokens: ?u32 = null,
         models: []const Model = &.{},
         oauth_origin: ?Origin = null,
+        usage: ?Usage = null,
         docs: ?[]const u8 = null,
     };
     const File = struct {
@@ -3708,6 +3713,16 @@ fn providerCatalogDataModule(b: *std.Build, target: std.Build.ResolvedTarget, op
                 );
             }
         }
+        if (row.usage) |usage| {
+            var shared = false;
+            for (row.endpoints) |endpoint| {
+                if (std.ascii.eqlIgnoreCase(urlOrigin(usage.url), urlOrigin(endpoint.base_url))) shared = true;
+            }
+            if (!shared) std.debug.panic(
+                "providers/catalog.json reads {s}'s usage from {s}, whose origin none of its endpoints shares, so the row's credential would reach another host",
+                .{ row.id, usage.url },
+            );
+        }
         for (row.models) |model| {
             const window = model.context_window orelse row.context_window orelse continue;
             const ceiling = model.max_context_window orelse row.max_context_window orelse continue;
@@ -3724,8 +3739,10 @@ fn providerCatalogDataModule(b: *std.Build, target: std.Build.ResolvedTarget, op
     out.appendSlice(gpa, "pub const Endpoint = struct {\n    wire: []const u8,\n    base_url: []const u8,\n    region: ?[]const u8 = null,\n    carries_version: bool = false,\n    session_header: ?[]const u8 = null,\n};\n\n") catch @panic("out of memory");
     out.appendSlice(gpa, "pub const Model = struct {\n    id: []const u8,\n    name: ?[]const u8 = null,\n    context_window: ?u32 = null,\n    max_context_window: ?u32 = null,\n    max_tokens: ?u32 = null,\n};\n\n") catch @panic("out of memory");
     out.appendSlice(gpa, "pub const OAuthOrigin = struct {\n    exact: []const []const u8 = &.{},\n    domain: ?[]const u8 = null,\n    credential_declares_origin: bool = false,\n};\n\n") catch @panic("out of memory");
+    out.appendSlice(gpa, "pub const UsageShape = enum { opencode_go, minimax_remains, openrouter_key, deepseek_balance, zai_quota_limit };\n\n") catch @panic("out of memory");
+    out.appendSlice(gpa, "pub const Usage = struct {\n    url: []const u8,\n    shape: UsageShape,\n};\n\n") catch @panic("out of memory");
     out.appendSlice(gpa, "pub const Header = struct { name: []const u8, literal: ?[]const u8 = null, env: ?[]const u8 = null };\n\n") catch @panic("out of memory");
-    out.appendSlice(gpa, "pub const Provider = struct {\n    id: []const u8,\n    display_name: ?[]const u8 = null,\n    auth: []const AuthKind = &.{},\n    offering: ?Offering = null,\n    status: ?Status = null,\n    credential_env: []const []const u8 = &.{},\n    base_url_env: []const []const u8 = &.{},\n    region_env: ?[]const u8 = null,\n    default_region: ?[]const u8 = null,\n    wires: []const []const u8 = &.{},\n    base_url_source: ?[]const u8 = null,\n    endpoints: []const Endpoint = &.{},\n    headers: []const Header = &.{},\n    models_endpoint: ?[]const u8 = null,\n    models_dev: ?[]const u8 = null,\n    credential_group: ?[]const u8 = null,\n    context_window: ?u32 = null,\n    max_context_window: ?u32 = null,\n    max_tokens: ?u32 = null,\n    models: []const Model = &.{},\n    oauth_origin: ?OAuthOrigin = null,\n    docs: ?[]const u8 = null,\n};\n\n") catch @panic("out of memory");
+    out.appendSlice(gpa, "pub const Provider = struct {\n    id: []const u8,\n    display_name: ?[]const u8 = null,\n    auth: []const AuthKind = &.{},\n    offering: ?Offering = null,\n    status: ?Status = null,\n    credential_env: []const []const u8 = &.{},\n    base_url_env: []const []const u8 = &.{},\n    region_env: ?[]const u8 = null,\n    default_region: ?[]const u8 = null,\n    wires: []const []const u8 = &.{},\n    base_url_source: ?[]const u8 = null,\n    endpoints: []const Endpoint = &.{},\n    headers: []const Header = &.{},\n    models_endpoint: ?[]const u8 = null,\n    models_dev: ?[]const u8 = null,\n    credential_group: ?[]const u8 = null,\n    context_window: ?u32 = null,\n    max_context_window: ?u32 = null,\n    max_tokens: ?u32 = null,\n    models: []const Model = &.{},\n    oauth_origin: ?OAuthOrigin = null,\n    usage: ?Usage = null,\n    docs: ?[]const u8 = null,\n};\n\n") catch @panic("out of memory");
     out.appendSlice(gpa, "pub const providers: []const Provider = &.{\n") catch @panic("out of memory");
     for (catalog.providers) |row| {
         out.print(gpa, "    .{{\n        .id = \"{f}\",\n", .{std.zig.fmtString(row.id)}) catch @panic("out of memory");
@@ -3853,6 +3870,9 @@ fn providerCatalogDataModule(b: *std.Build, target: std.Build.ResolvedTarget, op
             }
             out.appendSlice(gpa, " },\n") catch @panic("out of memory");
         }
+        if (row.usage) |usage| {
+            out.print(gpa, "        .usage = .{{ .url = \"{f}\", .shape = .@\"{s}\" }},\n", .{ std.zig.fmtString(usage.url), usage.shape }) catch @panic("out of memory");
+        }
         if (row.docs) |docs| {
             out.print(gpa, "        .docs = \"{f}\",\n", .{std.zig.fmtString(docs)}) catch @panic("out of memory");
         }
@@ -3895,6 +3915,13 @@ fn providerCatalogDataModule(b: *std.Build, target: std.Build.ResolvedTarget, op
         .target = target,
         .optimize = optimize,
     });
+}
+
+fn urlOrigin(url: []const u8) []const u8 {
+    const scheme_end = std.mem.indexOf(u8, url, "://") orelse return url;
+    const rest = url[scheme_end + 3 ..];
+    const host_end = std.mem.indexOfAny(u8, rest, "/?#") orelse rest.len;
+    return url[0 .. scheme_end + 3 + host_end];
 }
 
 fn tryWriteStrings(gpa: std.mem.Allocator, out: *std.ArrayList(u8), indent_and_name: []const u8, values: []const []const u8) void {

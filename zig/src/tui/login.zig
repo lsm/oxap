@@ -312,7 +312,7 @@ fn runCodex(self: *LoginSession) void {
 }
 
 fn runKimi(self: *LoginSession) void {
-    const region_prompt = "Select your region:\n  1. China (api.kimi.com)\n  2. Global (api.moonshot.ai)\nEnter choice (1 or 2):";
+    const region_prompt = "Select your region:\n  1. China (api.kimi.com)\n  2. Global (api.kimi.ai)\nEnter choice (1 or 2):";
     const region_choice = self.waitForInput(region_prompt, false);
     defer self.allocator.free(region_choice);
 
