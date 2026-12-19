@@ -64,7 +64,10 @@ token counts. Money stays a decimal string so no tree rounds it.
 2. **Response headers.** Every inference response's rate-limit headers update
    a per-credential snapshot. Anthropic sends `anthropic-ratelimit-requests-*`,
    `-input-tokens-*` and `-output-tokens-*`. OpenAI sends `x-ratelimit-*-requests`
-   and `-tokens`. This is free and needs no extra request.
+   and `-tokens`. This is free and needs no extra request. A header meter is
+   never refreshed without traffic, so it expires: once its `resets_at` has
+   passed, or 60 seconds after `observed_at` when it has no reset, it is
+   dropped from the response rather than shown as current.
 
 Only observed vendor data is reported. There is no local spend estimate: it
 would miss other clients on the same account and could not be told apart from
@@ -91,8 +94,10 @@ design ships; the current Codex app-server README documents the read.
   `unavailable` (never read successfully) or `error` (the last read failed). On
   `error` the previous meters stay, marked `stale`.
 - CLI: `oxap usage [provider]` prints one line per meter, with its age when
-  stale, and exits non-zero on `error`.
-- TUI: the status line shows the tightest meter of the active provider.
+  stale, and exits non-zero on `error`. An expired header meter is not
+  printed.
+- TUI: the status line shows the tightest unexpired meter of the active
+  provider, with its age when stale, and nothing when none is left.
 
 Admin-only reports (Anthropic's Usage and Cost API, OpenAI's organization
 usage) are out of scope: they need a separate admin credential, and this
@@ -134,6 +139,10 @@ observable outcomes hold, in Zig, Go and Rust alike:
 3. Login and a models listing succeed with that key.
 4. A verify journey replays a recorded response through the decoder, so CI
    guards the shape without a key.
+5. Where the vendor sends rate-limit headers, a header meter from a recorded
+   response stops being printed, with no new inference, once its reset time
+   has passed, and 60 seconds after it was read when it has no reset time.
+   The journey checks both with a fake clock.
 
 A row whose usage is unknown can be `current` but is not first-class.
 
