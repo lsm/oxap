@@ -356,6 +356,15 @@ inference events while a quota read is outstanding. Stdio queues up to 16
 usage requests including the active read and returns `resource_exhausted`
 for additional requests. HTTP serializes usage reads separately from inference.
 
+The built-in Provider records rate limits from Anthropic Messages and
+OpenAI Chat Completions and Responses, including unsuccessful HTTP attempts.
+It keeps `requests` and either `input_tokens` and `output_tokens` (Anthropic)
+or `tokens` (OpenAI) in memory per provider and credential. Each rate meter
+expires at its vendor reset, or 60 seconds after observation if no reset
+was supplied. Usage reads add the unexpired meters to any endpoint windows
+without making an inference. A fresh process has no header observations.
+OpenAI and Anthropic report `unavailable` when no current reading exists.
+
 The built-in Provider reads OpenCode Go at most once per minute per
 credential. Its rolling, weekly and monthly windows use ids `five_hour`,
 `weekly` and `monthly`. Missing credentials yield `unavailable`.

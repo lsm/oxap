@@ -3760,6 +3760,7 @@ const DeferredOxapStream = struct {
     fn run(self: *DeferredOxapStream) void {
         const allocator = self.allocator;
         const outer = self.outer;
+        defer if (self.options.rate_limits) |limits| limits.release();
         defer {
             allocator.free(self.provider_id);
             self.model.deinit(allocator);
@@ -3818,6 +3819,8 @@ fn startDeferredOxapStream(
         .options = options,
         .outer = outer,
     };
+    if (options.rate_limits) |limits| limits.retain();
+    errdefer if (options.rate_limits) |limits| limits.release();
     const thread = try std.Thread.spawn(.{}, DeferredOxapStream.run, .{deferred});
     outer.wait_for_thread_on_deinit = true;
     thread.detach();
@@ -3874,7 +3877,7 @@ fn startOxapInference(
     errdefer allocator.destroy(cancelled);
     cancelled.* = std.atomic.Value(bool).init(false);
 
-    var options: ai_types.StreamOptions = .{};
+    var options: ai_types.StreamOptions = .{ .rate_limits = try server.usage_cache.limits(allocator) };
     var resolved_credential: ?auth_resolver.ResolvedKey = null;
     defer if (resolved_credential) |*key| key.deinit(allocator);
 

@@ -714,6 +714,7 @@ fn buildRequestBody(
 }
 
 const ThreadCtx = struct {
+    rate_limits: ?*ai_types.RateLimits = null,
     allocator: std.mem.Allocator,
     stream: *event_stream.AssistantMessageEventStream,
     model: ai_types.Model,
@@ -728,6 +729,7 @@ const ThreadCtx = struct {
     conversation_id: ?[]u8 = null,
 
     fn deinit(self: *ThreadCtx) void {
+        if (self.rate_limits) |limits| limits.release();
         if (self.conversation_id) |id| self.allocator.free(id);
         self.allocator.free(self.api_key);
         self.allocator.free(self.request_body);
@@ -1418,6 +1420,7 @@ fn sendAttempt(
 }
 
 fn sendWithRetry(
+    ctx: *const ThreadCtx,
     client: *compat_mod.http.HttpClient,
     target: *const RequestTarget,
     body: []const u8,
@@ -1443,6 +1446,7 @@ fn sendWithRetry(
             if (!retry.sleepMs(delay, cancelled)) return error.Cancelled;
             continue;
         };
+        if (ctx.rate_limits) |limits| limits.observe(ctx.model.provider, ctx.api_key, response.head.iterateHeaders());
         if (response.head.status == .ok) return response;
         const status_code: u16 = @intFromEnum(response.head.status);
         const delay = attempts.afterStatus(status_code, retry.retryAfter(&response.head)) orelse return response;
@@ -1534,7 +1538,7 @@ fn requestOutcome(ctx: *const ThreadCtx, storage: *RequestStorage) WorkerOutcome
         error.BuildCopilotHeaders => "oom copilot headers",
     });
 
-    var response = sendWithRetry(client, &storage.target.?, request_body, ctx.retry_config, cancel_token, &storage.request, &storage.head_buf) catch |err| return .fail(switch (err) {
+    var response = sendWithRetry(ctx, client, &storage.target.?, request_body, ctx.retry_config, cancel_token, &storage.request, &storage.head_buf) catch |err| return .fail(switch (err) {
         error.Cancelled => "request cancelled",
         error.OpenFailed => "failed to open request",
         error.SendFailed => "failed to send request",
@@ -1876,6 +1880,7 @@ pub fn streamOpenAICompletions(
         .request_body = req_body,
         .context = owned_context,
         .cancel_token = resolved.cancel_token,
+        .rate_limits = resolved.rate_limits,
         .on_payload_fn = resolved.on_payload_fn,
         .on_payload_ctx = resolved.on_payload_ctx,
         .retry_config = resolved.retry,
@@ -1883,6 +1888,8 @@ pub fn streamOpenAICompletions(
         .conversation_id = conversation_id,
     };
 
+    if (ctx.rate_limits) |limits| limits.retain();
+    errdefer if (ctx.rate_limits) |limits| limits.release();
     const th = try std.Thread.spawn(.{}, runThread, .{ctx});
     th.detach();
     return s;

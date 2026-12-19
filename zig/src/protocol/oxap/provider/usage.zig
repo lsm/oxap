@@ -3,6 +3,7 @@ const compat = @import("compat");
 const catalog = @import("provider_catalog");
 const base_url = @import("provider_base_url");
 const auth = @import("auth_resolver");
+const RateLimits = @import("ai_types").RateLimits;
 const Allocator = std.mem.Allocator;
 
 const Window = struct {
@@ -19,10 +20,12 @@ const Meter = struct {
     id: []const u8,
     kind: []const u8 = "window",
     unit: []const u8 = "percent",
-    used_percent: u8,
+    used_percent: ?u8 = null,
+    limit: ?[]const u8 = null,
+    remaining: ?[]const u8 = null,
     status: enum { ok, exhausted },
     source: []const u8 = "endpoint",
-    resets_at: []const u8,
+    resets_at: ?[]const u8 = null,
     observed_at: []const u8,
     stale: bool,
 };
@@ -36,7 +39,12 @@ pub const Reading = struct {
         if (self.meters.len == 0) try compat.stdio.writeLine(stdout, try std.fmt.allocPrint(arena, "{s} {s}", .{ self.provider_id, @tagName(self.usage_status) }));
         for (self.meters) |meter| {
             const age = if (meter.stale) try std.fmt.allocPrint(arena, " stale {d}s", .{@max(0, compat.time.nowSeconds() - @divFloor(compat.time.isoMillis(meter.observed_at).?, 1000))}) else "";
-            try compat.stdio.writeLine(stdout, try std.fmt.allocPrint(arena, "{s} {s} {s} {d}% used {s} resets {s}{s}", .{ self.provider_id, @tagName(self.usage_status), meter.id, meter.used_percent, @tagName(meter.status), meter.resets_at, age }));
+            const quantity = if (meter.used_percent) |pct|
+                try std.fmt.allocPrint(arena, "{d}% used", .{pct})
+            else
+                try std.fmt.allocPrint(arena, "{s}/{s} remaining", .{ meter.remaining orelse "?", meter.limit orelse "?" });
+            const reset = if (meter.resets_at) |stamp| try std.fmt.allocPrint(arena, " resets {s}", .{stamp}) else "";
+            try compat.stdio.writeLine(stdout, try std.fmt.allocPrint(arena, "{s} {s} {s} {s} {s}{s}{s}", .{ self.provider_id, @tagName(self.usage_status), meter.id, quantity, @tagName(meter.status), reset, age }));
         }
     }
 };
@@ -120,10 +128,28 @@ fn usageOriginAllowed(arena: Allocator, row: catalog.Provider) Allocator.Error!b
     return lookup != .endpoint or lookup.endpoint.base_url.len == 0 or base_url.sameOrigin(lookup.endpoint.base_url, source.url);
 }
 
+fn stampMillis(arena: Allocator, ms: i64) ![]const u8 {
+    const stamp = timestamp(@intCast(@divFloor(ms, 1000)));
+    return std.fmt.allocPrint(arena, "{s}.{d:0>3}Z", .{ stamp[0..19], @as(u16, @intCast(@mod(ms, 1000))) });
+}
+
 pub const Cache = struct {
     entries: std.AutoHashMapUnmanaged([32]u8, Snapshot) = .empty,
+    headers: std.atomic.Value(?*RateLimits) = .init(null),
+
+    pub fn limits(self: *Cache, allocator: Allocator) !*RateLimits {
+        if (self.headers.load(.acquire)) |store| return store;
+        const store = try allocator.create(RateLimits);
+        store.* = .{ .allocator = allocator };
+        if (self.headers.cmpxchgStrong(null, store, .acq_rel, .acquire)) |existing| {
+            allocator.destroy(store);
+            return existing.?;
+        }
+        return store;
+    }
 
     pub fn deinit(self: *Cache, allocator: Allocator) void {
+        if (self.headers.load(.acquire)) |store| store.release();
         var iter = self.entries.valueIterator();
         while (iter.next()) |entry| if (entry.last) |last| last.deinit();
         self.entries.deinit(allocator);
@@ -131,22 +157,59 @@ pub const Cache = struct {
     }
 
     pub fn read(self: *Cache, allocator: Allocator, arena: Allocator, id: []const u8) !Reading {
-        const unsupported = Reading{ .provider_id = id, .usage_status = .unsupported };
-        const row = catalog.provider(id) orelse return unsupported;
-        const source = row.usage orelse return unsupported;
-        if (source.shape != .opencode_go) return .{ .provider_id = id, .usage_status = .unavailable };
+        const row = catalog.provider(id);
+        const source = if (row) |r| r.usage else null;
+        const endpoint = source != null and source.?.shape == .opencode_go;
+        const native_headers = std.mem.eql(u8, id, "anthropic") or std.mem.eql(u8, id, "openai");
+        const empty = Reading{ .provider_id = id, .usage_status = if (source != null or native_headers) .unavailable else .unsupported };
+        if (!endpoint and self.headers.load(.acquire) == null) return empty;
+        if (row == null) {
+            const config = try auth.loadOverrides(arena);
+            for (config.providers) |provider| {
+                if (provider.auth_none and std.mem.eql(u8, provider.id, id)) return self.withHeaders(arena, empty, "");
+            }
+        }
         var storage = if (try hasEnvironmentKey(arena, id)) null else auth.AuthStorage.loadDefaultStoredOnly(arena) catch null;
-        const resolved = auth.resolveApiKeyOfKind(arena, if (storage) |*s| s else null, id, null, .api_key_only) catch return .{ .provider_id = id, .usage_status = .unavailable };
-        return self.query(allocator, arena, row, resolved.api_key, try compat.time.monotonicMillis(), compat.http.fetch);
+        const resolved = auth.resolveApiKeyOfKind(arena, if (storage) |*s| s else null, id, null, if (endpoint) .api_key_only else .any) catch return empty;
+        if (!endpoint) return self.withHeaders(arena, empty, resolved.api_key);
+        return self.query(allocator, arena, row.?, resolved.api_key, try compat.time.monotonicMillis(), compat.http.fetch);
+    }
+
+    pub fn withHeaders(self: *Cache, arena: Allocator, base: Reading, key: []const u8) !Reading {
+        const store = self.headers.load(.acquire) orelse return base;
+        const rates = store.current(base.provider_id, key);
+        var result = base;
+        var meters: std.ArrayList(Meter) = .empty;
+        for (rates, RateLimits.names) |item, id| {
+            const rate = item orelse continue;
+            if (meters.items.len == 0) try meters.appendSlice(arena, base.meters);
+            const limit = if (rate.limit) |n| try std.fmt.allocPrint(arena, "{d}", .{n}) else null;
+            const remaining = if (rate.remaining) |n| try std.fmt.allocPrint(arena, "{d}", .{n}) else null;
+            const reset = if (rate.reset) |ms| try stampMillis(arena, ms) else null;
+            const observed = try stampMillis(arena, rate.observed);
+            try meters.append(arena, .{
+                .id = id,
+                .kind = "rate",
+                .unit = if (std.mem.eql(u8, id, "requests")) "requests" else "tokens",
+                .source = "headers",
+                .limit = limit,
+                .remaining = remaining,
+                .status = if (rate.remaining == 0) .exhausted else .ok,
+                .resets_at = reset,
+                .observed_at = observed,
+                .stale = base.usage_status == .@"error",
+            });
+        }
+        if (meters.items.len != 0) {
+            result.meters = meters.items;
+            if (result.usage_status != .@"error") result.usage_status = .ok;
+        }
+        return result;
     }
 
     pub fn query(self: *Cache, allocator: Allocator, arena: Allocator, row: catalog.Provider, key: []const u8, now: i64, fetch: *const @TypeOf(compat.http.fetch)) !Reading {
         if (!try usageOriginAllowed(arena, row)) return .{ .provider_id = row.id, .usage_status = .unavailable };
-        var hash = std.crypto.hash.sha2.Sha256.init(.{});
-        hash.update(row.id);
-        hash.update(&.{0});
-        hash.update(key);
-        const slot = try self.entries.getOrPut(allocator, hash.finalResult());
+        const slot = try self.entries.getOrPut(allocator, RateLimits.digest(row.id, key));
         const snapshot = slot.value_ptr;
         if (!slot.found_existing) snapshot.* = .{};
         if (now >= snapshot.next) {
@@ -166,7 +229,7 @@ pub const Cache = struct {
             } else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
         }
         var reading = Reading{ .provider_id = row.id, .usage_status = if (snapshot.failed) .@"error" else .ok };
-        const usage = (snapshot.last orelse return reading).value.usage;
+        const usage = (snapshot.last orelse return self.withHeaders(arena, reading, key)).value.usage;
         const meters = try arena.alloc(Meter, 3);
         const observed = try arena.dupe(u8, &snapshot.observed);
         for (meters, [_]Window{ usage.rolling, usage.weekly, usage.monthly }, [_][]const u8{ "five_hour", "weekly", "monthly" }) |*meter, window, id| {
@@ -180,6 +243,6 @@ pub const Cache = struct {
             };
         }
         reading.meters = meters;
-        return reading;
+        return self.withHeaders(arena, reading, key);
     }
 };

@@ -1,0 +1,23 @@
+# Read rate limits after inference
+
+Use the verify lock and a fresh evidence directory. Run from the repository root.
+
+```sh
+zig build --build-file zig/build.zig --cache-dir "$EVIDENCE/cache" --prefix "$EVIDENCE" -Doptimize=ReleaseSafe install verify-provider-usage
+python3 .claude/skills/verify/scripts/header-usage.py "$EVIDENCE/bin/oxap"
+```
+
+The replay feeds the response heads in `scripts/header-usage.zig` to the
+snapshot once and prints through the CLI formatter. With no more traffic,
+the OpenAI requests meter disappears at 1,500 ms and the Anthropic requests
+meter at 5,000 ms. The two token meters without resets disappear at 60,000 ms.
+The OpenAI token meter remains until 62,000 ms. Check the eight printed
+counts, the empty reading for a second credential and the final three
+endpoint windows alongside two rate meters with no fifth fetch.
+
+The loopback provider returns HTTP 400 to each of three inference requests.
+The same `oxap serve` process must report 42 input tokens remaining on
+Anthropic Messages and exhausted requests on OpenAI Chat Completions and
+Responses. Unknown fields must be absent. Expect three usage replies,
+three HTTP requests total and exit 0. The providers use anonymous access
+and an isolated home. No live account is involved.

@@ -86,4 +86,11 @@ pub fn main(init: std.process.Init) !void {
     const recovered = try cache.query(init.gpa, arena, row, "first", 120000, replay);
     if (calls != 4 or recovered.usage_status != .ok or recovered.meters[0].stale) return error.DidNotRecover;
     try compat.stdio.writeLine(stdout, "6 queries, 4 fetches, 3 recovered windows");
+    const headers = @import("header-usage.zig");
+    try headers.replay(&cache, init.gpa, arena);
+    const limits = try cache.limits(init.gpa);
+    limits.observe(row.id, "first", .init(headers.openai));
+    const merged = try cache.query(init.gpa, arena, row, "first", 120001, replay);
+    if (calls != 4 or merged.meters.len != 5) return error.BadMerge;
+    try merged.print(arena, stdout);
 }
