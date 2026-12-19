@@ -221,7 +221,7 @@ fn nodeDefect(
         if (!shapeHolds(shape, entry.value_ptr.*)) return entry.key_ptr.*;
     }
     if (object.get("pattern")) |expression| {
-        if (!std.mem.eql(u8, expression.string, dotted_lowercase_label)) return "pattern";
+        if (!std.mem.eql(u8, expression.string, dotted_lowercase_label) and !meterPattern(expression.string)) return "pattern";
     }
     if (object.get("items")) |elements| {
         if (elements == .array) return "items";
@@ -595,7 +595,7 @@ pub const Validator = struct {
         }
         if (object.get("pattern")) |expression| {
             if (expression != .string) return error.InvalidSchema;
-            if (!try matchesKnownPattern(expression.string, text)) try self.record(pointer, "pattern");
+            if (!try matchesKnownPattern(self.allocator, expression.string, text)) try self.record(pointer, "pattern");
         }
     }
 
@@ -854,7 +854,18 @@ fn numberOf(value: std.json.Value) Error!f64 {
 
 const dotted_lowercase_label = "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$";
 
-fn matchesKnownPattern(expression: []const u8, text: []const u8) Error!bool {
+fn meterPattern(expression: []const u8) bool {
+    return std.mem.eql(u8, expression, "^-?[0-9]+([.][0-9]+)?$") or
+        std.mem.eql(u8, expression, "^([0-9]{4}-((01|03|05|07|08|10|12)-(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))|([0-9]{2}(0[48]|[2468][048]|[13579][26])|(00|0[48]|[2468][048]|[13579][26])00)-02-29)[Tt]([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)([.][0-9]+)?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$");
+}
+
+fn matchesKnownPattern(allocator: std.mem.Allocator, expression: []const u8, text: []const u8) Error!bool {
+    if (meterPattern(expression)) {
+        var compiled = try @import("re2").compile(allocator, expression);
+        if (compiled != .regex) return error.UnsupportedPattern;
+        defer compiled.regex.deinit();
+        return try compiled.regex.fullMatch(allocator, text) orelse false;
+    }
     if (!std.mem.eql(u8, expression, dotted_lowercase_label)) return Unsupported.UnsupportedPattern;
     var labels = std.mem.splitScalar(u8, text, '.');
     var count: usize = 0;

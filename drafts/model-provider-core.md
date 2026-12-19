@@ -337,8 +337,17 @@ Eighteen, in five groups.
 | `provider.describe.response` | implementation → caller | `providers[]`, `capability_revision`, `protocol_versions[]`, `profile_revision?` |
 | `provider.models.list.request` | caller → implementation | `provider_id?` |
 | `provider.models.list.response` | implementation → caller | `models[]`, `capability_revision`, `catalog?` |
+| `provider.usage.request` | caller → implementation | `provider_id?` |
+| `provider.usage.response` | implementation → caller | `providers[]` with `provider_id`, `usage_status` and `meters[]` per entry |
 
-`capability_revision` is required on both responses, for the reason agent
+[Decision 0075](../decisions/0075-provider-usage.md) defines the optional
+usage exchange. Omit the filter for all configured providers. Each meter
+identifies a window, rate, spend cap or balance with its unit, status, source,
+observation time and stale flag. Keep decimal amounts as strings. A missing
+amount is unknown. A failed refresh preserves prior readings as stale.
+
+`capability_revision` is required on describe and models list responses,
+for the reason agent
 control requires it on `capabilities.response` and `models.response`: the whole
 content is bound to one descriptor snapshot.
 

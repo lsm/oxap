@@ -226,6 +226,40 @@ export interface ProviderErrorPayload {
   protocol_versions?: [string, ...string[]];
 }
 
+export const ProviderUsageType = {
+  Request: 'provider.usage.request',
+  Response: 'provider.usage.response',
+} as const;
+
+export interface ProviderUsageRequest {
+  provider_id?: string;
+}
+
+export interface ProviderUsageResponse {
+  providers: ProviderUsage[];
+}
+
+export interface ProviderUsage {
+  provider_id: string;
+  usage_status: 'ok' | 'unsupported' | 'unavailable' | 'error';
+  meters: Meter[];
+}
+
+export interface Meter {
+  id: string;
+  kind: 'window' | 'rate' | 'spend' | 'balance';
+  unit: 'requests' | 'tokens' | 'credits' | 'usd' | 'cny' | 'percent';
+  used?: string;
+  limit?: string;
+  remaining?: string;
+  used_percent?: number;
+  resets_at?: string;
+  status: 'ok' | 'warning' | 'exhausted' | 'unlimited';
+  source: 'endpoint' | 'headers';
+  observed_at: string;
+  stale: boolean;
+}
+
 export interface RecoveryMetadata {
   recovered?: boolean;
   previous_session_id?: string;

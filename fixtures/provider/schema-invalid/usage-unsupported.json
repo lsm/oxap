@@ -1,0 +1,31 @@
+[
+  {
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.model-provider-core",
+    "type": "provider.usage.response",
+    "id": "r",
+    "in_reply_to": "q",
+    "payload": {
+      "providers": [
+        {
+          "provider_id": "plan",
+          "usage_status": "unsupported",
+          "meters": [
+            {
+              "id": "weekly",
+              "kind": "window",
+              "unit": "percent",
+              "used_percent": 92.5,
+              "resets_at": "2028-02-29T00:00:00+01:00",
+              "status": "warning",
+              "source": "endpoint",
+              "observed_at": "2026-12-19T12:00:00.123Z",
+              "stale": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

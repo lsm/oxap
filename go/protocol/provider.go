@@ -61,3 +61,37 @@ func ParseProviderEnvelope(data []byte) (ProviderEnvelope, error) {
 	}
 	return envelope, nil
 }
+
+const (
+	TypeProviderUsageRequest  EnvelopeType = "provider.usage.request"
+	TypeProviderUsageResponse EnvelopeType = "provider.usage.response"
+)
+
+type ProviderUsageRequest struct {
+	ProviderID string `json:"provider_id,omitempty"`
+}
+
+type ProviderUsageResponse struct {
+	Providers []ProviderUsage `json:"providers"`
+}
+
+type ProviderUsage struct {
+	ProviderID  string  `json:"provider_id"`
+	UsageStatus string  `json:"usage_status"`
+	Meters      []Meter `json:"meters"`
+}
+
+type Meter struct {
+	ID          string   `json:"id"`
+	Kind        string   `json:"kind"`
+	Unit        string   `json:"unit"`
+	Used        string   `json:"used,omitempty"`
+	Limit       string   `json:"limit,omitempty"`
+	Remaining   string   `json:"remaining,omitempty"`
+	UsedPercent *float64 `json:"used_percent,omitempty"`
+	ResetsAt    string   `json:"resets_at,omitempty"`
+	Status      string   `json:"status"`
+	Source      string   `json:"source"`
+	ObservedAt  string   `json:"observed_at"`
+	Stale       bool     `json:"stale"`
+}
