@@ -28,6 +28,13 @@ pub fn main(init: std.process.Init) !void {
     try server.handleLine(
         \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.usage.request","id":"query","payload":{"provider_id":"kimi"}}
     );
+    try server.handleLine(
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.describe.request","id":"discovery","payload":{}}
+    );
+    const discovery = server.popOutbound() orelse return error.MissingDiscovery;
+    defer init.gpa.free(discovery);
+    if (std.mem.indexOf(u8, discovery, "provider.describe.response") == null) return error.UsageHeldDispatch;
+    try compat.stdio.writeLine(stdout, "discovery delivered before usage");
     const line = server.popOutbound() orelse return error.MissingResponse;
     defer init.gpa.free(line);
     try compat.stdio.writeLine(stdout, line);
