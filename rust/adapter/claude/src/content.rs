@@ -170,6 +170,7 @@ mod tests {
     fn a_provided_tools_content_parts_become_blocks_and_a_picture_the_cli_cannot_take_a_note() {
         let linked = json!({"type": "image", "image": {"url": "https://example.invalid/a.png"}});
         let extra = json!([{"type": "image", "image": {"data": "aGk=", "media_type": "image/png", "alt": 1}}]);
+        let blank = json!([{"type": "image", "image": {"data": "aGk=", "media_type": "image/png", "url": ""}}]);
         let text = |text: &str| json!({"type": "text", "text": text});
         for (result, want) in [
             (
@@ -183,6 +184,7 @@ mod tests {
                 )]),
             ),
             (extra.clone(), json!([text(&extra.to_string())])),
+            (blank.clone(), json!([text(&blank.to_string())])),
             (json!([1, 2]), json!([text("[1,2]")])),
             (json!("hi"), json!([text("hi")])),
         ] {

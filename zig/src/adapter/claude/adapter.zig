@@ -2274,6 +2274,7 @@ test "a provided tool's content parts reach the model as blocks, and a picture t
         .{ .result = "[{\"type\":\"text\",\"text\":\"a chart\"},{\"type\":\"image\",\"image\":{\"data\":\"aGk=\",\"media_type\":\"image/png\"}}]", .want = "[{\"type\":\"text\",\"text\":\"a chart\"},{\"type\":\"image\",\"data\":\"aGk=\",\"mimeType\":\"image/png\"}]" },
         .{ .result = "[{\"type\":\"image\",\"image\":{\"url\":\"https://example.invalid/a.png\"}}]", .want = "[{\"type\":\"text\",\"text\":\"[image left out: image input requires inline base64 data]\"}]" },
         .{ .result = "[{\"type\":\"image\",\"image\":{\"data\":\"aGk=\",\"media_type\":\"image/png\",\"alt\":1}}]", .want = "[{\"type\":\"text\",\"text\":\"[{\\\"type\\\":\\\"image\\\"," },
+        .{ .result = "[{\"type\":\"image\",\"image\":{\"data\":\"aGk=\",\"media_type\":\"image/png\",\"url\":\"\"}}]", .want = "[{\"type\":\"text\",\"text\":\"[{\\\"type\\\":\\\"image\\\"," },
         .{ .result = "[1,2]", .want = "[{\"type\":\"text\",\"text\":\"[1,2]\"}]" },
     };
     for (cases) |case| {

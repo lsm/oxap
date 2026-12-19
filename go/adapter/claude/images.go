@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -98,16 +97,21 @@ func contentResult(result json.RawMessage) ([]mcpBlock, bool) {
 }
 
 func resultImage(raw json.RawMessage) (*protocol.ImageContent, bool) {
-	var image protocol.ImageContent
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&image) != nil {
+	var source map[string]json.RawMessage
+	if json.Unmarshal(raw, &source) != nil {
 		return nil, false
 	}
-	if image.URL != "" {
-		return &image, image.Data == "" && image.MediaType == ""
+	filled := func(key string, into *string) bool {
+		return json.Unmarshal(source[key], into) == nil && *into != ""
 	}
-	return &image, image.Data != "" && image.MediaType != ""
+	var image protocol.ImageContent
+	switch len(source) {
+	case 1:
+		return &image, filled("url", &image.URL)
+	case 2:
+		return &image, filled("data", &image.Data) && filled("media_type", &image.MediaType)
+	}
+	return nil, false
 }
 
 func imageResult(image *protocol.ImageContent, encoded *int) mcpBlock {

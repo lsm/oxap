@@ -67,6 +67,8 @@ func TestAProvidedToolsContentPartsReachTheModelAsBlocksAndAPictureTheCLICannotT
 		`[{"type":"text","text":"a chart"},{"type":"image","image":{"data":"aGk=","media_type":"image/png"}}]`: `[{"text":"a chart","type":"text"},{"data":"aGk=","mimeType":"image/png","type":"image"}]`,
 		`[{"type":"image","image":{"url":"https://example.invalid/a.png"}}]`:                                   `[{"text":"[image left out: image input requires inline base64 data]","type":"text"}]`,
 		`[{"type":"image","image":{"data":"aGk=","media_type":"image/png","alt":1}}]`:                          `[{"text":"[{\"type\":\"image\",\"image\":{\"data\":\"aGk=\",\"media_type\":\"image/png\",\"alt\":1}}]","type":"text"}]`,
+		`[{"type":"image","image":{"data":"aGk=","media_type":"image/png","url":""}}]`:                         `[{"text":"[{\"type\":\"image\",\"image\":{\"data\":\"aGk=\",\"media_type\":\"image/png\",\"url\":\"\"}}]","type":"text"}]`,
+		`[{"type":"image","image":{"Data":"aGk=","media_type":"image/png"}}]`:                                  `[{"text":"[{\"type\":\"image\",\"image\":{\"Data\":\"aGk=\",\"media_type\":\"image/png\"}}]","type":"text"}]`,
 		`[1,2]`: `[{"text":"[1,2]","type":"text"}]`,
 		`"hi"`:  `[{"text":"hi","type":"text"}]`,
 	} {
