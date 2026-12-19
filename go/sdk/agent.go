@@ -13,6 +13,7 @@ type AgentService struct {
 	transport *transport
 	timeout   time.Duration
 	idle      time.Duration
+	sessions  *openSessions
 }
 
 func (s *AgentService) Run(ctx context.Context, req AgentRequest) (*CompletionResponse, error) {
@@ -52,6 +53,11 @@ func (s *AgentStream) Next() bool {
 		return false
 	}
 	state := s.state
+	defer func() {
+		if state.settled {
+			state.release()
+		}
+	}()
 	for {
 		in, err := state.sub.next(state.ctx, state.idle, "OXAP agent run")
 		if err != nil {
@@ -185,7 +191,7 @@ func (s *AgentStream) Close() error {
 		cancel.RunID = protocol.RunID(state.runID)
 		state.transport.sendEnvelopeBestEffort(cancel)
 	}
-	state.sub.close()
+	state.release()
 	s.state = nil
 	s.done = true
 	return s.err
