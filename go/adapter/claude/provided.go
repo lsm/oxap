@@ -70,9 +70,9 @@ func providedLimits() map[string]json.RawMessage {
 		return encoded
 	}
 	return map[string]json.RawMessage{
-		protocol.LimitMaxTools: encode(maxProvidedTools),
-		"name_pattern":         encode(providedNamePattern()),
-		"schema_dialect":       encode(providedDialect),
+		protocol.LimitMaxTools:      encode(maxProvidedTools),
+		protocol.LimitNamePattern:   encode(providedNamePattern()),
+		protocol.LimitSchemaDialect: encode(providedDialect),
 	}
 }
 

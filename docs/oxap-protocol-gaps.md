@@ -337,7 +337,7 @@ Levels are the adapter's own feature table. "Model switch" is
 | ACP (Devin) | `zig/src/adapter/acp/adapter.zig:160` | reopen native (`:103`); native list and read | degraded, observed only (`:116`) | native (`:119`) | in review (#1163); models list degraded (`:105`) | model switch (#1163); permissions answered at cancel (#1168) | P1 |
 | Pi | `zig/src/adapter/pi/adapter.zig:131` | reopen native (`:69`); native list and read | degraded (`:52`) | unavailable (`:51`) | none | permissions, model switch, models list | P2 |
 | DeepSeek's own harness | `zig/src/adapter/deepseek/adapter.zig:106` | native reopen through `session/resume` | degraded (`:19`) | unavailable (`:18`) | none | cancel (`:23`), permissions, model switch | P3 (oxap's loop is the default for DeepSeek) |
-| Claude Code / Agent SDK | `zig/src/adapter/claude/adapter.zig:162` | reopen native (`:27`); native list and read | degraded (`:43`) | native (`:46`) | none | model switch | P3 (HyperNeo keeps Claude on the Agent SDK, outside OXAP) |
+| Claude Code / Agent SDK | `zig/src/adapter/claude/adapter.zig:162` | reopen native (`:27`); native list and read | degraded (`:43`), plus `action.tools.provide` | native (`:46`) | none | model switch | P3 (HyperNeo keeps Claude on the Agent SDK, outside OXAP) |
 
 ## HyperNeo's plan against this inventory
 
@@ -351,7 +351,7 @@ From the dependency analysis of HyperNeo's `docs/architecture/oap-backend-plan.m
 - **Blocked:** PR 10 and PR 12's restart recovery, on rows 1 and 2 for oxap's
   own loop. A seeded reopen (a new session plus a summary) still works.
 - **Degraded by harness choice:** PR 9's provided tools reach only sessions
-  on oxap's own loop, because no Codex, OpenCode or Copilot adapter advertises
+  on oxap's own loop and Claude Code, because no Codex, OpenCode or Copilot adapter advertises
   `action.tools.provide`. Copilot is not a served backend yet.
 
 What a control layer has to assume today, which the spec should state:
