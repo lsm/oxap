@@ -1793,7 +1793,25 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    b.step("verify-provider-usage", "Replay the OpenCode Go usage response").dependOn(&b.addRunArtifact(usage_probe).step);
+    const verify_usage = b.step("verify-provider-usage", "Replay the OpenCode Go usage response");
+    const UsageRoute = enum { direct, file, environment, malformed };
+    for ([_]UsageRoute{ .direct, .file, .environment, .malformed }) |route| {
+        const home = b.addWriteFiles();
+        _ = home.add(".oxap/providers.json", switch (route) {
+            .file =>
+            \\{"overrides":[{"id":"opencode-go","base_url":"https://gateway.invalid/v1","forwards_credential":true}]}
+            ,
+            .malformed => "{",
+            else => "{}",
+        });
+        const run = b.addRunArtifact(usage_probe);
+        run.clearEnvironment();
+        run.setCwd(home.getDirectory());
+        run.setEnvironmentVariable("HOME", ".");
+        if (route == .environment) run.setEnvironmentVariable("OXAP_BASE_URL", "https://gateway.invalid/v1");
+        if (route != .direct) run.addArg(@tagName(route));
+        verify_usage.dependOn(&run.step);
+    }
 
     const protocol_oxap_provider_catalog_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/catalog.zig"),

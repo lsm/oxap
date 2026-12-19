@@ -16,6 +16,13 @@ pub fn main(init: std.process.Init) !void {
     var cache: usage.Cache = .{};
     defer cache.deinit(init.gpa);
     const stdout = compat.stdio.stdout();
+    const args = try init.minimal.args.toSlice(arena);
+    if (args.len == 2) {
+        const blocked = try cache.query(init.gpa, arena, row, "first", 0, replay);
+        if (calls != 0 or blocked.usage_status != .unavailable or blocked.meters.len != 0) return error.UnsafeUsageRoute;
+        try compat.stdio.writeLine(stdout, try std.fmt.allocPrint(arena, "{s}: unavailable, 0 fetches", .{args[1]}));
+        return;
+    }
     var server = @import("server").Server.init(init.gpa, .{ .resolves_own_credentials = true });
     defer server.deinit();
     try server.handleLine(
