@@ -16,8 +16,8 @@ fn marshal(value: &impl Serialize) -> Result<String, serde_json::Error> {
 }
 
 #[derive(Serialize)]
-struct TurnMessage<'a> {
-    content: &'a str,
+struct TurnMessage<'a, C: ?Sized> {
+    content: &'a C,
     role: &'static str,
 }
 
@@ -27,10 +27,10 @@ struct TurnOrigin {
 }
 
 #[derive(Serialize)]
-struct UserTurn<'a> {
+struct UserTurn<'a, C: ?Sized> {
     #[serde(skip_serializing_if = "Option::is_none")]
     client_composed: Option<bool>,
-    message: TurnMessage<'a>,
+    message: TurnMessage<'a, C>,
     origin: TurnOrigin,
     parent_tool_use_id: Option<()>,
     session_id: &'static str,
@@ -39,11 +39,15 @@ struct UserTurn<'a> {
     uuid: &'a str,
 }
 
-pub fn new_user_turn(uuid: &str, text: &str, composed: bool) -> Result<String, serde_json::Error> {
+pub fn new_user_turn<C: Serialize + ?Sized>(
+    uuid: &str,
+    content: &C,
+    composed: bool,
+) -> Result<String, serde_json::Error> {
     let turn = UserTurn {
         client_composed: composed.then_some(true),
         message: TurnMessage {
-            content: text,
+            content,
             role: "user",
         },
         origin: TurnOrigin { kind: "human" },

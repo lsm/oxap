@@ -236,6 +236,7 @@ fn the_descriptor_uses_go_feature_keys_and_reports_rust_support() {
             "action.tools.list",
             "action.tools.provide",
             "capabilities",
+            "content.image",
             "protocol.initialize",
             "run.cancel",
             "run.compaction",

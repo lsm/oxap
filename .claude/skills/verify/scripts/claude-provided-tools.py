@@ -1,18 +1,31 @@
 #!/usr/bin/env python3
-"""Let a signed-in Claude Code call a tool only this client can run."""
+"""Let a signed-in Claude Code call this client's tool, then look at its picture."""
 import argparse
+import base64
 import json
 import os
 import queue
 import secrets
 import shutil
+import struct
 import subprocess
 import tempfile
 import threading
 import time
+import zlib
 
 PROFILE = "oxap.agent-control-core"
 SOURCE = "claude-code-native"
+
+
+def picture(red, green, blue, side=32):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = (b"\0" + bytes((red, green, blue)) * side) * side
+    data = base64.b64encode(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0))
+                            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")).decode()
+    return {"type": "image", "image": {"data": data, "media_type": "image/png"}}
 
 
 def main():
@@ -66,7 +79,9 @@ def main():
                                                  "participant": {"id": "user"}})
             until("protocol.initialize.response")
             send("capabilities.request", {})
-            support = until("capabilities.response")["payload"]["features"]["action.tools.provide"]
+            features = until("capabilities.response")["payload"]["features"]
+            assert features["content.image"]["level"] == "native", features["content.image"]
+            support = features["action.tools.provide"]
             assert support["level"] == "native" and support["limits"]["max_tools"] == 64, support
             print("PASS advertised", json.dumps(support["limits"]))
 
@@ -81,7 +96,8 @@ def main():
             assert [(tool["name"], tool["execution_owner"]) for tool in listed] == [("Bash", "user")], listed
             print("PASS listed before the first turn")
             send("session.message.submit.request", {**session, "delivery": "auto", "messages": [{
-                "role": "user", "content": "Call the Bash tool for symbol AAPL, then reply with exactly what it returned."}]},
+                "role": "user", "content": "Call the Bash tool for symbol AAPL, then reply with the text it returned "
+                           "and the colour of the picture it returned."}]},
                 **session)
             requested = until("action.call.requested")
             call = requested["payload"]
@@ -90,11 +106,21 @@ def main():
             send("action.call.resolve.request", {
                 **session, "run_id": call["run_id"], "interaction_id": call["interaction_id"],
                 "tool_call_id": call["tool_call_id"], "requested_by": call["requested_by"],
-                "responded_by": "user", "result": token}, run_id=call["run_id"], **session)
+                "responded_by": "user",
+                "result": [{"type": "text", "text": token}, picture(0, 0, 255)]}, run_id=call["run_id"], **session)
             until("action.call.completed")
             completed = until("run.completed")["payload"]
-            assert token in json.dumps(completed["final_response"]), completed
-            print("PASS the reply carries the result only the client knew")
+            reply = json.dumps(completed["final_response"]).lower()
+            assert token in reply and "blue" in reply, completed
+            print("PASS the reply carries the text and the picture only the client knew")
+
+            send("session.message.submit.request", {**session, "delivery": "auto", "messages": [{
+                "role": "user", "content": [
+                    {"type": "text", "text": "Name the colour of this picture in one word."},
+                    picture(255, 0, 0)]}]}, **session)
+            seen = until("run.completed")["payload"]["final_response"]
+            assert "red" in json.dumps(seen).lower(), seen
+            print("PASS the next turn names the colour of an inline picture")
         finally:
             child.stdin.close()
             try:
