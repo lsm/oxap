@@ -8,7 +8,7 @@ License: CC0-1.0 public domain dedication, or the nearest legally valid equivale
 This is the transport for
 [the model provider profile](model-provider-core.md), and the sibling of
 [the endpoint binding](endpoint-stdio.md) at the boundary one layer down. It
-says how the profile's eighteen envelope types move over a spawned process, and
+says how the profile's envelopes move over a spawned process, and
 it defines the one thing the profile deliberately leaves to a binding: the
 channel a caller-held credential crosses on.
 

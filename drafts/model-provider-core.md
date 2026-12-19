@@ -327,7 +327,8 @@ channel this profile leaves to a binding.
 
 ## Envelope Types
 
-Eighteen, in five groups.
+The [provider envelope schema](../schema/v0.1/provider-envelope.schema.json)
+lists every envelope type in this profile.
 
 ### Discovery
 
