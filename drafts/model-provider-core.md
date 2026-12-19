@@ -347,6 +347,10 @@ identifies a window, rate, spend cap or balance with its unit, status, source,
 observation time and stale flag. Keep decimal amounts as strings. A missing
 amount is unknown. A failed refresh preserves prior readings as stale.
 
+The built-in Provider rejects an unknown provider id with `model_not_found`.
+A catalog or configured provider without a usage source returns `unsupported`.
+The CLI exits 1 for an unknown id.
+
 The built-in Provider reads OpenCode Go at most once per minute per
 credential. Its rolling, weekly and monthly windows use ids `five_hour`,
 `weekly` and `monthly`. Missing credentials yield `unavailable`. A failed

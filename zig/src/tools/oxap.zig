@@ -2035,7 +2035,14 @@ pub fn main(init: std.process.Init) !void {
         defer server.deinit();
         const arena = init.arena.allocator();
         var failed = false;
-        for (try server.readings(arena, if (args.len == 3) args[2] else null)) |reading| {
+        const readings = server.readings(arena, if (args.len == 3) args[2] else null) catch |err| switch (err) {
+            error.UnknownProvider => {
+                try compat.stdio.writeAll(stderr, "oxap usage: no such provider\n");
+                std.process.exit(1);
+            },
+            else => return err,
+        };
+        for (readings) |reading| {
             try reading.print(arena, stdout);
             if (reading.usage_status == .@"error") failed = true;
         }

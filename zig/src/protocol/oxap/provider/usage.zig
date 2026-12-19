@@ -77,11 +77,25 @@ const Snapshot = struct {
     }
 };
 
+pub fn known(arena: Allocator, id: []const u8) !bool {
+    if (catalog.provider(id) != null) return true;
+    const config = try auth.loadOverrides(arena);
+    for (config.providers) |provider| if (std.mem.eql(u8, provider.id, id)) return true;
+    return false;
+}
+
+fn hasEnvironmentKey(arena: Allocator, id: []const u8) Allocator.Error!bool {
+    return catalog.credentialEnvIsSet(arena, id) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => false,
+    };
+}
+
 pub fn configured(arena: Allocator, ids: *std.StringArrayHashMapUnmanaged(void)) !void {
     const storage = auth.AuthStorage.loadDefaultStoredOnly(arena) catch null;
     for (catalog.all) |row| {
         const stored = if (storage) |store| store.resolvedCredential(catalog.credentialKey(row.id)) != null or store.resolvedCredential(row.id) != null else false;
-        if (stored or try catalog.credentialEnvIsSet(arena, row.id)) try ids.put(arena, row.id, {});
+        if (stored or try hasEnvironmentKey(arena, row.id)) try ids.put(arena, row.id, {});
     }
     const config = try auth.loadOverrides(arena);
     for (config.providers) |provider| try ids.put(arena, provider.id, {});
@@ -103,7 +117,7 @@ pub const Cache = struct {
         const row = catalog.provider(id) orelse return unsupported;
         const source = row.usage orelse return unsupported;
         if (source.shape != .opencode_go) return .{ .provider_id = id, .usage_status = .unavailable };
-        var storage = if (try catalog.credentialEnvIsSet(arena, id)) null else auth.AuthStorage.loadDefaultStoredOnly(arena) catch null;
+        var storage = if (try hasEnvironmentKey(arena, id)) null else auth.AuthStorage.loadDefaultStoredOnly(arena) catch null;
         const resolved = auth.resolveApiKeyOfKind(arena, if (storage) |*s| s else null, id, null, .api_key_only) catch return .{ .provider_id = id, .usage_status = .unavailable };
         return self.query(allocator, arena, row, resolved.api_key, try compat.time.monotonicMillis(), compat.http.fetch);
     }

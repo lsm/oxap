@@ -765,6 +765,7 @@ pub const Server = struct {
     pub fn readings(self: *Self, arena: std.mem.Allocator, filter: ?[]const u8) ![]const provider_usage.Reading {
         var ids: std.StringArrayHashMapUnmanaged(void) = .empty;
         if (filter) |id| {
+            if (self.findProvider(id) == null and !(self.options.resolves_own_credentials and try provider_usage.known(arena, id))) return error.UnknownProvider;
             try ids.put(arena, id, {});
         } else {
             for (self.providers.items) |provider| try ids.put(arena, provider.id, {});
@@ -777,10 +778,13 @@ pub const Server = struct {
         return results;
     }
 
-    fn handleUsage(self: *Self, request_id: []const u8, filter: ?[]const u8) !void {
+    fn handleUsage(self: *Self, request_id: []const u8, filter: ?[]const u8) std.mem.Allocator.Error!void {
         var arena = std.heap.ArenaAllocator.init(self.allocator);
         defer arena.deinit();
-        const providers = try self.readings(arena.allocator(), filter);
+        const providers = self.readings(arena.allocator(), filter) catch |err| switch (err) {
+            error.UnknownProvider => return self.emitError(.model_not_found, "no such provider", request_id),
+            error.OutOfMemory => return error.OutOfMemory,
+        };
         const json = try std.json.Stringify.valueAlloc(self.allocator, .{ .providers = providers }, .{});
         errdefer self.allocator.free(json);
         const id = try self.nextId();
