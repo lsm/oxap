@@ -123,6 +123,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     semantic_mod.addImport("jsonschema", jsonschema_mod);
+    jsonschema_mod.addImport("re2", re2_mod);
     semantic_mod.addImport("re2", re2_mod);
     const re2_test = b.addTest(.{ .root_module = re2_mod });
     const semantic_test = b.addTest(.{ .root_module = semantic_mod });

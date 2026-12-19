@@ -10171,6 +10171,338 @@
       ]
     },
     {
+      "id": "provider-usage-all",
+      "path": "provider/valid/usage-all.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-filtered",
+      "path": "provider/valid/usage-filtered.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-empty-id",
+      "path": "provider/schema-invalid/usage-empty-id.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-missing-reply",
+      "path": "provider/schema-invalid/usage-missing-reply.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-scoped",
+      "path": "provider/schema-invalid/usage-scoped.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-numeric-money",
+      "path": "provider/schema-invalid/usage-numeric-money.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-exponent",
+      "path": "provider/schema-invalid/usage-exponent.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-percent",
+      "path": "provider/schema-invalid/usage-percent.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-reset",
+      "path": "provider/schema-invalid/usage-reset.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-unknown-unit",
+      "path": "provider/schema-invalid/usage-unknown-unit.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-unexpected-member",
+      "path": "provider/schema-invalid/usage-unexpected-member.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-stale-success",
+      "path": "provider/schema-invalid/usage-stale-success.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-error",
+      "path": "provider/schema-invalid/usage-error.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-unsupported",
+      "path": "provider/schema-invalid/usage-unsupported.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-unavailable",
+      "path": "provider/schema-invalid/usage-unavailable.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-unknown",
+      "path": "provider/schema-invalid/usage-unknown.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
       "id": "provider-version-refusal",
       "path": "provider/valid/version-refusal.json",
       "kind": "positive",

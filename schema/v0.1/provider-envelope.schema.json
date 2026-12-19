@@ -64,6 +64,8 @@
     {
       "$ref": "#/$defs/modelsListResponse"
     },
+    {"$ref": "#/$defs/usageRequest"},
+    {"$ref": "#/$defs/usageResponse"},
     {
       "$ref": "#/$defs/credentialGrantRequest"
     },
@@ -209,6 +211,22 @@
         "payload": {
           "$ref": "provider.schema.json#/$defs/modelsListResponse"
         }
+      }
+    },
+    "usageRequest": {
+      "allOf": [{"$ref": "#/$defs/unscoped"}],
+      "not": {"anyOf": [{"required": ["sequence"]}, {"required": ["in_reply_to"]}]},
+      "properties": {
+        "type": {"const": "provider.usage.request"},
+        "payload": {"$ref": "provider.schema.json#/$defs/usageRequest"}
+      }
+    },
+    "usageResponse": {
+      "allOf": [{"$ref": "#/$defs/unscoped"}, {"$ref": "#/$defs/response"}],
+      "not": {"required": ["sequence"]},
+      "properties": {
+        "type": {"const": "provider.usage.response"},
+        "payload": {"$ref": "provider.schema.json#/$defs/usageResponse"}
       }
     },
     "credentialGrantRequest": {

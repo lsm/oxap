@@ -25,3 +25,4 @@ their incomplete implementation is recorded there.
 | `0061#nothing-follows-an-inferences-terminal-open-0016-5/1` | No event scoped to an inference MAY follow its `inference.completed` or `inference.failed`, a second terminal included. | L61–63 | `event_after_terminal` | `Validate` | `Machine.apply` | `provider.rs:validate` |
 | `0061#a-refusal-allocates-no-inference-open-0016-6/1` | A refused `inference.create.response` MUST NOT carry an `inference_id`. | L67–70 | `schema_invalid` | schema | schema | schema |
 | `0061#the-provider-schemas-on-main-are-normative-open-0016-7/1` | Every provider frame MUST satisfy `provider-envelope.schema.json` and the schemas it references. | L74–79 | `schema_invalid` | schema | schema | schema |
+| `0075#provider-usage-frames/1` | Provider usage frames MUST satisfy the request, response, meter and freshness constraints. | L13–17 | `schema_invalid` | schema | schema | schema |
