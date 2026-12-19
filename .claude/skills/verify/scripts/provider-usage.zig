@@ -30,6 +30,17 @@ pub fn main(init: std.process.Init) !void {
         payload: struct { providers: []const usage.Reading },
     }, arena, line, .{ .ignore_unknown_fields = true });
     if (!std.mem.eql(u8, reply.type, "provider.usage.response") or !std.mem.eql(u8, reply.in_reply_to, "query") or reply.payload.providers.len != 1 or reply.payload.providers[0].usage_status != .unsupported) return error.BadResponse;
+    try server.handleLine(
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.usage.request","id":"typo","payload":{"provider_id":"opencode-typo"}}
+    );
+    const refusal = server.popOutbound() orelse return error.MissingRefusal;
+    defer init.gpa.free(refusal);
+    try compat.stdio.writeLine(stdout, refusal);
+    const failure = try std.json.parseFromSliceLeaky(struct {
+        in_reply_to: []const u8,
+        payload: struct { @"error": struct { code: []const u8 } },
+    }, arena, refusal, .{ .ignore_unknown_fields = true });
+    if (!std.mem.eql(u8, failure.in_reply_to, "typo") or !std.mem.eql(u8, failure.payload.@"error".code, "model_not_found")) return error.BadRefusal;
     const fresh = try cache.query(init.gpa, arena, row, "first", 0, replay);
     try fresh.print(arena, stdout);
     if (fresh.usage_status != .ok or fresh.meters.len != 3 or fresh.meters[0].used_percent != 30 or fresh.meters[1].status != .exhausted or fresh.meters[2].used_percent != 50) return error.BadReading;
