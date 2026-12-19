@@ -25,6 +25,7 @@ func oxapHostFrame(profile, kind string, payload any) *frame {
 func runOXAPHost(scenario string) {
 	reader := newFrameReader(os.Stdin)
 	providedTool, openSettings := "", ""
+	opened := map[string]bool{}
 	for {
 		request, err := nextTestFrame(reader)
 		if err != nil {
@@ -136,6 +137,11 @@ func runOXAPHost(scenario string) {
 			if sessionID == "" {
 				sessionID = "session-1"
 			}
+			if opened[sessionID] {
+				fakeEmit(oxapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "session_exists", "message": "session already exists"}}))
+				continue
+			}
+			opened[sessionID] = true
 			opening := request.payload()
 			if tools, ok := opening["tools"].([]any); ok && len(tools) > 0 {
 				first, _ := tools[0].(map[string]any)
@@ -376,6 +382,105 @@ func runOXAPHost(scenario string) {
 		default:
 			fakeEmit(oxapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "unsupported_feature", "message": request.Type}}))
 		}
+	}
+}
+
+func TestOXAPAgentOpensASessionOnceAndKeepsWhatItWasOpenedWith(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
+	ctx := context.Background()
+	answering := func(answer string) []Tool {
+		return []Tool{{Name: "lookup", ParametersSchemaJSON: `{"type":"object"}`, Execute: func(context.Context, ToolInvocation) (string, error) { return answer, nil }}}
+	}
+	run := func(tools []Tool, options RunOptions, permit PermissionHandler) (string, error) {
+		options.SessionID = "kept"
+		response, err := client.Agent.Run(ctx, AgentRequest{ModelRef: "fixture/other:test@tool", Messages: []Message{UserMessage("hi")}, Tools: tools, Options: &options, Permit: permit})
+		if err != nil {
+			return "", err
+		}
+		return response.Message.Text, nil
+	}
+	for _, turn := range []struct {
+		tools []Tool
+		want  string
+	}{{answering("one"), "one"}, {nil, "one"}, {answering("two"), "two"}} {
+		said, err := run(turn.tools, RunOptions{}, nil)
+		if err != nil || !strings.Contains(said, "said "+turn.want+" ") {
+			t.Fatalf("want %s: %v, %q", turn.want, err, said)
+		}
+	}
+	limit := 10
+	renamed := answering("x")
+	renamed[0].Name = "other"
+	for name, changed := range map[string]func() (string, error){
+		"tools":     func() (string, error) { return run(renamed, RunOptions{}, nil) },
+		"reasoning": func() (string, error) { return run(nil, RunOptions{ReasoningEffort: ReasoningHigh}, nil) },
+		"output":    func() (string, error) { return run(nil, RunOptions{MaxTokens: &limit}, nil) },
+		"permit": func() (string, error) {
+			return run(nil, RunOptions{}, func(context.Context, PermissionRequest) bool { return true })
+		},
+	} {
+		_, err := changed()
+		var refused *ProtocolError
+		if !errors.As(err, &refused) || refused.Code != "unsupported_feature" {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestOXAPAgentRunsOneRunAtATimeInASession(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
+	ctx := context.Background()
+	request := AgentRequest{Messages: []Message{UserMessage("hi")}, Options: &RunOptions{SessionID: "one"}}
+	first, err := client.Agent.Stream(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refused *ProtocolError
+	if _, err := client.Agent.Stream(ctx, request); !errors.As(err, &refused) || refused.Code != CodeAgentBusy {
+		t.Fatalf("overlapping run: %v", err)
+	}
+	for first.Next() {
+	}
+	if err := first.Err(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := client.Agent.Stream(ctx, request)
+	if err != nil {
+		t.Fatalf("after the first run ended: %v", err)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Agent.Run(ctx, request); err != nil {
+		t.Fatalf("after the second stream closed: %v", err)
+	}
+}
+
+func TestOXAPAgentSessionKeepsTheOutputLimitItWasOpenedWithWhenTheCallersVariableChanges(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
+	ctx := context.Background()
+	limit := 10
+	request := AgentRequest{Messages: []Message{UserMessage("hi")}, Options: &RunOptions{SessionID: "limited", MaxTokens: &limit}}
+	if _, err := client.Agent.Run(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	limit = 20
+	var refused *ProtocolError
+	if _, err := client.Agent.Run(ctx, request); !errors.As(err, &refused) || refused.Code != "unsupported_feature" {
+		t.Fatalf("changed limit: %v", err)
+	}
+}
+
+func TestOXAPAgentOpenSessionTurnsOffTheQuestionsTheSDKCannotAnswer(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
+	ctx := context.Background()
+	sessionID, err := client.Agent.OpenSession(ctx, "asked")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := client.Agent.Run(ctx, AgentRequest{ModelRef: "fixture/other:test@settings", Messages: []Message{UserMessage("hi")}, Options: &RunOptions{SessionID: sessionID}})
+	if err != nil || !strings.Contains(response.Message.Text, "user_input=false") {
+		t.Fatalf("%v, %+v", err, response)
 	}
 }
 

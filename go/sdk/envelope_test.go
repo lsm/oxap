@@ -166,7 +166,8 @@ func TestClosingAnAgentStreamBeforeItSettlesCancelsTheRun(t *testing.T) {
 		streams: map[string][]*subscription{}, sessions: map[string][]*subscription{}, correlates: map[string]*subscription{},
 		inferences: map[string]*subscription{}, done: make(chan struct{}), exited: make(chan struct{}),
 	}
-	stream := &AgentStream{state: &oxapAgentState{transport: tr, sub: tr.subscribeSession("session-1"), sessionID: "session-1", runID: "run-1"}}
+	sub := tr.subscribeSession("session-1")
+	stream := &AgentStream{state: &oxapAgentState{transport: tr, sub: sub, release: sub.close, sessionID: "session-1", runID: "run-1"}}
 	_ = stream.Close()
 	written.mu.Lock()
 	line := bytes.TrimSpace(written.lines.Bytes())
@@ -190,7 +191,8 @@ func TestClosingASettledAgentStreamSendsNothing(t *testing.T) {
 		streams: map[string][]*subscription{}, sessions: map[string][]*subscription{}, correlates: map[string]*subscription{},
 		inferences: map[string]*subscription{}, done: make(chan struct{}), exited: make(chan struct{}),
 	}
-	stream := &AgentStream{state: &oxapAgentState{transport: tr, sub: tr.subscribeSession("session-1"), sessionID: "session-1", runID: "run-1", settled: true}}
+	sub := tr.subscribeSession("session-1")
+	stream := &AgentStream{state: &oxapAgentState{transport: tr, sub: sub, release: sub.close, sessionID: "session-1", runID: "run-1", settled: true}}
 	_ = stream.Close()
 	written.mu.Lock()
 	defer written.mu.Unlock()
