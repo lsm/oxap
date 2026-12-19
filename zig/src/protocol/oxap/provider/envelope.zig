@@ -222,7 +222,8 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: types.Payload) !void {
             try oxap_envelope.serializeStringArray(w, "protocol_versions", value.protocol_versions);
             try w.endObject();
         },
-        .provider_models_list_request => |value| {
+        .provider_usage_response => |json| try w.writeRawJson(json),
+        .provider_usage_request, .provider_models_list_request => |value| {
             try w.beginObject();
             if (value.provider_id) |id| try w.writeStringField("provider_id", id);
             try w.endObject();
@@ -476,6 +477,9 @@ pub fn deserializeEnvelope(line: []const u8, allocator: std.mem.Allocator) !type
     var payload = try deserializePayload(tag, payload_value.object, allocator);
     errdefer payload.deinit(allocator);
 
+    if (tag == .provider_usage_request or tag == .provider_usage_response) {
+        if (root.contains("sequence") or root.contains("inference_id") or (tag == .provider_usage_response) != root.contains("in_reply_to")) return DecodeError.InvalidField;
+    }
     if (payload.isScopedEvent()) {
         if (sequence == null or sequence.? == 0) return DecodeError.InvalidField;
         if (inference_id == null) return DecodeError.MissingField;
@@ -715,7 +719,8 @@ fn allowedPayloadMembers(tag: std.meta.Tag(types.Payload)) []const []const u8 {
     return switch (tag) {
         .provider_describe_request => &.{},
         .provider_describe_response => &.{ "profile_revision", "protocol_versions", "providers" },
-        .provider_models_list_request => &.{"provider_id"},
+        .provider_usage_response => &.{"providers"},
+        .provider_usage_request, .provider_models_list_request => &.{"provider_id"},
         .provider_models_list_response => &.{ "catalog", "models" },
         .provider_credential_grant_request => &.{ "nonce", "provider_id", "ttl_ms", "value" },
         .provider_credential_grant_response => &.{ "accepted", "credential_ref", "error", "expires_at_ms" },
@@ -755,6 +760,15 @@ fn deserializePayload(
             return types.Payload{ .inference_cancel_response = .{
                 .accepted = try oxap_envelope.requiredBool(obj, "accepted"),
             } };
+        },
+        .provider_usage_response => {
+            const providers = obj.get("providers") orelse return DecodeError.MissingField;
+            if (providers != .array) return DecodeError.InvalidField;
+            return .{ .provider_usage_response = try std.json.Stringify.valueAlloc(allocator, .{ .providers = providers }, .{}) };
+        },
+        .provider_usage_request => {
+            if (obj.get("provider_id")) |id| if (id != .string or id.string.len == 0) return DecodeError.InvalidField;
+            return .{ .provider_usage_request = .{ .provider_id = try oxap_envelope.optionalOwnedString(obj, "provider_id", allocator) } };
         },
         .provider_models_list_request => {
             const provider_id = try oxap_envelope.optionalOwnedString(obj, "provider_id", allocator);

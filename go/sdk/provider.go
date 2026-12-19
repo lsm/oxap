@@ -15,6 +15,29 @@ type ProviderService struct {
 	idle      time.Duration
 }
 
+type ProviderUsageRequest = protocol.ProviderUsageRequest
+type ProviderUsageResponse = protocol.ProviderUsageResponse
+
+func (s *ProviderService) Usage(ctx context.Context, req ProviderUsageRequest) (*ProviderUsageResponse, error) {
+	request := providerFrame(string(protocol.TypeProviderUsageRequest), req)
+	sub := s.transport.subscribeStream(string(request.ID))
+	defer sub.close()
+	response, err := providerRequest(ctx, s.transport, sub, s.timeout, request)
+	if err != nil {
+		return nil, err
+	}
+	var result ProviderUsageResponse
+	if response.Type != protocol.TypeProviderUsageResponse || json.Unmarshal(response.Payload, &result) != nil || result.Providers == nil {
+		return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "invalid provider.usage.response"}
+	}
+	for _, provider := range result.Providers {
+		if provider.ProviderID == "" || provider.UsageStatus == "" || provider.Meters == nil {
+			return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "invalid provider usage entry"}
+		}
+	}
+	return &result, nil
+}
+
 func (s *ProviderService) Complete(ctx context.Context, req CompletionRequest) (*CompletionResponse, error) {
 	stream, err := s.Stream(ctx, req)
 	if err != nil {

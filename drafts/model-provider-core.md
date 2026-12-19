@@ -347,6 +347,12 @@ identifies a window, rate, spend cap or balance with its unit, status, source,
 observation time and stale flag. Keep decimal amounts as strings. A missing
 amount is unknown. A failed refresh preserves prior readings as stale.
 
+The built-in Provider reads OpenCode Go at most once per minute per
+credential. Its rolling, weekly and monthly windows use ids `five_hour`,
+`weekly` and `monthly`. Missing credentials yield `unavailable`. A failed
+request yields `error` even on the first attempt. `oxap usage [provider]`
+prints each window, includes the age of stale readings and exits 1 on error.
+
 `capability_revision` is required on describe and models list responses,
 for the reason agent
 control requires it on `capabilities.response` and `models.response`: the whole

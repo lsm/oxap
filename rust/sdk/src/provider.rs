@@ -32,7 +32,64 @@ impl std::fmt::Debug for ProviderApi {
     }
 }
 
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Meter {
+    pub id: String,
+    pub kind: String,
+    pub unit: String,
+    pub used: Option<String>,
+    pub limit: Option<String>,
+    pub remaining: Option<String>,
+    pub used_percent: Option<f64>,
+    pub resets_at: Option<String>,
+    pub status: String,
+    pub source: String,
+    pub observed_at: String,
+    pub stale: bool,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProviderUsage {
+    pub provider_id: String,
+    pub usage_status: String,
+    pub meters: Vec<Meter>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProviderUsageResponse {
+    pub providers: Vec<ProviderUsage>,
+}
+
 impl ProviderApi {
+    pub async fn usage(&self, provider_id: Option<&str>) -> Result<ProviderUsageResponse> {
+        let payload = match provider_id {
+            Some(id) => json!({"provider_id": id}),
+            None => json!({}),
+        };
+        let frame = self
+            .transport
+            .request_oxap(
+                PROVIDER_PROFILE,
+                "provider.usage.request",
+                payload,
+                None,
+                self.response_timeout,
+            )
+            .await?;
+        if frame.kind != "provider.usage.response" {
+            return Err(Error::protocol(
+                "unexpected OXAP usage response",
+                Some("malformed_response"),
+            ));
+        }
+        serde_json::from_value(frame.payload().clone()).map_err(|_| {
+            Error::protocol(
+                "invalid provider.usage.response",
+                Some("malformed_response"),
+            )
+        })
+    }
+
     pub async fn complete(&self, request: ExecutionRequest) -> Result<CompletionResponse> {
         request.validate()?;
         self.complete_oxap(&request).await

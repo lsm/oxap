@@ -1,3 +1,4 @@
+pub const provider_usage = @import("usage.zig");
 const std = @import("std");
 const oxap_types = @import("oxap_types");
 const types = @import("oxap_provider_types");
@@ -116,6 +117,7 @@ pub const Server = struct {
     const Self = @This();
 
     allocator: std.mem.Allocator,
+    usage_cache: provider_usage.Cache = .{},
     options: Options,
     providers: std.ArrayList(types.ProviderDescriptor),
     awaiting: std.ArrayList(types.ProviderDescriptor),
@@ -144,6 +146,7 @@ pub const Server = struct {
     }
 
     pub fn deinit(self: *Self) void {
+        self.usage_cache.deinit(self.allocator);
         for (self.providers.items) |*descriptor| descriptor.deinit(self.allocator);
         self.providers.deinit(self.allocator);
         for (self.awaiting.items) |*descriptor| descriptor.deinit(self.allocator);
@@ -700,6 +703,7 @@ pub const Server = struct {
     pub fn handleEnvelope(self: *Self, env: types.Envelope) !void {
         switch (env.payload) {
             .provider_describe_request => try self.handleDescribe(env),
+            .provider_usage_request => |request| try self.handleUsage(env.id, request.provider_id),
             .provider_models_list_request => |list_request| try self.handleModelsList(env, list_request),
             .provider_credential_grant_request => |grant_request| try self.handleGrant(env, grant_request),
             .inference_create_request => |create_request| try self.handleCreate(env, create_request),
@@ -756,6 +760,34 @@ pub const Server = struct {
             } },
         };
         try self.push(response);
+    }
+
+    pub fn readings(self: *Self, arena: std.mem.Allocator, filter: ?[]const u8) ![]const provider_usage.Reading {
+        var ids: std.StringArrayHashMapUnmanaged(void) = .empty;
+        if (filter) |id| {
+            try ids.put(arena, id, {});
+        } else {
+            for (self.providers.items) |provider| try ids.put(arena, provider.id, {});
+            if (self.options.resolves_own_credentials) try provider_usage.configured(arena, &ids);
+        }
+        const results = try arena.alloc(provider_usage.Reading, ids.count());
+        for (ids.keys(), results) |id, *reading| {
+            reading.* = if (self.options.resolves_own_credentials) try self.usage_cache.read(self.allocator, arena, id) else .{ .provider_id = id, .usage_status = .unsupported };
+        }
+        return results;
+    }
+
+    fn handleUsage(self: *Self, request_id: []const u8, filter: ?[]const u8) !void {
+        var arena = std.heap.ArenaAllocator.init(self.allocator);
+        defer arena.deinit();
+        const providers = try self.readings(arena.allocator(), filter);
+        const json = try std.json.Stringify.valueAlloc(self.allocator, .{ .providers = providers }, .{});
+        errdefer self.allocator.free(json);
+        const id = try self.nextId();
+        errdefer self.allocator.free(id);
+        const reply = try self.allocator.dupe(u8, request_id);
+        errdefer self.allocator.free(reply);
+        try self.push(.{ .id = id, .in_reply_to = reply, .payload = .{ .provider_usage_response = json } });
     }
 
     fn handleModelsList(self: *Self, env: types.Envelope, list_request: types.ModelsListRequest) !void {

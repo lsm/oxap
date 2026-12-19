@@ -19,6 +19,11 @@ async fn connects_to_the_real_runtime() {
         .connect()
         .await
         .expect("the runtime connects");
+    let usage = client.provider().usage(Some("kimi")).await.expect("usage");
+    assert_eq!(usage.providers.len(), 1);
+    assert_eq!(usage.providers[0].provider_id, "kimi");
+    assert_eq!(usage.providers[0].usage_status, "unsupported");
+    assert!(usage.providers[0].meters.is_empty());
     assert!(!client.is_closed());
     client.close().await;
     assert!(client.is_closed());
