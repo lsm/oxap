@@ -319,6 +319,9 @@ impl AdapterContract for Adapter {
                 for tool in &request.tools {
                     launch.args.push(format!("{SDK_PREFIX}{}", tool.name));
                 }
+                launch.args.push("--disallowedTools".into());
+                let displaced = request.tools.iter().map(|tool| tool.name.clone());
+                launch.args.extend(displaced);
             }
             let initialize = initialize_request(server.as_slice()).map_err(Error::harness)?;
             let (selector, id) = if request.reopen {

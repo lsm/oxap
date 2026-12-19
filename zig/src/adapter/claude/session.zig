@@ -1153,12 +1153,7 @@ pub const Reducer = struct {
                 for (listed.array.items) |entry| {
                     if (entry != .string or entry.string.len == 0) continue;
                     if (self.providedName(entry.string)) |name| {
-                        const provided = CatalogEntry{ .name = name, .source = native_source, .owner = self.options.responder };
-                        if (self.catalogIndex(name)) |index| {
-                            self.catalog.items[index] = provided;
-                            continue;
-                        }
-                        try self.catalog.append(self.allocator(), provided);
+                        try self.listProvided(name);
                         continue;
                     }
                     if (self.catalogHolds(entry.string)) continue;
@@ -1169,8 +1164,18 @@ pub const Reducer = struct {
                 }
             }
         }
+        for (self.options.provided) |name| try self.listProvided(name);
         self.catalog_known = true;
         try self.publishAttribution();
+    }
+
+    fn listProvided(self: *Reducer, name: []const u8) !void {
+        const provided = CatalogEntry{ .name = name, .source = native_source, .owner = self.options.responder };
+        if (self.catalogIndex(name)) |index| {
+            self.catalog.items[index] = provided;
+            return;
+        }
+        try self.catalog.append(self.allocator(), provided);
     }
 
     pub fn providedName(self: *const Reducer, native_name: []const u8) ?[]const u8 {
@@ -1656,7 +1661,7 @@ test "a provided tool is listed under its own name, owned by the opener also aft
     try testing.expectEqualStrings(harness_owner, unprovided[0].owner);
 }
 
-test "a provided tool keeps its name over a same-named native tool whichever init lists first, and the run's tool choice names it bare" {
+test "a provided tool keeps its name over a same-named native tool whichever init lists first or if it lists neither, and the run's tool choice names it bare" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const scratch = arena.allocator();
@@ -1664,6 +1669,8 @@ test "a provided tool keeps its name over a same-named native tool whichever ini
         \\{"type":"system","session_id":"s","subtype":"init","model":"m","tools":["Lookup","mcp__oxap__Lookup"],"mcp_servers":[{"name":"oxap"}],"uuid":"i1"}
         ,
         \\{"type":"system","session_id":"s","subtype":"init","model":"m","tools":["mcp__oxap__Lookup","Lookup"],"mcp_servers":[{"name":"oxap"}],"uuid":"i1"}
+        ,
+        \\{"type":"system","session_id":"s","subtype":"init","model":"m","tools":[],"uuid":"i1"}
         ,
     }) |init| {
         var reducer = Reducer.init(&arena, .{ .responder = "host", .provided = &.{"Lookup"} });

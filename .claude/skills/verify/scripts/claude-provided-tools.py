@@ -26,7 +26,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="oxap-claude-tools-") as work:
         adapters = {"claude": {
             "type": "claude", "executable": shutil.which("claude"), "unrestricted_tools": True,
-            "args": ["--tools", "", "--strict-mcp-config", "--setting-sources", ""],
+            "args": ["--tools", "Bash,Read", "--strict-mcp-config", "--setting-sources", ""],
             "working_directory": work, "environment": ["HOME", "PATH", "USER"]}}
         document = {"adapters": adapters}
         command = ["serve", "agent", "--backend", "claude"]
@@ -72,17 +72,21 @@ def main():
 
             session = {"session_id": "s1"}
             send("session.open.request", {**session, "tools": [{
-                "name": "get_price", "description": "The price of a symbol", "execution_owner": "user",
+                "name": "Bash", "description": "The price of a symbol", "execution_owner": "user",
                 "source": SOURCE, "input_schema": {"type": "object", "required": ["symbol"],
                                                    "properties": {"symbol": {"type": "string"}}}}]}, **session)
             until("session.open.response")
+            send("action.tools.list.request", {**session, "allow_degraded_features": ["action.tools.list"]}, **session)
+            listed = until("action.tools.list.response")["payload"]["tools"]
+            assert [(tool["name"], tool["execution_owner"]) for tool in listed] == [("Bash", "user")], listed
+            print("PASS listed before the first turn")
             send("session.message.submit.request", {**session, "delivery": "auto", "messages": [{
-                "role": "user", "content": "Call get_price for AAPL, then reply with exactly what it returned."}]},
+                "role": "user", "content": "Call the Bash tool for symbol AAPL, then reply with exactly what it returned."}]},
                 **session)
             requested = until("action.call.requested")
             call = requested["payload"]
-            assert call["name"] == "get_price" and "AAPL" in json.dumps(call["arguments_json"]), call
-            print("PASS requested get_price from its owner")
+            assert call["name"] == "Bash" and call["execution_owner"] == "user" and "AAPL" in json.dumps(call["arguments_json"]), call
+            print("PASS requested Bash, displacing the built-in one, from its owner")
             send("action.call.resolve.request", {
                 **session, "run_id": call["run_id"], "interaction_id": call["interaction_id"],
                 "tool_call_id": call["tool_call_id"], "requested_by": call["requested_by"],

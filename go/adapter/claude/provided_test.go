@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -46,13 +47,13 @@ func argvAfter(argv []string, flag string) []string {
 	return argv[at+1 : end]
 }
 
-func TestProvidedToolsArePreAllowedByTheirMCPNamesAfterAnyAllowlistAndUnderAnUnrestrictedPosture(t *testing.T) {
+func TestProvidedToolsDisplaceTheSameNamedNativeOnesAndArePreAllowedByTheirMCPNamesAfterAnyAllowlistAndUnderAnUnrestrictedPosture(t *testing.T) {
 	allowed := providedArgvFor(t, AllowTools("Read"), providedTool("echo"), providedTool("look"))
-	if got := argvAfter(allowed, "--allowedTools"); !slices.Equal(got, []string{"Read", "mcp__oxap__echo", "mcp__oxap__look"}) {
+	if got := argvAfter(allowed, "--allowedTools"); !slices.Equal(got, []string{"Read", "mcp__oxap__echo", "mcp__oxap__look", "--disallowedTools", "echo", "look"}) {
 		t.Fatalf("allowed posture --allowedTools = %q in %q", got, allowed)
 	}
 	open := providedArgvFor(t, UnrestrictedTools(), providedTool("echo"))
-	if got := argvAfter(open, "--allowedTools"); !slices.Equal(got, []string{"mcp__oxap__echo"}) {
+	if got := argvAfter(open, "--allowedTools"); !slices.Equal(got, []string{"mcp__oxap__echo", "--disallowedTools", "echo"}) {
 		t.Fatalf("unrestricted posture --allowedTools = %q in %q", got, open)
 	}
 	if none := providedArgvFor(t, UnrestrictedTools()); slices.Contains(none, "--allowedTools") {
@@ -149,7 +150,7 @@ func TestProvidingToolsIsAdvertisedWithTheLimitsAnOpenEnforces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"max_tools":64,"name_pattern":"^[a-zA-Z0-9_-]{1,53}$","schema_dialect":"https://json-schema.org/draft/2020-12/schema"}`
+	want := `{"max_tools":64,"name_pattern":"^(?:[a-ln-zA-Z0-9_-][a-zA-Z0-9_-]{0,52}|m(?:[abd-zA-Z0-9_-][a-zA-Z0-9_-]{0,51})?|mc(?:[a-oq-zA-Z0-9_-][a-zA-Z0-9_-]{0,50})?|mcp(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,49})?|mcp_(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,48})?)$","schema_dialect":"https://json-schema.org/draft/2020-12/schema"}`
 	if support.Level != protocol.SupportNative || string(limits) != want {
 		t.Fatalf("level %s, limits %s", support.Level, limits)
 	}
@@ -163,7 +164,7 @@ func TestAnSDKMCPServerIsRefusedWhenNoToolIsProvided(t *testing.T) {
 	}
 }
 
-func TestAnOpenRefusesAProvidedToolAnotherParticipantOwnsUnderAnotherSourceWithAnUnfitNameOrSchemaTwiceOrUnderABuiltInOrMCPName(t *testing.T) {
+func TestAnOpenRefusesAProvidedToolAnotherParticipantOwnsUnderAnotherSourceWithAnUnfitNameOrSchemaTwiceOrUnderAnMCPName(t *testing.T) {
 	owned := providedTool("echo")
 	owned.ExecutionOwner = "someone"
 	foreign := providedTool("echo")
@@ -185,8 +186,6 @@ func TestAnOpenRefusesAProvidedToolAnotherParticipantOwnsUnderAnotherSourceWithA
 		{[]protocol.ToolDefinition{providedTool(strings.Repeat("x", providedNameLimit+1))}, strings.Repeat("x", providedNameLimit+1), ""},
 		{[]protocol.ToolDefinition{draft}, "echo", ""},
 		{[]protocol.ToolDefinition{providedTool("echo"), providedTool("echo")}, "echo", ""},
-		{[]protocol.ToolDefinition{providedTool("Bash")}, "Bash", ""},
-		{[]protocol.ToolDefinition{providedTool("Task")}, "Task", ""},
 		{[]protocol.ToolDefinition{providedTool("mcp__files__read")}, "mcp__files__read", ""},
 		{tooMany, tooMany[maxProvidedTools].Name, ""},
 	} {
@@ -198,9 +197,21 @@ func TestAnOpenRefusesAProvidedToolAnotherParticipantOwnsUnderAnotherSourceWithA
 	}
 	fitting := providedTool(strings.Repeat("x", providedNameLimit))
 	fitting.InputSchema = nil
-	admitted, err := admitProvided(base.OpenRequest{Participant: protocol.Participant{ID: "user"}, Tools: []protocol.ToolDefinition{fitting}})
-	if err != nil || len(admitted) != 1 || string(admitted[0].InputSchema) != `{"type":"object"}` {
+	admitted, err := admitProvided(base.OpenRequest{Participant: protocol.Participant{ID: "user"}, Tools: []protocol.ToolDefinition{fitting, providedTool("Bash")}})
+	if err != nil || len(admitted) != 2 || string(admitted[0].InputSchema) != `{"type":"object"}` {
 		t.Fatalf("admitted = %+v, err = %v", admitted, err)
+	}
+}
+
+func TestTheDisclosedNamePatternAdmitsExactlyTheNamesAnOpenAccepts(t *testing.T) {
+	disclosed := regexp.MustCompile(providedPattern)
+	for _, prefix := range []string{"", "a", "m", "mc", "mcp", "mcp_", "mcp__", "mx", "mcx", "mcpx", "mcp_x", "a.b", "Bash", "_"} {
+		for _, length := range []int{0, 1, providedNameLimit - len(prefix), providedNameLimit - len(prefix) + 1} {
+			name := prefix + strings.Repeat("x", length)
+			if disclosed.MatchString(name) != providedNameFits(name) {
+				t.Errorf("%q: pattern %v, open %v", name, disclosed.MatchString(name), providedNameFits(name))
+			}
+		}
 	}
 }
 
@@ -254,14 +265,27 @@ func TestAProvidedToolIsListedUnderItsOwnNameOwnedByTheOpenerAndTheServerThatCar
 	}
 }
 
-func TestAProvidedToolKeepsItsNameOverASameNamedNativeToolWhicheverInitListsFirst(t *testing.T) {
-	for _, tools := range [][]string{{"Lookup", "mcp__oxap__Lookup"}, {"mcp__oxap__Lookup", "Lookup"}} {
+func TestAProvidedToolKeepsItsNameOverASameNamedNativeToolWhicheverInitListsFirstOrIfItListsNeither(t *testing.T) {
+	for _, tools := range [][]string{{"Lookup", "mcp__oxap__Lookup"}, {"mcp__oxap__Lookup", "Lookup"}, {}} {
 		session := &Session{state: protocol.SessionState{SessionID: "session", Status: protocol.SessionIdle}, provided: []protocol.ToolDefinition{providedTool("Lookup")}}
 		session.projectCatalogLocked(listedInit(t, tools, "oxap"))
 		served := servedCatalog(t, session)
 		if len(served) != 1 || served[0].Name != "Lookup" || served[0].ExecutionOwner != "user" {
 			t.Fatalf("%q: catalog = %+v", tools, served)
 		}
+	}
+}
+
+func TestAProvidedToolIsListedForItsSessionBeforeTheFirstTurn(t *testing.T) {
+	opened, _ := openProvided(t, providedTool("echo"))
+	session := opened.(*Session)
+	served := servedCatalog(t, session)
+	if len(served) != 1 || served[0].Name != "echo" || served[0].ExecutionOwner != "user" || served[0].Source != nativeToolSource {
+		t.Fatalf("catalog before the first turn = %+v", served)
+	}
+	endpoint, err := session.Tools(context.Background(), protocol.ToolsListRequest{AllowDegradedFeatures: []string{protocol.FeatureToolsList}})
+	if err != nil || len(endpoint.Tools.Tools) != 0 {
+		t.Fatalf("the endpoint's own catalog = %+v, err = %v", endpoint.Tools.Tools, err)
 	}
 }
 

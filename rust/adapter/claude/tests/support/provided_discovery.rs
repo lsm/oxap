@@ -116,7 +116,6 @@ fn provided_discovery_refuses_unsatisfiable_definitions_before_spawn() {
             "mcp__oxap__echo".to_owned(),
             "",
         ),
-        (vec![tool("Bash")], "Bash".to_owned(), ""),
         (vec![tool("hello world")], "hello world".to_owned(), ""),
         (vec![tool(&"x".repeat(55))], "x".repeat(55), ""),
         (vec![dialect], "echo".to_owned(), ""),
@@ -142,7 +141,7 @@ fn provided_discovery_refuses_unsatisfiable_definitions_before_spawn() {
             "wrong refusal for {name}"
         );
     }
-    println!("PASS 12 unsatisfiable declarations refused before spawn");
+    println!("PASS 11 unsatisfiable declarations refused before spawn");
 }
 
 #[test]
@@ -168,7 +167,11 @@ fn provided_discovery_is_advertised_with_the_limits_an_open_enforces() {
         limits,
         BTreeMap::from([
             ("max_tools", "64"),
-            ("name_pattern", r#""^[a-zA-Z0-9_-]{1,53}$""#),
+            ("name_pattern", concat!(
+                "\"^(?:[a-ln-zA-Z0-9_-][a-zA-Z0-9_-]{0,52}|m(?:[abd-zA-Z0-9_-][a-zA-Z0-9_-]{0,51})?|",
+                "mc(?:[a-oq-zA-Z0-9_-][a-zA-Z0-9_-]{0,50})?|mcp(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,49})?|",
+                "mcp_(?:[a-zA-Z0-9-][a-zA-Z0-9_-]{0,48})?)$\"",
+            )),
             (
                 "schema_dialect",
                 r#""https://json-schema.org/draft/2020-12/schema""#

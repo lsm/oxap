@@ -229,7 +229,8 @@ open) and `:139` (a call is an interaction).
 **Implementation.** oxap's own loop: native, up to 64 tools
 (`zig/src/adapter/oxap/adapter.zig:54`). The hub routes the resolution to the
 session (`zig/src/hub/hub.zig:1197`). Claude Code: native, up to 64 tools with names of at
-most 53 characters, served as an SDK MCP server over the control channel. No other harness
+most 53 characters outside the `mcp__` namespace, served as an SDK MCP server over the
+control channel; one named like a built-in tool turns that built-in off. No other harness
 adapter advertises it, so each of those refuses a provided tool at open, as Decision 0011
 requires.
 
