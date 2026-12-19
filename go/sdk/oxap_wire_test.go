@@ -25,6 +25,7 @@ func oxapHostFrame(profile, kind string, payload any) *frame {
 func runOXAPHost(scenario string) {
 	reader := newFrameReader(os.Stdin)
 	providedTool, openSettings := "", ""
+	opened := map[string]bool{}
 	for {
 		request, err := nextTestFrame(reader)
 		if err != nil {
@@ -136,6 +137,11 @@ func runOXAPHost(scenario string) {
 			if sessionID == "" {
 				sessionID = "session-1"
 			}
+			if opened[sessionID] {
+				fakeEmit(oxapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "session_exists", "message": "session already exists"}}))
+				continue
+			}
+			opened[sessionID] = true
 			opening := request.payload()
 			if tools, ok := opening["tools"].([]any); ok && len(tools) > 0 {
 				first, _ := tools[0].(map[string]any)
@@ -375,6 +381,48 @@ func runOXAPHost(scenario string) {
 		case "run.cancel.request", "inference.cancel.request":
 		default:
 			fakeEmit(oxapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "unsupported_feature", "message": request.Type}}))
+		}
+	}
+}
+
+func TestOXAPAgentOpensASessionOnceAndKeepsWhatItWasOpenedWith(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
+	ctx := context.Background()
+	answering := func(answer string) []Tool {
+		return []Tool{{Name: "lookup", ParametersSchemaJSON: `{"type":"object"}`, Execute: func(context.Context, ToolInvocation) (string, error) { return answer, nil }}}
+	}
+	run := func(tools []Tool, options RunOptions, permit PermissionHandler) (string, error) {
+		options.SessionID = "kept"
+		response, err := client.Agent.Run(ctx, AgentRequest{ModelRef: "fixture/other:test@tool", Messages: []Message{UserMessage("hi")}, Tools: tools, Options: &options, Permit: permit})
+		if err != nil {
+			return "", err
+		}
+		return response.Message.Text, nil
+	}
+	for _, turn := range []struct {
+		tools []Tool
+		want  string
+	}{{answering("one"), "one"}, {nil, "one"}, {answering("two"), "two"}} {
+		said, err := run(turn.tools, RunOptions{}, nil)
+		if err != nil || !strings.Contains(said, "said "+turn.want+" ") {
+			t.Fatalf("want %s: %v, %q", turn.want, err, said)
+		}
+	}
+	limit := 10
+	renamed := answering("x")
+	renamed[0].Name = "other"
+	for name, changed := range map[string]func() (string, error){
+		"tools":     func() (string, error) { return run(renamed, RunOptions{}, nil) },
+		"reasoning": func() (string, error) { return run(nil, RunOptions{ReasoningEffort: ReasoningHigh}, nil) },
+		"output":    func() (string, error) { return run(nil, RunOptions{MaxTokens: &limit}, nil) },
+		"permit": func() (string, error) {
+			return run(nil, RunOptions{}, func(context.Context, PermissionRequest) bool { return true })
+		},
+	} {
+		_, err := changed()
+		var refused *ProtocolError
+		if !errors.As(err, &refused) || refused.Code != "unsupported_feature" {
+			t.Fatalf("%s: %v", name, err)
 		}
 	}
 }

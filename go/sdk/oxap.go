@@ -385,6 +385,7 @@ func (s *AgentService) OpenSession(ctx context.Context, sessionID string) (strin
 	if id == "" {
 		return "", &ProtocolError{Code: CodeMalformedResponse, Message: "session.open.response omitted session_id"}
 	}
+	s.sessions.put(id, openSession{})
 	return id, nil
 }
 
@@ -538,15 +539,23 @@ func (s *AgentService) oxapBegin(ctx context.Context, req AgentRequest) (*oxapAg
 	if err != nil {
 		return nil, err
 	}
-	open := oxapFrame(oxapAgent, "session.open.request", opening)
-	open.SessionID = protocol.SessionID(sessionID)
-	opened, err := oxapRequest(ctx, s.transport, sub, s.timeout, open)
-	if err != nil {
-		return nil, err
+	session := sessionFor(req, opening)
+	if existing, open := s.sessions.get(sessionID); open {
+		if session, err = existing.reuse(req, session); err != nil {
+			return nil, err
+		}
+	} else {
+		open := oxapFrame(oxapAgent, "session.open.request", opening)
+		open.SessionID = protocol.SessionID(sessionID)
+		opened, err := oxapRequest(ctx, s.transport, sub, s.timeout, open)
+		if err != nil {
+			return nil, err
+		}
+		if opened.Type != "session.open.response" {
+			return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "expected session.open.response"}
+		}
 	}
-	if opened.Type != "session.open.response" {
-		return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "expected session.open.response"}
-	}
+	s.sessions.put(sessionID, session)
 	payload := map[string]any{"session_id": sessionID, "messages": messages, "delivery": "auto"}
 	if req.Options != nil && len(req.Options.Metadata) > 0 {
 		payload["metadata"] = req.Options.Metadata
@@ -573,7 +582,7 @@ func (s *AgentService) oxapBegin(ctx context.Context, req AgentRequest) (*oxapAg
 		selectedModelRef = envelopePayload(admission).str("model_id")
 	}
 	return &oxapAgentState{ctx: ctx, transport: s.transport, sub: sub, idle: s.idle,
-		sessionID: sessionID, runID: runID, modelRef: selectedModelRef, tools: req.Tools, permit: req.Permit, callNames: map[string]string{}}, nil
+		sessionID: sessionID, runID: runID, modelRef: selectedModelRef, tools: session.tools, permit: req.Permit, callNames: map[string]string{}}, nil
 }
 
 const oxapAgentEndpoint = "oxap.agent"

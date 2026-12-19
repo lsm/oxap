@@ -13,6 +13,7 @@ type AgentService struct {
 	transport *transport
 	timeout   time.Duration
 	idle      time.Duration
+	sessions  *openSessions
 }
 
 func (s *AgentService) Run(ctx context.Context, req AgentRequest) (*CompletionResponse, error) {
