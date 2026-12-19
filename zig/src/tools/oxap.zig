@@ -2035,7 +2035,9 @@ pub fn main(init: std.process.Init) !void {
         defer server.deinit();
         const arena = init.arena.allocator();
         var failed = false;
-        const readings = server.readings(arena, if (args.len == 3) args[2] else null) catch |err| switch (err) {
+        const job = try server.usageJob("", if (args.len == 3) args[2] else null);
+        defer job.destroy();
+        const readings = job.readings() catch |err| switch (err) {
             error.UnknownProvider => {
                 try compat.stdio.writeAll(stderr, "oxap usage: no such provider\n");
                 std.process.exit(1);
@@ -4476,6 +4478,7 @@ const HttpProviderExchange = struct {
 };
 
 const HttpProviderRuntime = struct {
+    usage_mutex: std.Io.Mutex = .init,
     allocator: std.mem.Allocator,
     mutex: std.Io.Mutex = .init,
     registry: api_registry.ApiRegistry,
@@ -4705,6 +4708,17 @@ fn handleHttpProviderConnectionFallible(runtime: *HttpProviderRuntime, stream: *
         return;
     };
     defer request.deinit(allocator);
+    const usage_job = if (request.payload == .provider_usage_request) blk: {
+        runtime.mutex.lockUncancelable(httpProviderIo());
+        defer runtime.mutex.unlock(httpProviderIo());
+        break :blk try runtime.server.usageJob(request.id, request.payload.provider_usage_request.provider_id);
+    } else null;
+    defer if (usage_job) |job| job.destroy();
+    if (usage_job) |job| {
+        runtime.usage_mutex.lockUncancelable(httpProviderIo());
+        defer runtime.usage_mutex.unlock(httpProviderIo());
+        job.run();
+    }
     const is_stream = request.payload == .inference_create_request;
     var exchange = HttpProviderExchange{ .request_id = request.id };
     defer exchange.deinit(allocator);
@@ -4713,7 +4727,7 @@ fn handleHttpProviderConnectionFallible(runtime: *HttpProviderRuntime, stream: *
         runtime.mutex.unlock(httpProviderIo());
         return err;
     };
-    runtime.server.handleLine(body) catch |err| {
+    (if (usage_job) |job| runtime.server.finishUsage(job) else runtime.server.handleLine(body)) catch |err| {
         runtime.mutex.unlock(httpProviderIo());
         unregisterHttpProviderExchange(runtime, &exchange);
         return err;
@@ -4993,6 +5007,7 @@ fn runProviderStdio(
             did_work = true;
         }
 
+        try server.pumpUsage();
         if (try announceOxapGrants(allocator, &server, &grant_channels, &grant_ordinal)) did_work = true;
         if (try pumpOxapGrants(allocator, &server, &grant_channels, &granted_values, compat.time.nowMillis())) did_work = true;
 
@@ -5022,7 +5037,7 @@ fn runProviderStdio(
                 if (endpoint.shutdown != .force and state.adapter.hasPendingFlows()) done = false;
             }
         }
-        if (done and running.items.len == 0 and !did_work) break;
+        if (done and running.items.len == 0 and server.usage_jobs.items.len == 0 and !did_work) break;
         if (!did_work) compat.time.sleepNs(STDIO_IDLE_SLEEP_NS);
     }
 

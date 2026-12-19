@@ -113,11 +113,52 @@ pub const PendingGrant = struct {
     }
 };
 
+pub const UsageJob = struct {
+    allocator: std.mem.Allocator,
+    arena: std.heap.ArenaAllocator,
+    cache: *provider_usage.Cache,
+    managed: bool,
+    request_id: []const u8 = "",
+    filter: ?[]const u8 = null,
+    served: bool = false,
+    ids: std.StringArrayHashMapUnmanaged(void) = .empty,
+    thread: ?std.Thread = null,
+    done: std.atomic.Value(bool) = .init(false),
+    result: error{ OutOfMemory, UnknownProvider }![]const provider_usage.Reading = undefined,
+
+    pub fn destroy(self: *UsageJob) void {
+        if (self.thread) |thread| thread.join();
+        self.arena.deinit();
+        self.allocator.destroy(self);
+    }
+
+    pub fn run(self: *UsageJob) void {
+        self.result = self.readings();
+        self.done.store(true, .release);
+    }
+
+    pub fn readings(self: *UsageJob) ![]const provider_usage.Reading {
+        const arena = self.arena.allocator();
+        if (self.filter) |id| {
+            if (!self.served and !(self.managed and try provider_usage.known(arena, id))) return error.UnknownProvider;
+            try self.ids.put(arena, id, {});
+        } else if (self.managed) {
+            try provider_usage.configured(arena, &self.ids);
+        }
+        const results = try arena.alloc(provider_usage.Reading, self.ids.count());
+        for (self.ids.keys(), results) |id, *reading| {
+            reading.* = if (self.managed) try self.cache.read(self.allocator, arena, id) else .{ .provider_id = id, .usage_status = .unsupported };
+        }
+        return results;
+    }
+};
+
 pub const Server = struct {
     const Self = @This();
 
     allocator: std.mem.Allocator,
     usage_cache: provider_usage.Cache = .{},
+    usage_jobs: std.ArrayList(*UsageJob) = .empty,
     options: Options,
     providers: std.ArrayList(types.ProviderDescriptor),
     awaiting: std.ArrayList(types.ProviderDescriptor),
@@ -146,6 +187,8 @@ pub const Server = struct {
     }
 
     pub fn deinit(self: *Self) void {
+        for (self.usage_jobs.items) |job| job.destroy();
+        self.usage_jobs.deinit(self.allocator);
         self.usage_cache.deinit(self.allocator);
         for (self.providers.items) |*descriptor| descriptor.deinit(self.allocator);
         self.providers.deinit(self.allocator);
@@ -762,26 +805,53 @@ pub const Server = struct {
         try self.push(response);
     }
 
-    pub fn readings(self: *Self, arena: std.mem.Allocator, filter: ?[]const u8) ![]const provider_usage.Reading {
-        var ids: std.StringArrayHashMapUnmanaged(void) = .empty;
+    pub fn usageJob(self: *Self, request_id: []const u8, filter: ?[]const u8) !*UsageJob {
+        const job = try self.allocator.create(UsageJob);
+        job.* = .{
+            .allocator = self.allocator,
+            .arena = std.heap.ArenaAllocator.init(self.allocator),
+            .cache = &self.usage_cache,
+            .managed = self.options.resolves_own_credentials,
+        };
+        errdefer job.destroy();
+        const arena = job.arena.allocator();
+        job.request_id = try arena.dupe(u8, request_id);
         if (filter) |id| {
-            if (self.findProvider(id) == null and !(self.options.resolves_own_credentials and try provider_usage.known(arena, id))) return error.UnknownProvider;
-            try ids.put(arena, id, {});
+            job.filter = try arena.dupe(u8, id);
+            job.served = self.findProvider(id) != null;
         } else {
-            for (self.providers.items) |provider| try ids.put(arena, provider.id, {});
-            if (self.options.resolves_own_credentials) try provider_usage.configured(arena, &ids);
+            for (self.providers.items) |provider| {
+                if (!job.ids.contains(provider.id)) try job.ids.put(arena, try arena.dupe(u8, provider.id), {});
+            }
         }
-        const results = try arena.alloc(provider_usage.Reading, ids.count());
-        for (ids.keys(), results) |id, *reading| {
-            reading.* = if (self.options.resolves_own_credentials) try self.usage_cache.read(self.allocator, arena, id) else .{ .provider_id = id, .usage_status = .unsupported };
-        }
-        return results;
+        return job;
     }
 
     fn handleUsage(self: *Self, request_id: []const u8, filter: ?[]const u8) std.mem.Allocator.Error!void {
-        var arena = std.heap.ArenaAllocator.init(self.allocator);
-        defer arena.deinit();
-        const providers = self.readings(arena.allocator(), filter) catch |err| switch (err) {
+        if (self.usage_jobs.items.len >= 16) return self.emitError(.resource_exhausted, "too many pending usage requests", request_id);
+        const job = try self.usageJob(request_id, filter);
+        errdefer job.destroy();
+        try self.usage_jobs.append(self.allocator, job);
+    }
+
+    pub fn pumpUsage(self: *Self) !void {
+        if (self.usage_jobs.items.len == 0) return;
+        const job = self.usage_jobs.items[0];
+        if (job.thread == null) {
+            job.thread = std.Thread.spawn(.{}, UsageJob.run, .{job}) catch {
+                defer self.usage_jobs.orderedRemove(0).destroy();
+                return self.emitError(.resource_exhausted, "cannot start usage worker", job.request_id);
+            };
+            return;
+        }
+        if (!job.done.load(.acquire)) return;
+        defer self.usage_jobs.orderedRemove(0).destroy();
+        try self.finishUsage(job);
+    }
+
+    pub fn finishUsage(self: *Self, job: *UsageJob) std.mem.Allocator.Error!void {
+        const request_id = job.request_id;
+        const providers = job.result catch |err| switch (err) {
             error.UnknownProvider => return self.emitError(.model_not_found, "no such provider", request_id),
             error.OutOfMemory => return error.OutOfMemory,
         };

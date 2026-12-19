@@ -11,6 +11,15 @@ fn replay(allocator: std.mem.Allocator, url: []const u8, options: compat.http.Fe
     return .{ .status = if (calls == 2) 302 else 200, .body = try allocator.dupe(u8, body) };
 }
 
+fn finishUsage(server: *@import("server").Server) !void {
+    const deadline = compat.time.nowMillis() + 5000;
+    while (server.usage_jobs.items.len > 0) {
+        if (compat.time.nowMillis() > deadline) return error.UsageTimeout;
+        try server.pumpUsage();
+        std.Thread.yield() catch {};
+    }
+}
+
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     var cache: usage.Cache = .{};
@@ -28,6 +37,7 @@ pub fn main(init: std.process.Init) !void {
     try server.handleLine(
         \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.usage.request","id":"query","payload":{"provider_id":"kimi"}}
     );
+    try server.pumpUsage();
     try server.handleLine(
         \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.describe.request","id":"discovery","payload":{}}
     );
@@ -35,6 +45,7 @@ pub fn main(init: std.process.Init) !void {
     defer init.gpa.free(discovery);
     if (std.mem.indexOf(u8, discovery, "provider.describe.response") == null) return error.UsageHeldDispatch;
     try compat.stdio.writeLine(stdout, "discovery delivered before usage");
+    try finishUsage(&server);
     const line = server.popOutbound() orelse return error.MissingResponse;
     defer init.gpa.free(line);
     try compat.stdio.writeLine(stdout, line);
@@ -47,6 +58,7 @@ pub fn main(init: std.process.Init) !void {
     try server.handleLine(
         \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.usage.request","id":"typo","payload":{"provider_id":"opencode-typo"}}
     );
+    try finishUsage(&server);
     const refusal = server.popOutbound() orelse return error.MissingRefusal;
     defer init.gpa.free(refusal);
     try compat.stdio.writeLine(stdout, refusal);

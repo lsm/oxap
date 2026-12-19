@@ -351,6 +351,11 @@ The built-in Provider rejects an unknown provider id with `model_not_found`.
 A catalog or configured provider without a usage source returns `unsupported`.
 The CLI exits 1 for an unknown id.
 
+The built-in Provider keeps dispatching unrelated requests and streaming
+inference events while a quota read is outstanding. Stdio queues up to 16
+usage requests including the active read and returns `resource_exhausted`
+for additional requests. HTTP serializes usage reads separately from inference.
+
 The built-in Provider reads OpenCode Go at most once per minute per
 credential. Its rolling, weekly and monthly windows use ids `five_hour`,
 `weekly` and `monthly`. Missing credentials yield `unavailable`.

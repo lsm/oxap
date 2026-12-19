@@ -13,7 +13,10 @@ env -i HOME="$EVIDENCE/home" OXAP_KEYCHAIN_SERVICE="oxap-test-$(uuidgen)" "$EVID
 env -i HOME="$EVIDENCE/home" "$EVIDENCE/bin/oxap" usage kimi
 ```
 
-Expect exit 0 for these commands. The Provider reply must correlate to `query`.
+Expect exit 0 for these commands. The probe starts a quota read, dispatches
+discovery while the usage worker owns the request, and drains the response
+queue. Expect `discovery delivered before usage` followed by a usage reply
+correlated to `query`.
 The reply to `typo` must carry `model_not_found`.
 The file override, environment override and malformed configuration each
 report `unavailable, 0 fetches`. The file case allows credential forwarding
