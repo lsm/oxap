@@ -64,7 +64,7 @@ response, err := client.Agent.Run(ctx, sdk.AgentRequest{
 })
 ```
 
-The client opens a session once. A later run on the same `SessionID` submits into it without reopening, so it continues the conversation, and uses the session's tools when the run names none. Tools, `ReasoningEffort`, `MaxTokens` and asking through `Permit` are fixed at open: a run that changes one fails with `unsupported_feature`.
+The client opens a session once. A later run on the same `SessionID` submits into it without reopening, so it continues the conversation, and uses the session's tools when the run names none. Tools, `ReasoningEffort`, `MaxTokens` and asking through `Permit` are fixed at open: a run that changes one fails with `unsupported_feature`. A session runs one run at a time on a client: starting another before the first stream ends or is closed fails with `agent_busy`.
 
 `SwitchModel` changes future runs, not a run already in progress. Session IDs are opaque nonempty strings. `AttachProvider` sends the optional `session.provider.attach` extension. An endpoint that does not offer attachment refuses it with a typed `unsupported_feature` error; it does not attach implicitly. Remote provider services are a follow-up.
 

@@ -37,7 +37,7 @@ func newClient(transport *transport, timeout, idle time.Duration) *Client {
 	client.Auth = &AuthService{transport: transport, timeout: timeout}
 	client.Models = &ModelsService{transport: transport, timeout: timeout}
 	client.Provider = &ProviderService{transport: transport, timeout: timeout, idle: idle}
-	client.Agent = &AgentService{transport: transport, timeout: timeout, idle: idle, sessions: &openSessions{open: map[string]openSession{}}}
+	client.Agent = &AgentService{transport: transport, timeout: timeout, idle: idle, sessions: &openSessions{open: map[string]openSession{}, busy: map[string]bool{}}}
 	return client
 }
 

@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lsm/oxap/go/protocol"
@@ -352,6 +353,7 @@ type oxapAgentState struct {
 	ctx       context.Context
 	transport *transport
 	sub       *subscription
+	release   func()
 	idle      time.Duration
 	sessionID string
 	runID     string
@@ -367,6 +369,9 @@ func (s *AgentService) OpenSession(ctx context.Context, sessionID string) (strin
 	payload := map[string]any{}
 	if sessionID != "" {
 		payload["session_id"] = sessionID
+	}
+	if s.transport.agentEndpoint == oxapAgentEndpoint {
+		payload["metadata"] = map[string]any{"oxap": map[string]any{"user_input": false}}
 	}
 	request := oxapFrame(oxapAgent, "session.open.request", payload)
 	if sessionID != "" {
@@ -528,11 +533,18 @@ func (s *AgentService) oxapBegin(ctx context.Context, req AgentRequest) (*oxapAg
 	if err != nil {
 		return nil, err
 	}
+	if !s.sessions.claim(sessionID) {
+		return nil, &ProtocolError{Code: CodeAgentBusy, Message: fmt.Sprintf("session %q already has a run on this client; read it to its end or close its stream first", sessionID)}
+	}
 	sub := s.transport.subscribeSession(sessionID)
+	release := sync.OnceFunc(func() {
+		sub.close()
+		s.sessions.release(sessionID)
+	})
 	cleanup := true
 	defer func() {
 		if cleanup {
-			sub.close()
+			release()
 		}
 	}()
 	opening, err := oxapOpenPayload(s.transport, sessionID, req)
@@ -581,7 +593,7 @@ func (s *AgentService) oxapBegin(ctx context.Context, req AgentRequest) (*oxapAg
 	if selectedModelRef == "" {
 		selectedModelRef = envelopePayload(admission).str("model_id")
 	}
-	return &oxapAgentState{ctx: ctx, transport: s.transport, sub: sub, idle: s.idle,
+	return &oxapAgentState{ctx: ctx, transport: s.transport, sub: sub, release: release, idle: s.idle,
 		sessionID: sessionID, runID: runID, modelRef: selectedModelRef, tools: session.tools, permit: req.Permit, callNames: map[string]string{}}, nil
 }
 

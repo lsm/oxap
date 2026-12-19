@@ -427,6 +427,63 @@ func TestOXAPAgentOpensASessionOnceAndKeepsWhatItWasOpenedWith(t *testing.T) {
 	}
 }
 
+func TestOXAPAgentRunsOneRunAtATimeInASession(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
+	ctx := context.Background()
+	request := AgentRequest{Messages: []Message{UserMessage("hi")}, Options: &RunOptions{SessionID: "one"}}
+	first, err := client.Agent.Stream(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refused *ProtocolError
+	if _, err := client.Agent.Stream(ctx, request); !errors.As(err, &refused) || refused.Code != CodeAgentBusy {
+		t.Fatalf("overlapping run: %v", err)
+	}
+	for first.Next() {
+	}
+	if err := first.Err(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := client.Agent.Stream(ctx, request)
+	if err != nil {
+		t.Fatalf("after the first run ended: %v", err)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Agent.Run(ctx, request); err != nil {
+		t.Fatalf("after the second stream closed: %v", err)
+	}
+}
+
+func TestOXAPAgentSessionKeepsTheOutputLimitItWasOpenedWithWhenTheCallersVariableChanges(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
+	ctx := context.Background()
+	limit := 10
+	request := AgentRequest{Messages: []Message{UserMessage("hi")}, Options: &RunOptions{SessionID: "limited", MaxTokens: &limit}}
+	if _, err := client.Agent.Run(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	limit = 20
+	var refused *ProtocolError
+	if _, err := client.Agent.Run(ctx, request); !errors.As(err, &refused) || refused.Code != "unsupported_feature" {
+		t.Fatalf("changed limit: %v", err)
+	}
+}
+
+func TestOXAPAgentOpenSessionTurnsOffTheQuestionsTheSDKCannotAnswer(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
+	ctx := context.Background()
+	sessionID, err := client.Agent.OpenSession(ctx, "asked")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := client.Agent.Run(ctx, AgentRequest{ModelRef: "fixture/other:test@settings", Messages: []Message{UserMessage("hi")}, Options: &RunOptions{SessionID: sessionID}})
+	if err != nil || !strings.Contains(response.Message.Text, "user_input=false") {
+		t.Fatalf("%v, %+v", err, response)
+	}
+}
+
 func TestOXAPAgentAnswersAPermissionWithTheHandlersDecisionAndDeniesWithoutOne(t *testing.T) {
 	client := newTestClient(t, scenarioOXAP)
 	ctx := context.Background()
