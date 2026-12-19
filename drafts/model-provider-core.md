@@ -353,7 +353,10 @@ The CLI exits 1 for an unknown id.
 
 The built-in Provider reads OpenCode Go at most once per minute per
 credential. Its rolling, weekly and monthly windows use ids `five_hour`,
-`weekly` and `monthly`. Missing credentials yield `unavailable`. A failed
+`weekly` and `monthly`. Missing credentials yield `unavailable`.
+If the effective inference origin differs from the catalogued usage origin
+or the override configuration cannot be read, return `unavailable` without
+fetching usage or returning a prior snapshot. A failed
 request yields `error` even on the first attempt. `oxap usage [provider]`
 prints each window, includes the age of stale readings and exits 1 on error.
 

@@ -15,6 +15,9 @@ env -i HOME="$EVIDENCE/home" "$EVIDENCE/bin/oxap" usage kimi
 
 Expect exit 0 for these commands. The Provider reply must correlate to `query`.
 The reply to `typo` must carry `model_not_found`.
+The file override, environment override and malformed configuration each
+report `unavailable, 0 fetches`. The file case allows credential forwarding
+for inference. Usage still cannot send a gateway key to the catalogued host.
 The three windows show 30%, 100% exhausted and 50% with their recorded
 resets. A redirect on the second credential returns error with no windows.
 A malformed refresh on the first retains three stale windows and their

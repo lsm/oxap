@@ -1,6 +1,7 @@
 const std = @import("std");
 const compat = @import("compat");
 const catalog = @import("provider_catalog");
+const base_url = @import("provider_base_url");
 const auth = @import("auth_resolver");
 const Allocator = std.mem.Allocator;
 
@@ -102,6 +103,23 @@ pub fn configured(arena: Allocator, ids: *std.StringArrayHashMapUnmanaged(void))
     for (config.overrides) |override| try ids.put(arena, override.id, {});
 }
 
+fn usageOriginAllowed(arena: Allocator, row: catalog.Provider) Allocator.Error!bool {
+    const source = row.usage orelse return false;
+    const lookup = try auth.overrideLookup(arena, row.id);
+    if (lookup == .unreadable) return false;
+    for ([_][]const []const u8{ &.{"OXAP_BASE_URL"}, row.base_url_env }) |names| {
+        for (names) |name| {
+            const url = compat.getEnvVarOwned(arena, name) catch |err| switch (err) {
+                error.EnvironmentVariableMissing => continue,
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return false,
+            };
+            if (url.len != 0) return base_url.sameOrigin(url, source.url);
+        }
+    }
+    return lookup != .endpoint or lookup.endpoint.base_url.len == 0 or base_url.sameOrigin(lookup.endpoint.base_url, source.url);
+}
+
 pub const Cache = struct {
     entries: std.AutoHashMapUnmanaged([32]u8, Snapshot) = .empty,
 
@@ -123,6 +141,7 @@ pub const Cache = struct {
     }
 
     pub fn query(self: *Cache, allocator: Allocator, arena: Allocator, row: catalog.Provider, key: []const u8, now: i64, fetch: *const @TypeOf(compat.http.fetch)) !Reading {
+        if (!try usageOriginAllowed(arena, row)) return .{ .provider_id = row.id, .usage_status = .unavailable };
         var hash = std.crypto.hash.sha2.Sha256.init(.{});
         hash.update(row.id);
         hash.update(&.{0});

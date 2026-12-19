@@ -1768,6 +1768,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
+            .{ .name = "provider_base_url", .module = provider_base_url_mod },
             .{ .name = "provider_catalog", .module = provider_catalog_mod },
             .{ .name = "auth_resolver", .module = auth_resolver_mod },
             .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
