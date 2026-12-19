@@ -3616,8 +3616,8 @@ test "the Kimi row serves the China base by default and the global base when the
     try std.testing.expectEqualStrings("https://api.kimi.com/coding/v1/models", china_target.models_url);
 
     const global_target = catalogTargetInRegion("kimi", "global") orelse return error.TestExpectedTarget;
-    try std.testing.expectEqualStrings("https://api.moonshot.ai", global_target.base_url);
-    try std.testing.expectEqualStrings("https://api.moonshot.ai/v1/models", global_target.models_url);
+    try std.testing.expectEqualStrings("https://api.kimi.ai/coding", global_target.base_url);
+    try std.testing.expectEqualStrings("https://api.kimi.ai/coding/v1/models", global_target.models_url);
 }
 
 test "an endpoint's region, its base and the cache it writes all name the same region" {
@@ -3629,8 +3629,8 @@ test "an endpoint's region, its base and the cache it writes all name the same r
     defer target.deinit(allocator);
 
     try std.testing.expectEqualStrings("global", target.region.?);
-    try std.testing.expectEqualStrings("https://api.moonshot.ai", target.base_url);
-    try std.testing.expectEqualStrings("https://api.moonshot.ai/v1/models", target.models_url);
+    try std.testing.expectEqualStrings("https://api.kimi.ai/coding", target.base_url);
+    try std.testing.expectEqualStrings("https://api.kimi.ai/coding/v1/models", target.models_url);
 
     const name = try catalogRowCacheName(allocator, target.id, target.region);
     defer allocator.free(name);
@@ -3671,7 +3671,7 @@ test "KIMI_REGION chooses the region, and an unusable value falls back to the ro
     const chosen = try catalogRegion(std.testing.allocator, null, "kimi");
     try std.testing.expectEqualStrings("global", chosen.?);
     const target = catalogTargetInRegion("kimi", chosen) orelse return error.TestExpectedTarget;
-    try std.testing.expectEqualStrings("https://api.moonshot.ai", target.base_url);
+    try std.testing.expectEqualStrings("https://api.kimi.ai/coding", target.base_url);
 }
 
 test "loadProductionModels omits Kimi model by default in tests" {
@@ -4557,7 +4557,7 @@ test "a Kimi listing and the requests that follow use the same credential and th
         try std.testing.expectEqualStrings(listed_base.base_url, bare_ref_base);
 
         const want_base = if (std.mem.eql(u8, case.want_region, "global"))
-            "https://api.moonshot.ai"
+            "https://api.kimi.ai/coding"
         else
             "https://api.kimi.com/coding";
         try std.testing.expectEqualStrings(want_base, listed_base.base_url);
@@ -4596,14 +4596,14 @@ test "the region resolution a user chose at login reaches discovery and the mode
     const region = try catalogRegion(allocator, &storage, "kimi");
     try std.testing.expectEqualStrings("global", region.?);
     const target = catalogTargetInRegion("kimi", region) orelse return error.TestExpectedTarget;
-    try std.testing.expectEqualStrings("https://api.moonshot.ai", target.base_url);
+    try std.testing.expectEqualStrings("https://api.kimi.ai/coding", target.base_url);
 
     const maybe_endpoint = try catalogEndpointFromEnvironment(allocator, &storage, "kimi", null);
     var held_endpoint = maybe_endpoint;
     defer if (held_endpoint) |*held| held.deinit(allocator);
     const endpoint = held_endpoint;
-    try std.testing.expectEqualStrings("https://api.moonshot.ai", endpoint.?.base_url);
-    try std.testing.expectEqualStrings("https://api.moonshot.ai/v1/models", endpoint.?.models_url);
+    try std.testing.expectEqualStrings("https://api.kimi.ai/coding", endpoint.?.base_url);
+    try std.testing.expectEqualStrings("https://api.kimi.ai/coding/v1/models", endpoint.?.models_url);
 }
 
 test "an environment region still wins over the one chosen at login" {

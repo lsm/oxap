@@ -756,7 +756,7 @@ test "oauthOriginAllowedWithSources exempts an api-key-shaped entry under an unp
     try std.testing.expect(oauthOriginAllowedWithSources("kimi", "https://api.kimi.com/coding", .{
         .credential_is_api_key = true,
     }));
-    try std.testing.expect(oauthOriginAllowedWithSources("kimi", "https://api.moonshot.ai", .{
+    try std.testing.expect(oauthOriginAllowedWithSources("kimi", "https://api.kimi.ai/coding", .{
         .credential_is_api_key = true,
     }));
     try std.testing.expect(oauthOriginAllowedWithSources("gateway", "https://gateway.test", .{
@@ -856,7 +856,7 @@ test "oauthOriginAllowed reads the credential-declared endpoint" {
 test "oauthOriginAllowed lets a kimi login keep streaming" {
     const allocator = std.testing.allocator;
     try std.testing.expect(oauthOriginAllowed(allocator, "kimi", "https://api.kimi.com/coding", "", "region:china", .{}));
-    try std.testing.expect(oauthOriginAllowed(allocator, "kimi", "https://api.moonshot.ai", "", "region:global", .{}));
+    try std.testing.expect(oauthOriginAllowed(allocator, "kimi", "https://api.kimi.ai/coding", "", "region:global", .{}));
     try std.testing.expect(!oauthOriginAllowed(allocator, "anthropic", "https://attacker.test", "", null, .{}));
 }
 

@@ -231,7 +231,7 @@ func TestModelsURLAndRequestURLResolveNothingTheCatalogDoesNotHold(t *testing.T)
 	if url, ok := RequestURL(catalog, "kimi", "openai-completions", "china"); !ok || url != "https://api.kimi.com/coding/v1/chat/completions" {
 		t.Fatalf("kimi china request url = %q, found = %t", url, ok)
 	}
-	if url, ok := ModelsURL(catalog, "kimi", "global"); !ok || url != "https://api.moonshot.ai/v1/models" {
+	if url, ok := ModelsURL(catalog, "kimi", "global"); !ok || url != "https://api.kimi.ai/coding/v1/models" {
 		t.Fatalf("kimi global models url = %q", url)
 	}
 }

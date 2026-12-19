@@ -130,6 +130,10 @@
         }
       ],
       "models_endpoint": "/models",
+      "usage": {
+        "url": "https://openrouter.ai/api/v1/key",
+        "shape": "openrouter_key"
+      },
       "docs": "https://openrouter.ai/models"
     },
     {
@@ -163,6 +167,10 @@
       ],
       "models_endpoint": "/v1/models",
       "models_dev": "deepseek",
+      "usage": {
+        "url": "https://api.deepseek.com/user/balance",
+        "shape": "deepseek_balance"
+      },
       "docs": "https://api-docs.deepseek.com"
     },
     {
@@ -196,6 +204,10 @@
       ],
       "models_endpoint": "/models",
       "models_dev": "zai-coding-plan",
+      "usage": {
+        "url": "https://api.z.ai/api/monitor/usage/quota/limit",
+        "shape": "zai_quota_limit"
+      },
       "docs": "https://docs.z.ai/devpack/overview"
     },
     {
@@ -223,7 +235,7 @@
         },
         {
           "wire": "openai-completions",
-          "base_url": "https://api.moonshot.ai",
+          "base_url": "https://api.kimi.ai/coding",
           "region": "global"
         }
       ],
@@ -277,6 +289,10 @@
       "models_endpoint": "/models",
       "models_dev": "opencode-go",
       "credential_group": "opencode",
+      "usage": {
+        "url": "https://opencode.ai/inference/go/v1/usage",
+        "shape": "opencode_go"
+      },
       "docs": "https://opencode.ai/docs/go"
     },
     {
@@ -306,6 +322,36 @@
       "docs": "https://platform.openai.com/docs/codex"
     },
     {
+      "id": "minimax-coding-plan",
+      "display_name": "MiniMax M Plan",
+      "auth": [
+        "api_key"
+      ],
+      "offering": "coding_plan",
+      "status": "current",
+      "credential_env": [
+        "MINIMAX_API_KEY"
+      ],
+      "wires": [
+        "anthropic-messages"
+      ],
+      "base_url_source": "static",
+      "endpoints": [
+        {
+          "wire": "anthropic-messages",
+          "base_url": "https://api.minimax.io/anthropic/v1",
+          "carries_version": true
+        }
+      ],
+      "models_endpoint": "/models",
+      "models_dev": "minimax-coding-plan",
+      "usage": {
+        "url": "https://api.minimax.io/backend/account/token_plan/remains_percent",
+        "shape": "minimax_remains"
+      },
+      "docs": "https://platform.minimax.io/docs/m-plan/intro"
+    },
+    {
       "id": "alibaba-coding-plan",
       "display_name": "Alibaba Coding Plan",
       "auth": [
@@ -330,32 +376,6 @@
       "models_endpoint": "/models",
       "models_dev": "alibaba-coding-plan",
       "docs": "https://www.alibabacloud.com/help/en/model-studio/coding-plan"
-    },
-    {
-      "id": "minimax-coding-plan",
-      "display_name": "MiniMax Token Plan (minimax.io)",
-      "auth": [
-        "api_key"
-      ],
-      "offering": "coding_plan",
-      "status": "supported",
-      "credential_env": [
-        "MINIMAX_API_KEY"
-      ],
-      "wires": [
-        "anthropic-messages"
-      ],
-      "base_url_source": "static",
-      "endpoints": [
-        {
-          "wire": "anthropic-messages",
-          "base_url": "https://api.minimax.io/anthropic/v1",
-          "carries_version": true
-        }
-      ],
-      "models_endpoint": "/models",
-      "models_dev": "minimax-coding-plan",
-      "docs": "https://platform.minimax.io/docs/token-plan/intro"
     },
     {
       "id": "tencent-coding-plan",

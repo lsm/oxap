@@ -1,4 +1,4 @@
-use oxap_provider_catalog::{Catalog, Error, HeaderValue};
+use oxap_provider_catalog::{Catalog, Error, HeaderValue, Usage};
 
 const SCHEMA: &str = r##"{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"catalog.schema.json","type":"object","required":["providers"],"properties":{"providers":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/provider"}}},"additionalProperties":false,"$defs":{"provider":{"type":"object","required":["id"],"properties":{"id":{"type":"string","minLength":1},"endpoints":{"type":"array","items":{"type":"object","required":["wire","base_url"],"properties":{"wire":{"type":"string","minLength":1},"base_url":{"type":"string","minLength":1},"region":{"type":"string","minLength":1}},"additionalProperties":false}}},"additionalProperties":false}}}"##;
 
@@ -76,4 +76,44 @@ fn the_checked_in_catalog_reencodes_to_its_own_members() {
     let original: serde_json::Value = serde_json::from_str(text).unwrap();
     let reencoded = serde_json::to_value(Catalog::embedded()).unwrap();
     assert_eq!(reencoded, original);
+}
+
+#[test]
+fn a_usage_source_loads_and_an_unknown_shape_or_plain_http_is_refused() {
+    let schema = include_str!("../../../providers/catalog.schema.json");
+    let catalog = Catalog::load(
+        schema,
+        r#"{"providers":[{"id":"example","usage":{"url":"https://api.example.test/usage","shape":"minimax_remains"}}]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        catalog.providers[0].usage,
+        Some(Usage {
+            url: "https://api.example.test/usage".into(),
+            shape: "minimax_remains".into(),
+        })
+    );
+    for refused in [
+        r#"{"url":"https://api.example.test/usage","shape":"guess"}"#,
+        r#"{"url":"http://api.example.test/usage","shape":"minimax_remains"}"#,
+        r#"{"shape":"minimax_remains"}"#,
+    ] {
+        let text = format!(r#"{{"providers":[{{"id":"example","usage":{refused}}}]}}"#);
+        assert!(
+            matches!(Catalog::load(schema, &text), Err(Error::Invalid(_))),
+            "{refused}"
+        );
+    }
+}
+
+#[test]
+fn the_checked_in_catalog_reads_minimax_usage_from_its_own_host() {
+    let row = Catalog::embedded().provider("minimax-coding-plan").unwrap();
+    assert_eq!(row.status, "current");
+    let usage = row.usage.as_ref().unwrap();
+    assert_eq!(usage.shape, "minimax_remains");
+    assert!(usage.url.starts_with("https://api.minimax.io/"));
+    assert!(row.endpoints[0]
+        .base_url
+        .starts_with("https://api.minimax.io/"));
 }

@@ -107,6 +107,34 @@
       },
       "additionalProperties": false
     },
+    "usageShape": {
+      "description": "The response shape a usage endpoint answers with, which names the one decoder that turns it into meters.",
+      "enum": [
+        "opencode_go",
+        "minimax_remains",
+        "openrouter_key",
+        "deepseek_balance",
+        "zai_quota_limit"
+      ]
+    },
+    "usage": {
+      "description": "Where this row's account usage is read (Decision 0075). The URL is requested with the credential the row already sends for inference, so it must share its scheme, host and port with one of the row's endpoints, and a redirect is an error rather than followed. Absent means the vendor documents no usage endpoint for this row, which a provider.usage response reports as unsupported.",
+      "type": "object",
+      "required": [
+        "url",
+        "shape"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https://[^/?#@]+/[^?#]*$"
+        },
+        "shape": {
+          "$ref": "#/$defs/usageShape"
+        }
+      },
+      "additionalProperties": false
+    },
     "model": {
       "type": "object",
       "required": [
@@ -257,6 +285,9 @@
         },
         "oauth_origin": {
           "$ref": "#/$defs/oauthOrigin"
+        },
+        "usage": {
+          "$ref": "#/$defs/usage"
         },
         "docs": {
           "type": "string",

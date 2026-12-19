@@ -103,7 +103,7 @@ func TestTheKimiRegionComesFromTheEnvironmentAndAnUnknownOneIsIgnored(t *testing
 func TestTheKimiRegionPicksTheCatalogEndpoint(t *testing.T) {
 	catalog := heldCatalog(t)
 	url, ok := ResolveBaseURL(catalog, envOf("KIMI_REGION", "global"), "kimi", "openai-completions", "china")
-	if !ok || url != "https://api.moonshot.ai" {
+	if !ok || url != "https://api.kimi.ai/coding" {
 		t.Errorf("kimi with a global region = %q, want the global endpoint", url)
 	}
 	fallback, ok := ResolveBaseURL(catalog, nil, "kimi", "openai-completions", "china")
@@ -141,7 +141,7 @@ func TestAnAliasInTheEnvironmentReachesTheOtherEndpoint(t *testing.T) {
 	catalog := heldCatalog(t)
 	for _, value := range []string{"moonshot", "GLOBAL", "global"} {
 		url, ok := ResolveBaseURL(catalog, envOf("KIMI_REGION", value), "kimi", "openai-completions", "china")
-		if !ok || url != "https://api.moonshot.ai" {
+		if !ok || url != "https://api.kimi.ai/coding" {
 			t.Errorf("KIMI_REGION=%q resolved to %q, want the global endpoint", value, url)
 		}
 	}
@@ -160,7 +160,7 @@ func TestKimiFallsBackToChinaWhenNeitherTheEnvironmentNorTheCallerIsUsable(t *te
 func TestAStoredKimiRegionIsNormalisedOnItsWayToTheCatalog(t *testing.T) {
 	catalog := heldCatalog(t)
 	url, ok := ResolveBaseURL(catalog, nil, "kimi", "openai-completions", "moonshot")
-	if !ok || url != "https://api.moonshot.ai" {
+	if !ok || url != "https://api.kimi.ai/coding" {
 		t.Errorf("kimi with a stored region of moonshot = %q, want the global endpoint", url)
 	}
 }
@@ -268,7 +268,7 @@ func TestTheKimiFallbackIsTheRowsOwnDefaultRegionAndNotASpellingInGo(t *testing.
 		t.Errorf("got %q, want global: the fallback is the row's, so editing the catalog moves it", got)
 	}
 	url, ok := ResolveBaseURL(renamed, nil, "kimi", "openai-completions", "")
-	if !ok || url != "https://api.moonshot.ai" {
+	if !ok || url != "https://api.kimi.ai/coding" {
 		t.Errorf("kimi with a default_region of global = %q, want the global endpoint", url)
 	}
 }
@@ -299,7 +299,7 @@ func TestAKnownRegionStillOutranksTheDefault(t *testing.T) {
 		url, ok := ResolveBaseURL(catalog, nil, "kimi", "openai-completions", value)
 		want := "https://api.kimi.com/coding"
 		if value == "moonshot" || value == "GLOBAL" {
-			want = "https://api.moonshot.ai"
+			want = "https://api.kimi.ai/coding"
 		}
 		if !ok || url != want {
 			t.Errorf("a stored region of %q = %q, want %q: the default is a fallback, not an override", value, url, want)

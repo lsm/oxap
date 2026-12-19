@@ -212,7 +212,7 @@ fn models_url_and_request_url_resolve_nothing_the_catalog_does_not_hold() {
     );
     assert_eq!(
         held().models_url("kimi", "global").as_deref(),
-        Some("https://api.moonshot.ai/v1/models")
+        Some("https://api.kimi.ai/coding/v1/models")
     );
 }
 

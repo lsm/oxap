@@ -238,3 +238,79 @@ func TestCheckLiteralsIgnoresAValueTheCatalogDoesNotCarry(t *testing.T) {
 		t.Fatalf("findings = %v, want none", findings)
 	}
 }
+
+func TestCatalogReadsAUsageSourceAndRefusesAnUnknownShapeOrPlainHTTP(t *testing.T) {
+	schema, err := CompileSchema(providers.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := Parse(schema, "catalog", []byte(`{"providers":[{"id":"example","usage":{"url":"https://api.example.test/usage","shape":"opencode_go"}}]}`))
+	if err != nil {
+		t.Fatalf("usage: %v", err)
+	}
+	if usage := catalog.Providers[0].Usage; usage == nil || usage.URL != "https://api.example.test/usage" || usage.Shape != "opencode_go" {
+		t.Fatalf("usage = %+v", usage)
+	}
+	for _, refused := range []string{
+		`{"url":"https://api.example.test/usage","shape":"guess"}`,
+		`{"url":"http://api.example.test/usage","shape":"opencode_go"}`,
+		`{"url":"https://user@api.example.test/usage","shape":"opencode_go"}`,
+		`{"url":"https://api.example.test/usage"}`,
+		`{"url":"https://api.example.test/usage","shape":"opencode_go","method":"POST"}`,
+	} {
+		if _, err := Parse(schema, "catalog", []byte(`{"providers":[{"id":"example","usage":`+refused+`}]}`)); err == nil {
+			t.Errorf("usage %s was accepted", refused)
+		}
+	}
+}
+
+func TestCheckNamesAUsageURLNoEndpointOfTheRowShares(t *testing.T) {
+	row := func(usage string) Catalog {
+		return Catalog{Providers: []Provider{{
+			ID:        "example",
+			Endpoints: []Endpoint{{Wire: "openai-completions", BaseURL: "https://api.example.test/v1"}},
+			Usage:     &Usage{URL: usage, Shape: "opencode_go"},
+		}}}
+	}
+	for _, foreign := range []string{"https://billing.example.test/usage", "https://api.example.test:8443/usage", "http://api.example.test/usage"} {
+		findings := Check(row(foreign))
+		if len(findings) != 1 || findings[0].Code != CodeUsageOrigin {
+			t.Errorf("%s: findings = %v, want one %s", foreign, findings, CodeUsageOrigin)
+		}
+	}
+	if findings := Check(row("https://API.example.test/backend/usage")); len(findings) != 0 {
+		t.Errorf("same origin: findings = %v, want none", findings)
+	}
+}
+
+func TestTheCheckedInCatalogReadsUsageOnlyWhereAVendorDocumentsIt(t *testing.T) {
+	catalog, err := Load(providers.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"openrouter":          "openrouter_key",
+		"deepseek":            "deepseek_balance",
+		"zai-coding-plan":     "zai_quota_limit",
+		"opencode-go":         "opencode_go",
+		"minimax-coding-plan": "minimax_remains",
+	}
+	for _, provider := range catalog.Providers {
+		shape := ""
+		if provider.Usage != nil {
+			shape = provider.Usage.Shape
+		}
+		if shape != want[provider.ID] {
+			t.Errorf("%s reads usage as %q, want %q", provider.ID, shape, want[provider.ID])
+		}
+	}
+}
+
+func TestCheckLiteralsNamesACataloguedUsageURL(t *testing.T) {
+	catalog := Catalog{Providers: []Provider{{ID: "example", Usage: &Usage{URL: "https://api.example.test/usage", Shape: "opencode_go"}}}}
+	tree := fstest.MapFS{"go/provider/usage.go": {Data: []byte("package provider\n\nconst usage = \"https://api.example.test/usage\"\n")}}
+	findings := CheckLiterals(tree, catalog)
+	if len(findings) != 1 || findings[0].Code != CodeBaseURLText {
+		t.Fatalf("findings = %v, want one %s", findings, CodeBaseURLText)
+	}
+}

@@ -30,6 +30,7 @@ const rows = [_]Row{
     .{ .id = "opencode-zen", .model = "deepseek-v4.1-flash" },
     .{ .id = "opencode-go", .model = "deepseek-v4-flash" },
     .{ .id = "openrouter", .model = "openai/gpt-4o-mini" },
+    .{ .id = "minimax-coding-plan", .model = "MiniMax-M4" },
 };
 
 const read_through_serve_provider = [_][]const u8{"openai-codex"};
@@ -425,7 +426,7 @@ test "a row with no region named falls back to the region the catalog names" {
 
 test "a regional row answers only for the region it is asked for" {
     try testing.expectEqualStrings("https://api.kimi.com/coding", (try catalogTargetInRegion("kimi", "china")).?.base_url);
-    try testing.expectEqualStrings("https://api.moonshot.ai", (try catalogTargetInRegion("kimi", "global")).?.base_url);
+    try testing.expectEqualStrings("https://api.kimi.ai/coding", (try catalogTargetInRegion("kimi", "global")).?.base_url);
     try testing.expect((try catalogTargetInRegion("kimi", "atlantis")) == null);
     try testing.expect((try catalogTargetInRegion("kimi", null)) == null);
     try testing.expect(try catalogTargetInRegion("deepseek", "any") == null);

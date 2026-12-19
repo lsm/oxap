@@ -375,7 +375,7 @@ code paths; add a transcript row instead.
   rather than nothing.
 - The model catalog lists Kimi models whenever a credential exists (a stored `/login
   kimi` or `KIMI_API_KEY`, the stored one first): it fetches `GET /v1/models` on the
-  region's own host — `api.kimi.com/coding` or `api.moonshot.ai`, whichever the stored
+  region's own host — `api.kimi.com/coding` or `api.kimi.ai/coding`, whichever the stored
   login or `KIMI_REGION` names — with that key, caches the body under
   `~/.oxap/model_catalog/catalog-kimi.json` (`catalog-kimi-global.json` for the global
   region) on the
