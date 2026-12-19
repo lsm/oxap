@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, HashSet};
 use oxap_adapter::{Error, UnsupportedControl, CONTROL_UNSATISFIABLE};
 use oxap_protocol::{
     FeatureSupport, ParticipantId, SessionId, SupportLevel, ToolDefinition, ToolSourceDescriptor,
-    ToolsListResponse, FEATURE_TOOLS_PROVIDE, TOOL_SOURCE_MCP, TOOL_SOURCE_NATIVE,
-    TOOL_SOURCE_PROCESS,
+    ToolsListResponse, FEATURE_TOOLS_PROVIDE, LIMIT_MAX_TOOLS, LIMIT_NAME_PATTERN,
+    LIMIT_SCHEMA_DIALECT, TOOL_SOURCE_MCP, TOOL_SOURCE_NATIVE, TOOL_SOURCE_PROCESS,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -163,6 +163,18 @@ const BUILTINS: &str = concat!(
     "SendUserFile SendUserMessage ShareOnboardingGuide ShowOnboardingRolePicker Skill SubagentHandback TaskCreate TaskGet TaskList ",
     "TaskStop TaskUpdate TodoWrite ToolSearch WaitForMcpServers WebFetch WebSearch Workflow Write Task",
 );
+
+pub(crate) fn limits() -> BTreeMap<String, Box<RawValue>> {
+    let pattern = format!("^[a-zA-Z0-9_-]{{1,{NAME_LIMIT}}}$");
+    [
+        (LIMIT_MAX_TOOLS, json!(MAX_TOOLS)),
+        (LIMIT_NAME_PATTERN, json!(pattern)),
+        (LIMIT_SCHEMA_DIALECT, json!(DIALECT)),
+    ]
+    .into_iter()
+    .map(|(key, limit)| (key.to_owned(), to_raw_value(&limit).expect("literal JSON")))
+    .collect()
+}
 
 pub(crate) fn admit(tools: &mut [ToolDefinition], opener: &ParticipantId) -> Result<(), Error> {
     let refuse = |tool: &ToolDefinition, source: &str, detail: &str| {

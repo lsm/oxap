@@ -47,7 +47,7 @@ func admitProvided(req base.OpenRequest) ([]protocol.ToolDefinition, error) {
 		case slices.Contains(builtinToolNames, name):
 			return nil, refuseTool(name, "the name is one of the pinned CLI's built-in tools")
 		case !providedNameFits(name):
-			return nil, refuseTool(name, fmt.Sprintf("the name is outside the disclosed name_pattern ^[a-zA-Z0-9_-]{1,%d}$", providedNameLimit))
+			return nil, refuseTool(name, "the name is outside the disclosed name_pattern "+providedNamePattern())
 		case !admissibleDialect(tool.InputSchema):
 			return nil, refuseTool(name, "the input schema declares a dialect outside the disclosed "+providedDialect)
 		}
@@ -58,6 +58,22 @@ func admitProvided(req base.OpenRequest) ([]protocol.ToolDefinition, error) {
 		provided = append(provided, protocol.ToolDefinition{Name: name, Description: tool.Description, InputSchema: schema, ExecutionOwner: opener, Source: nativeToolSource})
 	}
 	return provided, nil
+}
+
+func providedNamePattern() string {
+	return fmt.Sprintf("^[a-zA-Z0-9_-]{1,%d}$", providedNameLimit)
+}
+
+func providedLimits() map[string]json.RawMessage {
+	encode := func(value any) json.RawMessage {
+		encoded, _ := json.Marshal(value)
+		return encoded
+	}
+	return map[string]json.RawMessage{
+		protocol.LimitMaxTools: encode(maxProvidedTools),
+		"name_pattern":         encode(providedNamePattern()),
+		"schema_dialect":       encode(providedDialect),
+	}
 }
 
 func refuseTool(tool, detail string) error {

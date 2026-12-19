@@ -16,7 +16,7 @@
     "timestamp_ms": 3,
     "session_id": "session",
     "run_id": "run-3",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -41,7 +41,7 @@
     "session_id": "session",
     "run_id": "run-3",
     "tool_call_id": "tool-call-5",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -64,7 +64,7 @@
     "session_id": "session",
     "run_id": "run-3",
     "tool_call_id": "tool-call-5",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -88,7 +88,7 @@
     "session_id": "session",
     "run_id": "run-3",
     "tool_call_id": "tool-call-5",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -115,7 +115,7 @@
     "timestamp_ms": 7,
     "session_id": "session",
     "run_id": "run-3",
-    "capability_revision": "claude-code-2.1.330-oxap-v1",
+    "capability_revision": "claude-code-2.1.330-oxap-v2",
     "extensions": {
       "com.anthropic.claude-code.cost": {
         "num_turns": 2
@@ -139,7 +139,7 @@
     "timestamp_ms": 9,
     "session_id": "session",
     "run_id": "run-12",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -163,7 +163,7 @@
     "session_id": "session",
     "run_id": "run-12",
     "tool_call_id": "tool-call-14",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -185,7 +185,7 @@
     "session_id": "session",
     "run_id": "run-12",
     "tool_call_id": "tool-call-14",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -208,7 +208,7 @@
     "session_id": "session",
     "run_id": "run-12",
     "tool_call_id": "tool-call-14",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -235,7 +235,7 @@
     "timestamp_ms": 13,
     "session_id": "session",
     "run_id": "run-12",
-    "capability_revision": "claude-code-2.1.330-oxap-v1",
+    "capability_revision": "claude-code-2.1.330-oxap-v2",
     "extensions": {
       "com.anthropic.claude-code.cost": {
         "num_turns": 2
@@ -259,7 +259,7 @@
     "timestamp_ms": 15,
     "session_id": "session",
     "run_id": "run-21",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -284,7 +284,7 @@
     "session_id": "session",
     "run_id": "run-21",
     "tool_call_id": "tool-call-23",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -307,7 +307,7 @@
     "session_id": "session",
     "run_id": "run-21",
     "tool_call_id": "tool-call-23",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -334,7 +334,7 @@
     "session_id": "session",
     "run_id": "run-21",
     "tool_call_id": "tool-call-23",
-    "capability_revision": "claude-code-2.1.330-oxap-v1"
+    "capability_revision": "claude-code-2.1.330-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -361,7 +361,7 @@
     "timestamp_ms": 19,
     "session_id": "session",
     "run_id": "run-21",
-    "capability_revision": "claude-code-2.1.330-oxap-v1",
+    "capability_revision": "claude-code-2.1.330-oxap-v2",
     "extensions": {
       "com.anthropic.claude-code.cost": {
         "num_turns": 2

@@ -53,7 +53,7 @@
     {
       "harness": "claude-code",
       "pin": "2.1.330-oxap",
-      "capability_revision": "claude-code-2.1.330-oxap-v1",
+      "capability_revision": "claude-code-2.1.330-oxap-v2",
       "corpus": "fixtures/adapters/claude-code-2.1.330-oxap",
       "cells": [
         {

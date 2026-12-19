@@ -25,6 +25,8 @@ const EmptyObject = struct {};
 const builtin_tool_names = [_][]const u8{ "Agent", "Artifact", "AskUserQuestion", "Bash", "ClaudeDesign", "CronCreate", "CronDelete", "CronList", "Edit", "EndConversation", "EnterPlanMode", "EnterWorktree", "ExitPlanMode", "ExitWorktree", "Glob", "Grep", "ListAgents", "ListMcpResourcesTool", "LSP", "Monitor", "NotebookEdit", "OfferChromeSetup", "PowerShell", "Projects", "propose_skills", "ProposeGoal", "PushNotification", "Read", "ReadMcpResourceDirTool", "ReadMcpResourceTool", "ReadNotifications", "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "SendFeedback", "SendMessage", "SendUserFile", "SendUserMessage", "ShareOnboardingGuide", "ShowOnboardingRolePicker", "Skill", "SubagentHandback", "TaskCreate", "TaskGet", "TaskList", "TaskStop", "TaskUpdate", "TodoWrite", "ToolSearch", "WaitForMcpServers", "WebFetch", "WebSearch", "Workflow", "Write", "Task" };
 const provided_name_limit = 64 - session.provided_prefix.len;
 const provided_dialect = "https://json-schema.org/draft/2020-12/schema";
+const provided_name_pattern = std.fmt.comptimePrint("^[a-zA-Z0-9_-]{{1,{d}}}$", .{provided_name_limit});
+const provided_limits_json = std.fmt.comptimePrint("{{\"max_tools\":{d},\"name_pattern\":\"{s}\",\"schema_dialect\":\"{s}\"}}", .{ max_provided_tools, provided_name_pattern, provided_dialect });
 
 const features = [_]contract.Feature{
     .{ .key = "protocol.initialize", .level = .emulated, .reason = "initialize control exchange at open; no capability negotiation" },
@@ -48,6 +50,7 @@ const features = [_]contract.Feature{
     .{ .key = "run.tool_selection", .level = .emulated, .scope = "run", .reason = "enforced per call: a PreToolUse hook, and the can_use_tool gate behind it, refuse an excluded tool before it runs and the call settles refused_by_policy; not retained past the run" },
     .{ .key = "action.tools", .level = .degraded, .reason = "tool_use/tool_result projection; started synthesized; tool_progress observed-only" },
     .{ .key = "action.tools.execute", .level = .unavailable, .reason = "the CLI executes tools internally" },
+    .{ .key = contract.feature_tools_provide, .level = .native, .reason = "an SDK MCP server on the control channel lists the opener's tools for the session, and each tools/call waits for the opener's resolution", .limits_json = provided_limits_json },
     .{ .key = contract.feature_tools_list, .level = .degraded, .reason = "system/init republishes the tool and MCP server lists per turn; there is none before the first" },
     .{ .key = "action.permissions", .level = .native, .reason = "can_use_tool reverse control requests" },
     .{ .key = "user_input", .level = .native, .reason = "permission gates over the control plane" },
@@ -1052,7 +1055,7 @@ fn admitProvided(arena: std.mem.Allocator, participant: []const u8, carried: ?[]
         for (provided[0..index]) |earlier| if (std.mem.eql(u8, earlier.name, name)) return refuseTool(arena, refusal, name, "the name is provided twice");
         if (std.mem.startsWith(u8, name, session.mcp_tool_prefix)) return refuseTool(arena, refusal, name, "the name is in the CLI's MCP tool namespace");
         for (builtin_tool_names) |builtin_name| if (std.mem.eql(u8, builtin_name, name)) return refuseTool(arena, refusal, name, "the name is one of the pinned CLI's built-in tools");
-        if (!providedNameFits(name)) return refuseTool(arena, refusal, name, std.fmt.comptimePrint("the name is outside the disclosed name_pattern ^[a-zA-Z0-9_-]{{1,{d}}}$", .{provided_name_limit}));
+        if (!providedNameFits(name)) return refuseTool(arena, refusal, name, "the name is outside the disclosed name_pattern " ++ provided_name_pattern);
         const schema = if (item == .object) item.object.get("input_schema") else null;
         if (!admissibleDialect(schema)) return refuseTool(arena, refusal, name, "the input schema declares a dialect outside the disclosed " ++ provided_dialect);
         const description = textOf(item, "description");
@@ -2185,6 +2188,16 @@ test "provided tools name their server at initialize, are pre-allowed, and the s
     try testing.expect(std.mem.indexOf(u8, written, "{\"response\":{\"request_id\":\"m6\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{}}},\"subtype\":\"success\"},\"type\":\"control_response\"}") != null);
     const argv = try probe.fake.tmp.dir.readFileAlloc(testing.io, "argv.log", probe.arena.allocator(), .limited(65536));
     try testing.expect(std.mem.indexOf(u8, argv, "--allowedTools mcp__oxap__echo") != null);
+}
+
+test "providing tools is advertised with the limits an open enforces" {
+    for (descriptor.features) |feature| {
+        if (!std.mem.eql(u8, feature.key, contract.feature_tools_provide)) continue;
+        try testing.expectEqual(oxap_types.SupportLevel.native, feature.level);
+        try testing.expectEqualStrings("{\"max_tools\":64,\"name_pattern\":\"^[a-zA-Z0-9_-]{1,53}$\",\"schema_dialect\":\"https://json-schema.org/draft/2020-12/schema\"}", feature.limits_json.?);
+        return;
+    }
+    return error.TestUnexpectedResult;
 }
 
 test "an open refuses a provided tool another participant owns, under another source, with an unfit name or schema, twice, or under a built-in or MCP name, naming it" {

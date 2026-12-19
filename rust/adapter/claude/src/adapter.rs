@@ -2,16 +2,16 @@ use std::{collections::BTreeMap, fmt};
 
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
-    refuse_unadvertised_settings, refuse_unadvertised_tool_sources, refuse_unadvertised_tools,
-    Adapter as AdapterContract, BoxFuture, Descriptor, Error, JournalDescriptor, NativeListRequest,
-    NativeLister, NativeListing, NativeReadRequest, NativeReader, NativeTurn, OpenRequest,
+    refuse_unadvertised_settings, refuse_unadvertised_tool_sources, Adapter as AdapterContract,
+    BoxFuture, Descriptor, Error, JournalDescriptor, NativeListRequest, NativeLister,
+    NativeListing, NativeReadRequest, NativeReader, NativeTurn, OpenRequest,
     Session as SessionContract, UnsupportedControl, CONTROL_UNSATISFIABLE,
 };
 use oxap_protocol::{
     CapabilityDescriptor, EndpointDescriptor, FeatureSupport, SupportLevel,
     FEATURE_COMPACTION_POLICY, FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_OPEN_REOPEN,
-    FEATURE_RUN_COMPACTION, FEATURE_SESSION_REASONING, FEATURE_TOOLS_LIST, FEATURE_TOOL_SELECTION,
-    MODE_SESSION_LIVE, MODE_SESSION_OPEN, PROFILE, SCOPE_RUN, VERSION,
+    FEATURE_RUN_COMPACTION, FEATURE_SESSION_REASONING, FEATURE_TOOLS_LIST, FEATURE_TOOLS_PROVIDE,
+    FEATURE_TOOL_SELECTION, MODE_SESSION_LIVE, MODE_SESSION_OPEN, PROFILE, SCOPE_RUN, VERSION,
 };
 use oxap_protocol::{SessionState, SessionStatus};
 
@@ -195,7 +195,7 @@ impl Adapter {
     }
 
     pub fn admit(&self, request: &OpenRequest) -> Result<(), Error> {
-        refuse_unadvertised_tools(request, &[])?;
+        catalog::admit(&mut request.tools.clone(), &request.participant.id)?;
         self.admit_flags(request).map(|_| ())
     }
 
@@ -247,6 +247,10 @@ impl Adapter {
             ("action.tools", feature(SupportLevel::DEGRADED, "tool_use/tool_result projection; started synthesized; tool_progress observed-only")),
             ("action.tools.execute", feature(SupportLevel::UNAVAILABLE, "the CLI executes tools internally")),
             (FEATURE_TOOLS_LIST, feature(SupportLevel::DEGRADED, "system/init republishes the tool and MCP server lists per turn; there is none before the first")),
+            (FEATURE_TOOLS_PROVIDE, FeatureSupport {
+                limits: catalog::limits(),
+                ..feature(SupportLevel::NATIVE, "an SDK MCP server on the control channel lists the opener's tools for the session, and each tools/call waits for the opener's resolution")
+            }),
             ("action.permissions", feature(SupportLevel::NATIVE, "can_use_tool reverse control requests")),
             ("user_input", feature(SupportLevel::NATIVE, "permission gates over the control plane")),
             (FEATURE_TOOL_SELECTION, FeatureSupport {
@@ -294,56 +298,7 @@ impl AdapterContract for Adapter {
         Box::pin(async { Ok(self.describe()) })
     }
 
-    fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
-        Box::pin(async move {
-            refuse_unadvertised_tools(&request, &[])?;
-            self.open_staged(request).await
-        })
-    }
-
-    fn native_linker(&self) -> Option<&dyn oxap_adapter::NativeLinker> {
-        Some(self)
-    }
-
-    fn native_reader(&self) -> Option<&dyn NativeReader> {
-        Some(self)
-    }
-
-    fn native_lister(&self) -> Option<&dyn NativeLister> {
-        Some(self)
-    }
-}
-
-impl NativeReader for Adapter {
-    fn native_read(&self, request: NativeReadRequest) -> BoxFuture<'_, Vec<NativeTurn>> {
-        Box::pin(async move {
-            let directory = if request.directory.is_empty() {
-                self.config.working_directory.as_deref().unwrap_or_default()
-            } else {
-                &request.directory
-            };
-            Ok(native_read::read(directory, &request))
-        })
-    }
-}
-
-impl NativeLister for Adapter {
-    fn native_list(&self, request: NativeListRequest) -> BoxFuture<'_, Vec<NativeListing>> {
-        Box::pin(async move {
-            let directory = if request.directory.is_empty() {
-                self.config.working_directory.as_deref().unwrap_or_default()
-            } else {
-                &request.directory
-            };
-            Ok(native_list::claude_home()
-                .map(|home| native_list::list(&home, directory, request.limit))
-                .unwrap_or_default())
-        })
-    }
-}
-
-impl Adapter {
-    fn open_staged(&self, mut request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
+    fn open(&self, mut request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             catalog::admit(&mut request.tools, &request.participant.id)?;
             let flags = self.admit_flags(&request)?;
@@ -414,6 +369,46 @@ impl Adapter {
                 return Err(error);
             }
             Ok(Box::new(session) as Box<dyn SessionContract>)
+        })
+    }
+
+    fn native_linker(&self) -> Option<&dyn oxap_adapter::NativeLinker> {
+        Some(self)
+    }
+
+    fn native_reader(&self) -> Option<&dyn NativeReader> {
+        Some(self)
+    }
+
+    fn native_lister(&self) -> Option<&dyn NativeLister> {
+        Some(self)
+    }
+}
+
+impl NativeReader for Adapter {
+    fn native_read(&self, request: NativeReadRequest) -> BoxFuture<'_, Vec<NativeTurn>> {
+        Box::pin(async move {
+            let directory = if request.directory.is_empty() {
+                self.config.working_directory.as_deref().unwrap_or_default()
+            } else {
+                &request.directory
+            };
+            Ok(native_read::read(directory, &request))
+        })
+    }
+}
+
+impl NativeLister for Adapter {
+    fn native_list(&self, request: NativeListRequest) -> BoxFuture<'_, Vec<NativeListing>> {
+        Box::pin(async move {
+            let directory = if request.directory.is_empty() {
+                self.config.working_directory.as_deref().unwrap_or_default()
+            } else {
+                &request.directory
+            };
+            Ok(native_list::claude_home()
+                .map(|home| native_list::list(&home, directory, request.limit))
+                .unwrap_or_default())
         })
     }
 }

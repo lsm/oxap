@@ -38,7 +38,7 @@ Paths are relative to the repository root, and every line number is at
 | 5 | Admission receipts, stable run and submission identity | partial: stable within a process, not across a restart | no for the receipt; yes for identity across a restart |
 | 6 | Negotiated capabilities, `capabilities.updated` | implemented for what can change: request and response served; under `serve` the oxap catalog never moves, so there is nothing to announce | no |
 | 7 | queue, steer and btw delivery | partial: queue and steer implemented, btw specified and refused | no (btw needs its unit decided) |
-| 8 | Control-layer-provided tools (`action.tools.provide`) | implemented on oxap's own loop only | no |
+| 8 | Control-layer-provided tools (`action.tools.provide`) | implemented on oxap's own loop and Claude Code | no |
 | 9 | `session.list` | implemented | no |
 | 10 | Endpoint and participant identity | partial: endpoint identity implemented, the hub is one participant | yes, for more than one participant |
 | 11 | Multi-connection session ownership | missing | yes |
@@ -228,10 +228,13 @@ open) and `:139` (a call is an interaction).
 
 **Implementation.** oxap's own loop: native, up to 64 tools
 (`zig/src/adapter/oxap/adapter.zig:54`). The hub routes the resolution to the
-session (`zig/src/hub/hub.zig:1197`). No harness adapter advertises it, so every one
-refuses a provided tool at open, as Decision 0011 requires.
+session (`zig/src/hub/hub.zig:1197`). Claude Code: native, up to 64 tools with names of at
+most 53 characters, served as an SDK MCP server over the control channel. No other harness
+adapter advertises it, so each of those refuses a provided tool at open, as Decision 0011
+requires.
 
-**Status.** Implemented on oxap's own loop, which is where HyperNeo needs it.
+**Status.** Implemented on oxap's own loop, which is where HyperNeo needs it, and on
+Claude Code.
 
 **Spec revision.** No.
 
