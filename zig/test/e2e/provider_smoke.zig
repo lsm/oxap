@@ -30,6 +30,7 @@ const rows = [_]Row{
     .{ .id = "opencode-zen", .model = "deepseek-v4.1-flash" },
     .{ .id = "opencode-go", .model = "deepseek-v4-flash" },
     .{ .id = "openrouter", .model = "openai/gpt-4o-mini" },
+    .{ .id = "minimax-coding-plan", .model = "MiniMax-M4" },
 };
 
 const read_through_serve_provider = [_][]const u8{"openai-codex"};

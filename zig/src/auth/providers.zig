@@ -103,7 +103,7 @@ test "every catalogued row is listed, including the ones the runtime cannot load
     const listed = [_][]const u8{
         "openai",                 "anthropic",            "opencode-zen",          "openrouter",
         "deepseek",               "zai-coding-plan",      "kimi",                  "opencode-go",
-        "openai-codex",           "alibaba-coding-plan",  "minimax-coding-plan",   "tencent-coding-plan",
+        "openai-codex",           "minimax-coding-plan",  "alibaba-coding-plan",   "tencent-coding-plan",
         "volcengine-coding-plan", "xiaomi-token-plan-cn", "xiaomi-token-plan-sgp", "xiaomi-token-plan-ams",
         "deepinfra",              "xiaomi",               "vercel",                "zenmux",
         "ollama",                 "azure",                "github-copilot",        "google",
