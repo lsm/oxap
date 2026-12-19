@@ -17,7 +17,10 @@ test("e2e: connect to configured Agent and Provider profiles", async (t) => {
     resolver: { binaryPath },
     handshakeTimeoutMs: 5000,
   });
-  await client.close();
+  t.after(() => client.close());
+  assert.deepEqual(await client.provider.usage({ provider_id: "kimi" }), {
+    providers: [{ provider_id: "kimi", usage_status: "unsupported", meters: [] }],
+  });
 });
 
 test("e2e: a manual login fails closed and persists no credentials", async (t) => {

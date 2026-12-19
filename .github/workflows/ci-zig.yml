@@ -224,6 +224,9 @@ jobs:
       - name: Build oxap
         run: zig build --build-file zig/build.zig install --prefix /tmp/oxap
 
+      - name: Replay OpenCode Go quota windows
+        run: zig build --build-file zig/build.zig verify-provider-usage
+
       - name: Prepare configured SDK launch verification
         run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/ts-sdk-launch" /tmp/oxap/bin/oxap
 

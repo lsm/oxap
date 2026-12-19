@@ -347,6 +347,24 @@ identifies a window, rate, spend cap or balance with its unit, status, source,
 observation time and stale flag. Keep decimal amounts as strings. A missing
 amount is unknown. A failed refresh preserves prior readings as stale.
 
+The built-in Provider rejects an unknown provider id with `model_not_found`.
+A catalog or configured provider without a usage source returns `unsupported`.
+The CLI exits 1 for an unknown id.
+
+The built-in Provider keeps dispatching unrelated requests and streaming
+inference events while a quota read is outstanding. Stdio queues up to 16
+usage requests including the active read and returns `resource_exhausted`
+for additional requests. HTTP serializes usage reads separately from inference.
+
+The built-in Provider reads OpenCode Go at most once per minute per
+credential. Its rolling, weekly and monthly windows use ids `five_hour`,
+`weekly` and `monthly`. Missing credentials yield `unavailable`.
+If the effective inference origin differs from the catalogued usage origin
+or the override configuration cannot be read, return `unavailable` without
+fetching usage or returning a prior snapshot. A failed
+request yields `error` even on the first attempt. `oxap usage [provider]`
+prints each window, includes the age of stale readings and exits 1 on error.
+
 `capability_revision` is required on describe and models list responses,
 for the reason agent
 control requires it on `capabilities.response` and `models.response`: the whole

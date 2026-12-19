@@ -8,7 +8,7 @@ import { ulid } from "ulid";
 import { resolveOxapBinary } from "./binary_resolver";
 import { isAbortError, raceWithAbort } from "./abort_signal";
 import { AUTH_KINDS, AUTH_STATUSES, OxapAuthError, type AuthFlowHandlers, type AuthKind, type OxapAuthApi, type OxapAuthEvent, type ProviderAuthInfo } from "./auth_protocol";
-import { OxapAuthRequiredError, OxapStreamError, type AgentRunRequest, type AgentRunResponse, type AgentStreamEvent, type ChatMessage, type CompletionResponse, type ContentPart, type OxapProviderApi, type ProviderCompleteRequest, type ProviderStreamEvent, type ToolDefinition, type UsageSummary, type UnrepresentableUsageCount } from "./execution_types";
+import { OxapAuthRequiredError, OxapStreamError, type AgentRunRequest, type AgentRunResponse, type AgentStreamEvent, type ChatMessage, type CompletionResponse, type ContentPart, type ProviderUsageResponse, type OxapProviderApi, type ProviderCompleteRequest, type ProviderStreamEvent, type ToolDefinition, type UsageSummary, type UnrepresentableUsageCount } from "./execution_types";
 import { OxapProtocolError, type ListModelsRequest, type ListModelsResponse, type OxapModelsApi, type ModelDescriptor, type ModelCost, type ModelLifecycle, type ModelSource, type ResolveModelRequest, type ResolveModelResponse } from "./models_types";
 import type { CreateOxapClientOptions, OxapAgentModelsApi, OxapClient } from "./execution_client";
 
@@ -370,6 +370,17 @@ function modelParts(modelRef: string): { provider_id: string; api: string; model
 
 class StdioProviderApi implements OxapProviderApi {
   constructor(private readonly transport: OxapStdioTransport, private readonly idleTimeoutMs: number | undefined, private readonly authRetryPolicy?: string, private readonly auth?: OxapAuthApi, private readonly authHandlers?: AuthFlowHandlers) {}
+
+  async usage(request: { provider_id?: string } = {}): Promise<ProviderUsageResponse> {
+    if (!this.transport.servesProvider) unsupported("the model-provider-core profile");
+    const frame = await this.transport.request(OXAP_PROVIDER_PROFILE, "provider.usage.request", request.provider_id === undefined ? {} : { provider_id: request.provider_id });
+    const providers = frame.payload.providers;
+    if (frame.type !== "provider.usage.response" || !Array.isArray(providers) ||
+        providers.some(p => typeof p?.provider_id !== "string" || typeof p.usage_status !== "string" || !Array.isArray(p.meters))) {
+      throw new OxapProtocolError("invalid provider.usage.response", "malformed_response");
+    }
+    return { providers };
+  }
 
   async complete(request: ProviderCompleteRequest): Promise<CompletionResponse> {
     if (!this.transport.servesProvider) unsupported("the model-provider-core profile");

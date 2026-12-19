@@ -488,3 +488,14 @@ var smokeAuthStatuses = map[AuthStatus]bool{
 	AuthAuthenticated: true, AuthLoginRequired: true, AuthExpired: true,
 	AuthRefreshing: true, AuthLoginInProgress: true, AuthFailed: true, AuthUnknown: true,
 }
+
+func TestBinaryProviderUsage(t *testing.T) {
+	client := newSmokeClient(t)
+	result, err := client.Provider.Usage(testContext(t), ProviderUsageRequest{ProviderID: "opencode-go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Providers) != 1 || result.Providers[0].ProviderID != "opencode-go" || result.Providers[0].UsageStatus != "unavailable" || len(result.Providers[0].Meters) != 0 {
+		t.Fatalf("unexpected usage: %+v", result)
+	}
+}

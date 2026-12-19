@@ -155,7 +155,33 @@ export interface OxapAgentApi {
   streamSelected(sessionId: string, messages: ChatMessage[]): AsyncIterable<AgentStreamEvent>;
 }
 
+export interface Meter {
+  id: string;
+  kind: "window" | "rate" | "spend" | "balance";
+  unit: "requests" | "tokens" | "credits" | "usd" | "cny" | "percent";
+  used?: string;
+  limit?: string;
+  remaining?: string;
+  used_percent?: number;
+  resets_at?: string;
+  status: "ok" | "warning" | "exhausted" | "unlimited";
+  source: "endpoint" | "headers";
+  observed_at: string;
+  stale: boolean;
+}
+
+export interface ProviderUsage {
+  provider_id: ProviderId;
+  usage_status: "ok" | "unsupported" | "unavailable" | "error";
+  meters: Meter[];
+}
+
+export interface ProviderUsageResponse {
+  providers: ProviderUsage[];
+}
+
 export interface OxapProviderApi {
+  usage(request?: { provider_id?: ProviderId }): Promise<ProviderUsageResponse>;
   complete(request: ProviderCompleteRequest): Promise<ProviderCompleteResponse>;
   stream(request: ProviderCompleteRequest): AsyncIterable<ProviderStreamEvent>;
 }

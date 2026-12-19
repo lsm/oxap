@@ -718,6 +718,8 @@ pub const ErrorEnvelopePayload = struct {
 pub const Payload = union(enum) {
     provider_describe_request: DescribeRequest,
     provider_describe_response: DescribeResponse,
+    provider_usage_request: ModelsListRequest,
+    provider_usage_response: []const u8,
     provider_models_list_request: ModelsListRequest,
     provider_models_list_response: ModelsListResponse,
     provider_credential_grant_request: CredentialGrantRequest,
@@ -741,6 +743,8 @@ pub const Payload = union(enum) {
         return switch (self) {
             .provider_describe_request => "provider.describe.request",
             .provider_describe_response => "provider.describe.response",
+            .provider_usage_request => "provider.usage.request",
+            .provider_usage_response => "provider.usage.response",
             .provider_models_list_request => "provider.models.list.request",
             .provider_models_list_response => "provider.models.list.response",
             .provider_credential_grant_request => "provider.credential.grant.request",
@@ -778,6 +782,8 @@ pub const Payload = union(enum) {
     pub fn deinit(self: *Payload, allocator: std.mem.Allocator) void {
         switch (self.*) {
             .provider_describe_response => |*value| value.deinit(allocator),
+            .provider_usage_request => |*value| value.deinit(allocator),
+            .provider_usage_response => |value| allocator.free(value),
             .provider_models_list_request => |*value| value.deinit(allocator),
             .provider_models_list_response => |*value| value.deinit(allocator),
             .provider_credential_grant_request => |*value| value.deinit(allocator),
@@ -806,6 +812,8 @@ pub fn payloadTypeFromName(name: []const u8) ?std.meta.Tag(Payload) {
     const table = [_]struct { name: []const u8, tag: std.meta.Tag(Payload) }{
         .{ .name = "provider.describe.request", .tag = .provider_describe_request },
         .{ .name = "provider.describe.response", .tag = .provider_describe_response },
+        .{ .name = "provider.usage.request", .tag = .provider_usage_request },
+        .{ .name = "provider.usage.response", .tag = .provider_usage_response },
         .{ .name = "provider.models.list.request", .tag = .provider_models_list_request },
         .{ .name = "provider.models.list.response", .tag = .provider_models_list_response },
         .{ .name = "provider.credential.grant.request", .tag = .provider_credential_grant_request },
@@ -888,6 +896,8 @@ fn typeNameForTag(tag: std.meta.Tag(Payload)) []const u8 {
     return switch (tag) {
         .provider_describe_request => "provider.describe.request",
         .provider_describe_response => "provider.describe.response",
+        .provider_usage_request => "provider.usage.request",
+        .provider_usage_response => "provider.usage.response",
         .provider_models_list_request => "provider.models.list.request",
         .provider_models_list_response => "provider.models.list.response",
         .provider_credential_grant_request => "provider.credential.grant.request",

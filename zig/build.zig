@@ -1768,6 +1768,9 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
+            .{ .name = "provider_base_url", .module = provider_base_url_mod },
+            .{ .name = "provider_catalog", .module = provider_catalog_mod },
+            .{ .name = "auth_resolver", .module = auth_resolver_mod },
             .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "oxap_provider_types", .module = protocol_oxap_provider_types_mod },
             .{ .name = "oxap_provider_envelope", .module = protocol_oxap_provider_envelope_mod },
@@ -1776,6 +1779,40 @@ pub fn build(b: *std.Build) void {
             .{ .name = "ai_types", .module = ai_types_mod },
         },
     });
+
+    const usage_probe = b.addExecutable(.{
+        .name = "provider-usage",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("../.claude/skills/verify/scripts/provider-usage.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "compat", .module = compat_mod },
+                .{ .name = "server", .module = protocol_oxap_provider_server_mod },
+                .{ .name = "provider_catalog", .module = provider_catalog_mod },
+            },
+        }),
+    });
+    const verify_usage = b.step("verify-provider-usage", "Replay the OpenCode Go usage response");
+    const UsageRoute = enum { direct, file, environment, malformed };
+    for ([_]UsageRoute{ .direct, .file, .environment, .malformed }) |route| {
+        const home = b.addWriteFiles();
+        _ = home.add(".oxap/providers.json", switch (route) {
+            .file =>
+            \\{"overrides":[{"id":"opencode-go","base_url":"https://gateway.invalid/v1","forwards_credential":true}]}
+            ,
+            .malformed => "{",
+            else => "{}",
+        });
+        const run = b.addRunArtifact(usage_probe);
+        run.clearEnvironment();
+        run.setCwd(home.getDirectory());
+        run.setEnvironmentVariable("HOME", ".");
+        if (route == .environment) run.setEnvironmentVariable("OXAP_BASE_URL", "https://gateway.invalid/v1");
+        if (route != .direct) run.addArg(@tagName(route));
+        verify_usage.dependOn(&run.step);
+    }
 
     const protocol_oxap_provider_catalog_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/catalog.zig"),

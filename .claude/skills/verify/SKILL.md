@@ -61,6 +61,10 @@ fresh shared root. Set it once before running those journeys:
 export EVIDENCE=$(mktemp -d "${TMPDIR:-/tmp}/oxap-journeys.XXXXXX")
 ```
 
+For provider quota changes, replay the recorded endpoint response with
+`zig build --build-file zig/build.zig verify-provider-usage`. This uses no
+provider credentials or network access.
+
 The Rust SDK usage consumer has an explicit 10-second fixture handshake budget.
 Its first synthetic fixture delays startup by two seconds to verify that budget
 and retains the complete consumer's elapsed time. SDK transport tests exercise

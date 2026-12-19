@@ -35,7 +35,7 @@ pub use models::{
     AuthKind, AuthStatus, ListModelsRequest, ListModelsResponse, ModelCapability, ModelDescriptor,
     ModelLifecycle, ModelSource, ModelsApi, ReasoningLevel,
 };
-pub use provider::ProviderApi;
+pub use provider::{Meter, ProviderApi, ProviderUsage, ProviderUsageResponse};
 pub use types::{
     AuthRetryPolicy, ChatMessage, CompletionResponse, Content, ContentPart, ReasoningEffort, Role,
     RunOptions, Tool, ToolInvocation, ToolResult, Usage,
