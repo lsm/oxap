@@ -1,0 +1,105 @@
+use oxap_inference_serve::Runner;
+use oxap_provider::{UsageClock, UsageStatus};
+use oxap_provider_catalog::{Catalog, EnvironmentValue, StoredCredential};
+
+const RECORDED: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../.claude/skills/verify/scripts/opencode-go-usage.json"
+));
+const PLAN: &str = "opencode-go";
+
+fn read(runner: &Runner, id: &str) -> (UsageStatus, usize, Vec<String>) {
+    let mut sent = Vec::new();
+    let now = UsageClock {
+        monotonic_millis: 0,
+        unix_seconds: 1_797_681_600,
+    };
+    let reading = runner.usage(id, now, &mut |_, authorization| {
+        sent.push(authorization.to_owned());
+        Ok((200, RECORDED.as_bytes().to_vec()))
+    });
+    assert_eq!(reading.provider_id, id);
+    (reading.usage_status, reading.meters.len(), sent)
+}
+
+fn runner(environment: &[(&str, &str)], held: Option<(&'static str, StoredCredential)>) -> Runner {
+    let mut catalog = Catalog::embedded().clone();
+    let row = catalog.providers.iter_mut().find(|row| row.id == PLAN);
+    row.unwrap().auth.push("oauth".into());
+    Runner {
+        catalog,
+        environment: environment
+            .iter()
+            .map(|(name, value)| EnvironmentValue::new(*name, *value))
+            .collect(),
+        stored: Some(Box::new(move |id| {
+            held.as_ref()
+                .filter(|(group, _)| *group == id)
+                .map(|(_, credential)| credential.clone())
+        })),
+        ..Runner::default()
+    }
+}
+
+fn api_key(key: &str) -> StoredCredential {
+    StoredCredential {
+        api_key: Some(key.into()),
+        oauth_access: None,
+    }
+}
+
+#[test]
+fn usage_sends_the_environment_key_then_the_stored_key_of_the_row_or_its_group() {
+    let ok = |key: &str| (UsageStatus::Ok, 3, vec![format!("Bearer {key}")]);
+    let environment = [("OPENCODE_API_KEY", "from-environment")];
+    let stored = |group| Some((group, api_key("from-store")));
+    let both = runner(&environment, stored("opencode"));
+    assert_eq!(read(&both, PLAN), ok("from-environment"));
+    assert_eq!(read(&both, PLAN), (UsageStatus::Ok, 3, vec![]));
+    assert_eq!(
+        read(&runner(&[], stored("opencode")), PLAN),
+        ok("from-store")
+    );
+    assert_eq!(read(&runner(&[], stored(PLAN)), PLAN), ok("from-store"));
+}
+
+#[test]
+fn usage_without_an_api_key_or_a_readable_override_file_is_unavailable_and_sends_nothing() {
+    let unavailable = (UsageStatus::Unavailable, 0, vec![]);
+    let environment = [("OPENCODE_API_KEY", "key")];
+    let login = StoredCredential {
+        api_key: None,
+        oauth_access: Some("access".into()),
+    };
+    assert_eq!(read(&runner(&[], None), PLAN), unavailable);
+    assert_eq!(
+        read(
+            &runner(&[("OPENCODE_API_KEY", "")], Some(("opencode", api_key("")))),
+            PLAN
+        ),
+        unavailable
+    );
+    assert_eq!(
+        read(&runner(&[], Some(("opencode", login))), PLAN),
+        unavailable
+    );
+    let mut unreadable = runner(&environment, None);
+    assert_eq!(read(&unreadable, PLAN).0, UsageStatus::Ok);
+    unreadable.overrides_unreadable = true;
+    assert_eq!(read(&unreadable, PLAN), unavailable);
+    let mut withheld = runner(&[], Some(("opencode", api_key("key"))));
+    let row = withheld
+        .catalog
+        .providers
+        .iter_mut()
+        .find(|row| row.id == PLAN);
+    row.unwrap().withholds_stored = true;
+    assert_eq!(read(&withheld, PLAN), unavailable);
+    for id in ["kimi", "no-such-provider"] {
+        let unsupported = (UsageStatus::Unsupported, 0, vec![]);
+        assert_eq!(
+            read(&runner(&[("KIMI_API_KEY", "key")], None), id),
+            unsupported
+        );
+    }
+}

@@ -148,6 +148,7 @@ impl Served {
         let current = self.runner();
         runner.ids = current.ids.clone();
         runner.grants = current.grants.clone();
+        runner.usage = current.usage.clone();
         let served = Arc::downgrade(self);
         runner.reload = Some(Box::new(move || {
             if let Some(served) = served.upgrade() {
@@ -459,7 +460,9 @@ fn runner(
             .matches_oauth_base_url("anthropic", &url)
             .then_some((resolve, url))
     });
-    let config = oxap_provider::custom::load(&catalog, &environment);
+    let config = oxap_provider::custom::load_strict(&catalog, &environment);
+    let overrides_unreadable = config.is_none();
+    let config = config.unwrap_or_default();
     let overrides: Vec<_> = config
         .overrides
         .iter()
@@ -521,6 +524,7 @@ fn runner(
         codex_credential: credentials.codex,
         codex_version: credentials.codex_version,
         codex_account_id,
+        overrides_unreadable,
         ..Runner::default()
     }
 }
