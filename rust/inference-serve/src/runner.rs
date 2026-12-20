@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::io;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     allows_anonymous, AnthropicOptions, Context, Discoverer, ListedModel, ListingCache, Model,
-    ResponsesOptions, StreamOptions, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API,
-    OPENAI_RESPONSES_API,
+    Reading, ResponsesOptions, StreamOptions, UsageAnswer, UsageCache, UsageClock, UsageStatus,
+    AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API, OPENAI_RESPONSES_API,
 };
 use oxap_provider_catalog::{Catalog, EnvironmentValue, Provider, Source, StoredCredential};
 
@@ -45,6 +45,8 @@ pub struct Runner {
     pub reload: Option<Box<dyn Fn() + Send + Sync>>,
     pub ids: Arc<Ids>,
     pub grants: Arc<Grants>,
+    pub usage: Arc<Mutex<UsageCache>>,
+    pub overrides_unreadable: bool,
     pub new_id: Option<Box<dyn Fn() -> String + Send + Sync>>,
     pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
     pub max_retry_delay_ms: Option<u64>,
@@ -323,6 +325,33 @@ impl Runner {
         });
         self.catalog
             .lookup_credential(&self.environment, stored.as_ref(), provider_id)
+    }
+
+    pub fn usage(
+        &self,
+        provider_id: &str,
+        now: UsageClock,
+        fetch: &mut dyn FnMut(&str, &str) -> UsageAnswer,
+    ) -> Reading {
+        let reading = |usage_status| Reading {
+            provider_id: provider_id.to_owned(),
+            usage_status,
+            meters: Vec::new(),
+        };
+        let row = self.catalog.provider(provider_id);
+        let Some(row) = row.filter(|row| row.usage.is_some()) else {
+            return reading(UsageStatus::Unsupported);
+        };
+        let credential = self
+            .credential(provider_id)
+            .filter(|held| held.source != Source::OAuth && !self.overrides_unreadable);
+        let Some(credential) = credential else {
+            return reading(UsageStatus::Unavailable);
+        };
+        self.usage
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .query(row, &credential.key, &self.environment, now, fetch)
     }
 
     pub fn grantable(&self, provider_id: &str) -> bool {

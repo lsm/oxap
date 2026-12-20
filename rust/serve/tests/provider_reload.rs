@@ -199,6 +199,16 @@ fn a_grant_bound_before_a_reload_still_resolves_after_it() {
 }
 
 #[test]
+fn a_reload_keeps_the_usage_snapshot() {
+    let (answer, answers) = mpsc::channel();
+    let served = stored_deepseek(answers);
+    let before = served.runner().usage.clone();
+    answer.send(true).unwrap();
+    assert!(served.wait(0, WAIT) >= 1);
+    assert!(Arc::ptr_eq(&before, &served.runner().usage));
+}
+
+#[test]
 fn closing_the_connection_releases_its_grants() {
     let (answer, answers) = mpsc::channel();
     let served = stored_deepseek(answers);
