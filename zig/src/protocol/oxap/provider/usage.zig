@@ -130,7 +130,7 @@ fn miniMaxWindow(arena: Allocator, id: []const u8, status: u8, used: []const u8,
     if (status == 3) return .{ .id = id, .status = .unlimited };
     if ((status != 1 and status != 2) or !std.mem.endsWith(u8, used, "%") or !isDecimal(used[0 .. used.len - 1])) return error.InvalidWindow;
     const percent = try std.fmt.parseFloat(f64, used[0 .. used.len - 1]);
-    if (percent > 100) return error.InvalidWindow;
+    if (percent < 0 or percent > 100) return error.InvalidWindow;
     return .{ .id = id, .used_percent = percent, .status = if (status == 2) .exhausted else .ok, .resets_at = try millisStamp(arena, end) };
 }
 
