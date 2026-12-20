@@ -69,7 +69,7 @@ pub fn main(init: std.process.Init) !void {
     if (!std.mem.eql(u8, failure.in_reply_to, "typo") or !std.mem.eql(u8, failure.payload.@"error".code, "model_not_found")) return error.BadRefusal;
     const fresh = try cache.query(init.gpa, arena, row, "first", 0, replay);
     try fresh.print(arena, stdout);
-    if (fresh.usage_status != .ok or fresh.meters.len != 3 or fresh.meters[0].used_percent != 30 or fresh.meters[1].status != .exhausted or fresh.meters[2].used_percent != 50) return error.BadReading;
+    if (fresh.usage_status != .ok or fresh.meters.len != 3 or fresh.meters[0].used_percent.? != 30 or fresh.meters[1].status != .exhausted or fresh.meters[2].used_percent.? != 50) return error.BadReading;
     const cached = try cache.query(init.gpa, arena, row, "first", 59999, replay);
     if (calls != 1 or cached.usage_status != .ok) return error.Refetched;
     const rotated = try cache.query(init.gpa, arena, row, "second", 59999, replay);
@@ -79,7 +79,7 @@ pub fn main(init: std.process.Init) !void {
     try stale.print(arena, stdout);
     if (calls != 3 or stale.usage_status != .@"error" or stale.meters.len != 3) return error.LostReading;
     for (fresh.meters, stale.meters) |before, after| {
-        if (!after.stale or !std.mem.eql(u8, before.observed_at, after.observed_at) or before.used_percent != after.used_percent) return error.ChangedReading;
+        if (!after.stale or !std.mem.eql(u8, before.observed_at, after.observed_at) or before.used_percent.? != after.used_percent.?) return error.ChangedReading;
     }
     const retry = try cache.query(init.gpa, arena, row, "first", 119999, replay);
     if (calls != 3 or retry.usage_status != .@"error") return error.RetriedEarly;
