@@ -199,13 +199,16 @@ fn a_grant_bound_before_a_reload_still_resolves_after_it() {
 }
 
 #[test]
-fn a_reload_keeps_the_usage_snapshot() {
+fn a_reload_keeps_the_usage_snapshot_and_the_rate_limits() {
     let (answer, answers) = mpsc::channel();
     let served = stored_deepseek(answers);
-    let before = served.runner().usage.clone();
+    let before = served.runner();
     answer.send(true).unwrap();
     assert!(served.wait(0, WAIT) >= 1);
-    assert!(Arc::ptr_eq(&before, &served.runner().usage));
+    let after = served.runner();
+    assert!(!Arc::ptr_eq(&before, &after));
+    assert!(Arc::ptr_eq(&before.usage, &after.usage));
+    assert!(Arc::ptr_eq(&before.rates, &after.rates));
 }
 
 #[test]

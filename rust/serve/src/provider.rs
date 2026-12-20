@@ -149,6 +149,7 @@ impl Served {
         runner.ids = current.ids.clone();
         runner.grants = current.grants.clone();
         runner.usage = current.usage.clone();
+        runner.rates = current.rates.clone();
         let served = Arc::downgrade(self);
         runner.reload = Some(Box::new(move || {
             if let Some(served) = served.upgrade() {
