@@ -15,7 +15,9 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"]))
-        if self.path.endswith("/chat/completions"):
+        if self.path.startswith("/override/"):
+            assert "Authorization" not in self.headers
+        elif self.path.endswith("/chat/completions"):
             assert "Authorization" in self.headers
         self.paths.append(self.path)
         self.send_response(400)
@@ -91,7 +93,11 @@ def exercise(child, rows):
     for provider_id, ref in [(rows[1]["id"], first), (rows[0]["id"], "unknown")]:
         refusal = request("provider.usage.request", {"provider_id": provider_id, "credential_ref": ref}, "error")
         assert refusal["error"]["code"] == "credential_missing", refusal
-    assert len(Provider.paths) == 5, Provider.paths
+    request("inference.create.request", {"model_ref": "deepseek/openai-chat-completions@fixture",
+            "messages": [{"role": "user", "content": "hello"}]}, "inference.failed")
+    reading, = request("provider.usage.request", {"provider_id": "deepseek"}, "provider.usage.response")["providers"]
+    assert reading["usage_status"] == "ok" and reading["meters"][0]["remaining"] == "0", reading
+    assert len(Provider.paths) == 6, Provider.paths
 
 
 with tempfile.TemporaryDirectory() as directory, http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
@@ -100,8 +106,9 @@ with tempfile.TemporaryDirectory() as directory, http.server.ThreadingHTTPServer
                  base_url=f"http://127.0.0.1:{server.server_port}/v1")
             for i, api in enumerate(["anthropic-messages", "openai-completions", "openai-responses"])]
     (home / ".oxap").mkdir()
-    (home / ".oxap/providers.json").write_text(json.dumps({"providers": rows}))
-    (home / ".oxap/auth.json").write_text(json.dumps({rows[1]["id"]: {"api_key": uuid.uuid4().hex}}))
+    override = dict(id="deepseek", models=["fixture"], base_url=f"http://127.0.0.1:{server.server_port}/override/v1")
+    (home / ".oxap/providers.json").write_text(json.dumps({"providers": rows, "overrides": [override]}))
+    (home / ".oxap/auth.json").write_text(json.dumps({key: {"api_key": uuid.uuid4().hex} for key in (rows[1]["id"], "deepseek")}))
     (home / "service.json").write_text(json.dumps({"provider": {"stdio": "raw"}}))
     env = dict(HOME=directory, TMPDIR=directory, NODE_ENV="test", OXAP_KEYCHAIN_SERVICE="oxap-test-" + uuid.uuid4().hex)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -118,7 +125,7 @@ with tempfile.TemporaryDirectory() as directory, http.server.ThreadingHTTPServer
                     child.kill()
                     raise
             assert child.returncode == 0
-            print("5 inference responses, 6 usage replies, 2 refusals, no extra requests, exit", child.returncode)
+            print("6 inference responses, 7 usage replies, 2 refusals, no extra requests, exit", child.returncode)
     finally:
         server.shutdown()
         if sys.platform == "darwin":
