@@ -2715,7 +2715,10 @@ test "serve provider forwards every event of a renewed inference while nothing r
         .max_tokens = 16,
     };
     const messages = [_]ai_types.Message{.{ .user = .{ .content = .{ .text = "hi" }, .timestamp = 0 } }};
-    const stream = try startDeferredOxapStream(allocator, flood, "github-copilot", model, .{ .messages = &messages }, .{});
+    var cache: oxap_provider_server.provider_usage.Cache = .{};
+    defer cache.deinit(allocator);
+    const limits = try cache.limits(allocator);
+    const stream = try startDeferredOxapStream(allocator, flood, "github-copilot", model, .{ .messages = &messages }, .{ .rate_limits = limits });
     defer _ = stream.deinitAndDestroy();
     compat.time.sleepMs(300);
 
@@ -2726,6 +2729,8 @@ test "serve provider forwards every event of a renewed inference while nothing r
     }
     try std.testing.expect(stream.getError() == null);
     try std.testing.expectEqual(flood_events, forwarded);
+    try std.testing.expect(stream.waitForThread(5000));
+    try std.testing.expectEqual(@as(usize, 1), limits.refs.load(.acquire));
 }
 
 test "serve provider renews a Copilot token a day past its expiry from the stored GitHub token" {
