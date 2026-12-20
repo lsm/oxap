@@ -320,6 +320,7 @@ impl Runner {
             ));
         };
         let clock = self.clock();
+        let reports_rates = matches!(wire, Wire::Anthropic | Wire::Responses | Wire::Completions);
         let mut attempts = Attempts::new(
             max_retry_delay_ms.or(self.max_retry_delay_ms),
             self.max_rate_limit_retries,
@@ -334,6 +335,13 @@ impl Runner {
                 ),
                 cancelled,
             ));
+            if let (Some(Ok(response)), true) = (&sent, reports_rates) {
+                let headers = response
+                    .headers()
+                    .iter()
+                    .filter_map(|(name, value)| Some((name.as_str(), value.to_str().ok()?)));
+                self.rates.observe(&model.provider, &key, headers, clock());
+            }
             if retry_rejected
                 && matches!(&sent, Some(Ok(response)) if matches!(response.status().as_u16(), 401 | 403))
             {
@@ -358,6 +366,7 @@ impl Runner {
                                 headers.push(("chatgpt-account-id".into(), account));
                             }
                         }
+                        key = access;
                         continue;
                     }
                     Some(Ok(_)) | None => {}

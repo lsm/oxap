@@ -103,3 +103,33 @@ fn usage_without_an_api_key_or_a_readable_override_file_is_unavailable_and_sends
         );
     }
 }
+
+#[test]
+fn usage_adds_the_rate_limits_of_the_credential_in_use() {
+    let observed = |environment: &[(&str, &str)], held, id: &str| {
+        let mut runner = runner(environment, held);
+        runner.now = Some(std::sync::Arc::new(|| 1_797_681_600_000));
+        let limits = [("x-ratelimit-remaining-requests", "59")];
+        runner.rates.observe(id, "key", limits, 1_797_681_600_000);
+        runner
+    };
+    let login = StoredCredential {
+        api_key: None,
+        oauth_access: Some("key".into()),
+    };
+    let plan = observed(&[("OPENCODE_API_KEY", "key")], None, PLAN);
+    assert_eq!(read(&plan, PLAN).0, UsageStatus::Ok);
+    assert_eq!(read(&plan, PLAN).1, 4);
+    let signed_in = observed(&[], Some(("opencode", login)), PLAN);
+    assert_eq!(read(&signed_in, PLAN), (UsageStatus::Ok, 1, vec![]));
+    for (id, name, without) in [
+        ("openai", "OPENAI_API_KEY", UsageStatus::Unavailable),
+        ("anthropic", "ANTHROPIC_API_KEY", UsageStatus::Unavailable),
+        ("kimi", "KIMI_API_KEY", UsageStatus::Unsupported),
+    ] {
+        let same = observed(&[(name, "key")], None, id);
+        assert_eq!(read(&same, id), (UsageStatus::Ok, 1, vec![]), "{id}");
+        let other = observed(&[(name, "another")], None, id);
+        assert_eq!(read(&other, id), (without, 0, vec![]), "{id}");
+    }
+}

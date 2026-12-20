@@ -5,8 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     allows_anonymous, AnthropicOptions, Context, Discoverer, ListedModel, ListingCache, Model,
-    Reading, ResponsesOptions, StreamOptions, UsageAnswer, UsageCache, UsageClock, UsageStatus,
-    AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API, OPENAI_RESPONSES_API,
+    RateLimits, Reading, ResponsesOptions, StreamOptions, UsageAnswer, UsageCache, UsageClock,
+    UsageStatus, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API, OPENAI_RESPONSES_API,
 };
 use oxap_provider_catalog::{Catalog, EnvironmentValue, Provider, Source, StoredCredential};
 
@@ -23,6 +23,7 @@ pub const CODE_CREDENTIAL_MISSING: &str = "credential_missing";
 pub const CODE_CREDENTIAL_EXPIRED: &str = "credential_expired";
 pub(crate) const COPILOT: &str = "github-copilot";
 pub(crate) const ANTHROPIC: &str = "anthropic";
+pub(crate) const OPENAI: &str = "openai";
 pub(crate) const CODEX: &str = "openai-codex";
 
 type StoredLookup = Box<dyn Fn(&str) -> Option<StoredCredential> + Send + Sync>;
@@ -46,6 +47,7 @@ pub struct Runner {
     pub ids: Arc<Ids>,
     pub grants: Arc<Grants>,
     pub usage: Arc<Mutex<UsageCache>>,
+    pub rates: Arc<RateLimits>,
     pub overrides_unreadable: bool,
     pub new_id: Option<Box<dyn Fn() -> String + Send + Sync>>,
     pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
@@ -333,25 +335,29 @@ impl Runner {
         now: UsageClock,
         fetch: &mut dyn FnMut(&str, &str) -> UsageAnswer,
     ) -> Reading {
-        let reading = |usage_status| Reading {
-            provider_id: provider_id.to_owned(),
-            usage_status,
-            meters: Vec::new(),
-        };
-        let row = self.catalog.provider(provider_id);
-        let Some(row) = row.filter(|row| row.usage.is_some()) else {
-            return reading(UsageStatus::Unsupported);
-        };
-        let credential = self
-            .credential(provider_id)
+        let credential = self.credential(provider_id);
+        let key = credential.as_ref().map_or("", |held| held.key.as_str());
+        let endpoint_key = credential
+            .as_ref()
             .filter(|held| held.source != Source::OAuth && !self.overrides_unreadable);
-        let Some(credential) = credential else {
-            return reading(UsageStatus::Unavailable);
+        let row = self.catalog.provider(provider_id);
+        let reading = match (row.filter(|row| row.usage.is_some()), endpoint_key) {
+            (Some(row), Some(held)) => self
+                .usage
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .query(row, &held.key, &self.environment, now, fetch),
+            (row, _) => Reading {
+                provider_id: provider_id.to_owned(),
+                usage_status: if row.is_some() || matches!(provider_id, OPENAI | ANTHROPIC) {
+                    UsageStatus::Unavailable
+                } else {
+                    UsageStatus::Unsupported
+                },
+                meters: Vec::new(),
+            },
         };
-        self.usage
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .query(row, &credential.key, &self.environment, now, fetch)
+        self.rates.merge(reading, key, self.clock()())
     }
 
     pub fn grantable(&self, provider_id: &str) -> bool {

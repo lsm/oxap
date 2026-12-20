@@ -53,7 +53,12 @@ pub struct Meter {
 }
 
 impl Meter {
-    fn endpoint(id: &str, kind: &'static str, unit: &'static str, status: MeterStatus) -> Self {
+    pub(crate) fn endpoint(
+        id: &str,
+        kind: &'static str,
+        unit: &'static str,
+        status: MeterStatus,
+    ) -> Self {
         Self {
             id: id.to_owned(),
             kind,
@@ -128,7 +133,7 @@ pub fn decode_opencode_go(body: &[u8]) -> Option<Vec<Meter>> {
     .collect()
 }
 
-fn exhausted_if(spent: bool) -> MeterStatus {
+pub(crate) fn exhausted_if(spent: bool) -> MeterStatus {
     if spent {
         MeterStatus::Exhausted
     } else {
@@ -140,7 +145,7 @@ fn percent(value: f64) -> Option<f64> {
     (0.0..=100.0).contains(&value).then(|| value.abs())
 }
 
-fn reset_stamp(millis: i64) -> Option<String> {
+pub(crate) fn reset_stamp(millis: i64) -> Option<String> {
     (0..253_402_300_800_000).contains(&millis).then(|| {
         let at = UNIX_EPOCH + Duration::from_millis(millis.unsigned_abs());
         humantime::format_rfc3339_millis(at).to_string()

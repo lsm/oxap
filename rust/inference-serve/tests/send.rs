@@ -12,7 +12,7 @@ use oxap_inference_serve::{
 };
 use oxap_provider::{
     conversation_id, ContentPart, Context, EventKind, ImagePart, ListedModel, Message, Model,
-    ToolResult, UserContent,
+    Reading, ToolResult, UsageStatus, UserContent,
 };
 use oxap_provider_catalog::{
     Catalog, Endpoint, EnvironmentValue, HeaderValue, Provider, StoredCredential,
@@ -30,7 +30,7 @@ struct Reply {
     status: u16,
     body: String,
     hold: Option<mpsc::Receiver<()>>,
-    retry_after: Option<String>,
+    headers: &'static str,
 }
 
 fn reply(status: u16, body: &str) -> Reply {
@@ -38,7 +38,7 @@ fn reply(status: u16, body: &str) -> Reply {
         status,
         body: body.into(),
         hold: None,
-        retry_after: None,
+        headers: "",
     }
 }
 
@@ -87,18 +87,15 @@ fn serve_each(mut replies: Vec<Reply>) -> (String, mpsc::Receiver<Seen>) {
         while let Ok((mut stream, _)) = listener.accept() {
             let seen = read_request(&mut stream);
             let _ = sender.send(seen);
-            let (status, body, hold, retry_after) = match replies.pop() {
+            let (status, body, hold, headers) = match replies.pop() {
                 Some(reply) => {
                     last = (reply.status, reply.body.clone());
-                    (reply.status, reply.body, reply.hold, reply.retry_after)
+                    (reply.status, reply.body, reply.hold, reply.headers)
                 }
-                None => (last.0, last.1.clone(), None, None),
+                None => (last.0, last.1.clone(), None, ""),
             };
-            let retry_after = retry_after
-                .map(|value| format!("retry-after: {value}\r\n"))
-                .unwrap_or_default();
             let head = format!(
-                "HTTP/1.1 {status} X\r\ncontent-type: text/event-stream\r\n{retry_after}connection: close\r\n\r\n"
+                "HTTP/1.1 {status} X\r\ncontent-type: text/event-stream\r\n{headers}connection: close\r\n\r\n"
             );
             let _ = stream.write_all(head.as_bytes());
             let _ = stream.write_all(body.as_bytes());
@@ -406,14 +403,74 @@ fn copilot_completions_send_versioned_headers_and_the_unversioned_chat_path() {
     println!("requests=5");
 }
 
+fn unread(provider_id: &str) -> Reading {
+    Reading {
+        provider_id: provider_id.into(),
+        usage_status: UsageStatus::Unavailable,
+        meters: vec![],
+    }
+}
+
+fn remaining_of(reading: &Reading) -> Vec<(&str, Option<&str>)> {
+    reading
+        .meters
+        .iter()
+        .map(|meter| (meter.id.as_str(), meter.remaining.as_deref()))
+        .collect()
+}
+
+#[test]
+fn every_attempt_records_the_rate_limits_its_response_carries() {
+    for (wire, limits, expected) in [
+        (
+            "anthropic-messages",
+            "anthropic-ratelimit-requests-remaining: 0\r\n",
+            vec![("requests", Some("0"))],
+        ),
+        (
+            "openai-completions",
+            "x-ratelimit-remaining-tokens: 0\r\n",
+            vec![("tokens", Some("0"))],
+        ),
+        (
+            "openai-responses",
+            "x-ratelimit-remaining-tokens: 0\r\n",
+            vec![("tokens", Some("0"))],
+        ),
+        (
+            "google-generative-ai",
+            "x-ratelimit-remaining-tokens: 0\r\n",
+            vec![],
+        ),
+    ] {
+        let limited = Reply {
+            headers: limits,
+            ..reply(429, "")
+        };
+        let (base, seen) = serve_each(vec![limited, reply(400, "")]);
+        let runner = runner_at(&base, wire);
+        let out = run(&runner, &hello(wire), &|| false);
+        assert_eq!(settled(&out).0, "inference.failed", "{wire}");
+        assert_eq!(seen.try_iter().count(), 2, "{wire}");
+        let reading = runner.rates.merge(unread("deepseek"), KEY, 1);
+        assert_eq!(remaining_of(&reading), expected, "{wire}");
+    }
+}
+
 #[test]
 fn copilot_retries_an_auth_refusal_with_the_renewed_login() {
     let (base, seen) = serve_each(vec![
-        reply(401, r#"{"error":{"message":"token expired"}}"#),
-        reply(
-            200,
-            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\ndata: [DONE]\n\n",
-        ),
+        Reply {
+            headers: "x-ratelimit-remaining-requests: 1\r\n",
+            ..reply(401, r#"{"error":{"message":"token expired"}}"#)
+        },
+        Reply {
+            headers: "x-ratelimit-remaining-requests: 2\r\n",
+            ..reply(
+                200,
+                "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\ndata: [DONE]\n\n",
+            )
+        },
     ]);
     let wire = "openai-completions";
     let mut runner = runner_at(&base, wire);
@@ -449,6 +506,13 @@ fn copilot_retries_an_auth_refusal_with_the_renewed_login() {
         header(&requests[1].head, "authorization"),
         Some("Bearer renewed-copilot-fixture")
     );
+    for (key, remaining) in [
+        ("old-copilot-fixture", "1"),
+        ("renewed-copilot-fixture", "2"),
+    ] {
+        let reading = runner.rates.merge(unread("github-copilot"), key, 1);
+        assert_eq!(remaining_of(&reading), [("requests", Some(remaining))]);
+    }
     println!("requests=2 terminal={kind}");
 }
 
@@ -789,7 +853,7 @@ fn a_cancelled_create_settles_aborted() {
             status: 200,
             body: "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"par\"}}]}\n\n".into(),
             hold: Some(hold),
-            retry_after: None,
+            headers: "",
         });
         let runner = runner_at(&base, "openai-completions");
         let request: CreateRequest = serde_json::from_str(&hello("openai-completions")).unwrap();

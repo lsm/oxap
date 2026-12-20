@@ -19,6 +19,7 @@ mod models_dev;
 mod ollama;
 mod ollama_stream;
 mod pretransform;
+mod rates;
 mod read_loop;
 mod request;
 mod responses;
@@ -76,6 +77,7 @@ pub use ollama_stream::{
 pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
 };
+pub use rates::{RateLimits, RATE_FALLBACK_MILLIS};
 pub use read_loop::{
     error_detail, stream_anthropic, stream_azure, stream_google, stream_ollama, stream_openai,
     stream_responses, with_output_limit_hint, CANCELLED_REASON, READ_ERROR_REASON,
