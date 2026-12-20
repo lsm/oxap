@@ -3,6 +3,7 @@ const compat = @import("compat");
 const catalog = @import("provider_catalog");
 const base_url = @import("provider_base_url");
 const auth = @import("auth_resolver");
+const RateLimits = @import("ai_types").RateLimits;
 const Allocator = std.mem.Allocator;
 
 pub const json_options: std.json.Stringify.Options = .{ .emit_null_optional_fields = false };
@@ -10,8 +11,8 @@ const parse_options: std.json.ParseOptions = .{ .allocate = .alloc_always, .igno
 
 pub const Meter = struct {
     id: []const u8,
-    kind: enum { window, spend, balance } = .window,
-    unit: enum { requests, usd, cny, percent } = .percent,
+    kind: enum { window, rate, spend, balance } = .window,
+    unit: enum { requests, tokens, usd, cny, percent } = .percent,
     used: ?[]const u8 = null,
     limit: ?[]const u8 = null,
     remaining: ?[]const u8 = null,
@@ -62,6 +63,10 @@ fn timestamp(seconds: u64) [20]u8 {
 
 fn millisStamp(arena: Allocator, ms: i64) ![]const u8 {
     if (ms < 0 or ms >= 253402300800000) return error.InvalidWindow;
+    return stampMillis(arena, ms);
+}
+
+fn stampMillis(arena: Allocator, ms: i64) ![]const u8 {
     const seconds = timestamp(@intCast(@divFloor(ms, 1000)));
     return std.fmt.allocPrint(arena, "{s}.{d:0>3}Z", .{ seconds[0..19], @as(u64, @intCast(@mod(ms, 1000))) });
 }
@@ -302,8 +307,21 @@ fn usageOriginAllowed(arena: Allocator, row: catalog.Provider) Allocator.Error!b
 
 pub const Cache = struct {
     entries: std.AutoHashMapUnmanaged([32]u8, Snapshot) = .empty,
+    headers: std.atomic.Value(?*RateLimits) = .init(null),
+
+    pub fn limits(self: *Cache, allocator: Allocator) !*RateLimits {
+        if (self.headers.load(.acquire)) |store| return store;
+        const store = try allocator.create(RateLimits);
+        store.* = .{ .allocator = allocator };
+        if (self.headers.cmpxchgStrong(null, store, .acq_rel, .acquire)) |existing| {
+            allocator.destroy(store);
+            return existing.?;
+        }
+        return store;
+    }
 
     pub fn deinit(self: *Cache, allocator: Allocator) void {
+        if (self.headers.load(.acquire)) |store| store.release();
         var iter = self.entries.valueIterator();
         while (iter.next()) |entry| if (entry.decoded) |*decoded| decoded.deinit();
         self.entries.deinit(allocator);
@@ -311,21 +329,74 @@ pub const Cache = struct {
     }
 
     pub fn read(self: *Cache, allocator: Allocator, arena: Allocator, id: []const u8) !Reading {
-        const unsupported = Reading{ .provider_id = id, .usage_status = .unsupported };
-        const row = catalog.provider(id) orelse return unsupported;
-        if (row.usage == null) return unsupported;
-        var storage = if (try hasEnvironmentKey(arena, id)) null else auth.AuthStorage.loadDefaultStoredOnly(arena) catch null;
-        const resolved = auth.resolveApiKeyOfKind(arena, if (storage) |*s| s else null, id, null, .api_key_only) catch return .{ .provider_id = id, .usage_status = .unavailable };
-        return self.query(allocator, arena, row, resolved.api_key, try compat.time.monotonicMillis(), compat.http.fetch);
+        const row = catalog.provider(id);
+        const source = if (row) |r| r.usage else null;
+        const endpoint = source != null;
+        const native_headers = std.mem.eql(u8, id, "anthropic") or std.mem.eql(u8, id, "openai");
+        const empty = Reading{ .provider_id = id, .usage_status = if (source != null or native_headers) .unavailable else .unsupported };
+        if (!endpoint and self.headers.load(.acquire) == null) return empty;
+        const env_key = try hasEnvironmentKey(arena, id);
+        if (!env_key and row != null) {
+            const lookup = try auth.overrideLookup(arena, id);
+            if (lookup == .endpoint and lookup.endpoint.base_url.len != 0) {
+                const url = base_url.defaultBaseUrlForRefWithFile(arena, id, "", null, lookup.endpoint.base_url) catch lookup.endpoint.base_url;
+                if (auth.storedCredentialWithheld(arena, lookup, id, url)) return self.withHeaders(arena, empty, "");
+            }
+        }
+        var storage = if (env_key) null else auth.AuthStorage.loadDefaultStoredOnly(arena) catch null;
+        const resolved = auth.resolveApiKeyOfKind(arena, if (storage) |*s| s else null, id, null, if (endpoint) .api_key_only else .any) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            if (row == null) {
+                const config = try auth.loadOverrides(arena);
+                for (config.providers) |provider| {
+                    if (provider.auth_none and std.mem.eql(u8, provider.id, id)) return self.withHeaders(arena, empty, "");
+                }
+            }
+            return empty;
+        };
+        if (!endpoint) return self.withHeaders(arena, empty, resolved.api_key);
+        return self.query(allocator, arena, row.?, resolved.api_key, try compat.time.monotonicMillis(), compat.http.fetch);
+    }
+
+    pub fn withHeaders(self: *Cache, arena: Allocator, base: Reading, key: []const u8) !Reading {
+        return self.withDigest(arena, base, RateLimits.digest(base.provider_id, key));
+    }
+
+    pub fn withDigest(self: *Cache, arena: Allocator, base: Reading, digest: [32]u8) !Reading {
+        const store = self.headers.load(.acquire) orelse return base;
+        const rates = store.current(digest);
+        var result = base;
+        var meters: std.ArrayList(Meter) = .empty;
+        for (rates, RateLimits.names) |item, id| {
+            const rate = item orelse continue;
+            if (meters.items.len == 0) try meters.appendSlice(arena, base.meters);
+            const limit = if (rate.limit) |n| try std.fmt.allocPrint(arena, "{d}", .{n}) else null;
+            const remaining = if (rate.remaining) |n| try std.fmt.allocPrint(arena, "{d}", .{n}) else null;
+            const reset = if (rate.reset) |ms| try stampMillis(arena, ms) else null;
+            const observed = try stampMillis(arena, rate.observed);
+            try meters.append(arena, .{
+                .id = id,
+                .kind = .rate,
+                .unit = if (std.mem.eql(u8, id, "requests")) .requests else .tokens,
+                .source = "headers",
+                .limit = limit,
+                .remaining = remaining,
+                .status = if (rate.remaining == 0) .exhausted else .ok,
+                .resets_at = reset,
+                .observed_at = observed,
+                .stale = base.usage_status == .@"error",
+            });
+        }
+        if (meters.items.len != 0) {
+            result.meters = meters.items;
+            if (result.usage_status != .@"error") result.usage_status = .ok;
+        }
+        return result;
     }
 
     pub fn query(self: *Cache, allocator: Allocator, arena: Allocator, row: catalog.Provider, key: []const u8, now: i64, fetch: *const @TypeOf(compat.http.fetch)) !Reading {
-        if (!try usageOriginAllowed(arena, row)) return .{ .provider_id = row.id, .usage_status = .unavailable };
-        var hash = std.crypto.hash.sha2.Sha256.init(.{});
-        hash.update(row.id);
-        hash.update(&.{0});
-        hash.update(key);
-        const slot = try self.entries.getOrPut(allocator, hash.finalResult());
+        if (!try usageOriginAllowed(arena, row)) return self.withHeaders(arena, .{ .provider_id = row.id, .usage_status = .unavailable }, key);
+        const slot = try self.entries.getOrPut(allocator, RateLimits.digest(row.id, key));
         const snapshot = slot.value_ptr;
         if (!slot.found_existing) snapshot.* = .{};
         if (now >= snapshot.next) {
@@ -354,6 +425,6 @@ pub const Cache = struct {
                 if (@field(kept, name)) |text| @field(meter, name) = try arena.dupe(u8, text);
             }
         }
-        return .{ .provider_id = row.id, .usage_status = if (snapshot.failed) .@"error" else .ok, .meters = meters };
+        return self.withHeaders(arena, .{ .provider_id = row.id, .usage_status = if (snapshot.failed) .@"error" else .ok, .meters = meters }, key);
     }
 };

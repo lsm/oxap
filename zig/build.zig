@@ -309,6 +309,8 @@ pub fn build(b: *std.Build) void {
         },
     });
 
+    ai_types_mod.addImport("compat", compat_mod);
+
     const connect_probe = b.addExecutable(.{
         .name = "http-connect-probe",
         .root_module = b.createModule(.{
@@ -1794,7 +1796,7 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    const verify_usage = b.step("verify-provider-usage", "Replay the recorded provider usage responses");
+    const verify_usage = b.step("verify-provider-usage", "Replay provider quota windows and rate-limit headers");
     const UsageRoute = enum { direct, file, environment, malformed };
     for ([_]UsageRoute{ .direct, .file, .environment, .malformed }) |route| {
         const home = b.addWriteFiles();

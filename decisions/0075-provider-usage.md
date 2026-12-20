@@ -17,7 +17,9 @@ carries an inference id or sequence. Only the response carries `in_reply_to`.
 A reading does not describe capabilities or require a capability revision.
 
 Omit `provider_id` to read all configured providers. Otherwise return only the
-named provider. Each entry in `providers` gives its `provider_id`, `usage_status`
+named provider. An optional `credential_ref` requires `provider_id` and selects
+only header observations for a live grant of that provider. Never fall back to
+a different credential when a reference is supplied. Each entry in `providers` gives its `provider_id`, `usage_status`
 and `meters`. Only the Provider profile carries this exchange.
 
 - `ok` reports current observations.

@@ -66,6 +66,19 @@ impl ProviderApi {
             Some(id) => json!({"provider_id": id}),
             None => json!({}),
         };
+        self.request_usage(payload).await
+    }
+
+    pub async fn usage_for_grant(
+        &self,
+        provider_id: &str,
+        credential_ref: &str,
+    ) -> Result<ProviderUsageResponse> {
+        self.request_usage(json!({"provider_id": provider_id, "credential_ref": credential_ref}))
+            .await
+    }
+
+    async fn request_usage(&self, payload: serde_json::Value) -> Result<ProviderUsageResponse> {
         let frame = self
             .transport
             .request_oxap(

@@ -81,7 +81,7 @@ pub fn main(init: std.process.Init) !void {
         try trace.print(arena,
             \\{{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.usage.request","id":"{s}","payload":{{"provider_id":"{s}"}}}},
         , .{ request_id, case.id });
-        const job = try server.usageJob(request_id, case.id);
+        const job = try server.usageJob(request_id, .{ .provider_id = case.id });
         defer job.destroy();
         job.result = &.{reading};
         try server.finishUsage(job);

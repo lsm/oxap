@@ -371,9 +371,12 @@ function modelParts(modelRef: string): { provider_id: string; api: string; model
 class StdioProviderApi implements OxapProviderApi {
   constructor(private readonly transport: OxapStdioTransport, private readonly idleTimeoutMs: number | undefined, private readonly authRetryPolicy?: string, private readonly auth?: OxapAuthApi, private readonly authHandlers?: AuthFlowHandlers) {}
 
-  async usage(request: { provider_id?: string } = {}): Promise<ProviderUsageResponse> {
+  async usage(request: { provider_id?: string; credential_ref?: string } = {}): Promise<ProviderUsageResponse> {
     if (!this.transport.servesProvider) unsupported("the model-provider-core profile");
-    const frame = await this.transport.request(OXAP_PROVIDER_PROFILE, "provider.usage.request", request.provider_id === undefined ? {} : { provider_id: request.provider_id });
+    const frame = await this.transport.request(OXAP_PROVIDER_PROFILE, "provider.usage.request", {
+      ...(request.provider_id === undefined ? {} : { provider_id: request.provider_id }),
+      ...(request.credential_ref === undefined ? {} : { credential_ref: request.credential_ref }),
+    });
     const providers = frame.payload.providers;
     if (frame.type !== "provider.usage.response" || !Array.isArray(providers) ||
         providers.some(p => typeof p?.provider_id !== "string" || typeof p.usage_status !== "string" || !Array.isArray(p.meters))) {

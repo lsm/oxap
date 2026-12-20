@@ -10190,12 +10190,52 @@
       ]
     },
     {
+      "id": "provider-usage-grant",
+      "path": "provider/valid/usage-grant.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
       "id": "provider-usage-filtered",
       "path": "provider/valid/usage-filtered.json",
       "kind": "positive",
       "valid": true,
       "phase": "",
       "codes": [],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": [
+        "decisions/0075-provider-usage.md"
+      ],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0075#provider-usage-frames/1"
+      ]
+    },
+    {
+      "id": "provider-usage-grant-missing-provider",
+      "path": "provider/schema-invalid/usage-grant-missing-provider.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
       "units": [
         "provider-core"
       ],

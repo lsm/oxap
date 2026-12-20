@@ -2035,7 +2035,7 @@ pub fn main(init: std.process.Init) !void {
         defer server.deinit();
         const arena = init.arena.allocator();
         var failed = false;
-        const job = try server.usageJob("", if (args.len == 3) args[2] else null);
+        const job = try server.usageJob("", .{ .provider_id = if (args.len == 3) args[2] else null });
         defer job.destroy();
         const readings = job.readings() catch |err| switch (err) {
             error.UnknownProvider => {
@@ -2715,7 +2715,10 @@ test "serve provider forwards every event of a renewed inference while nothing r
         .max_tokens = 16,
     };
     const messages = [_]ai_types.Message{.{ .user = .{ .content = .{ .text = "hi" }, .timestamp = 0 } }};
-    const stream = try startDeferredOxapStream(allocator, flood, "github-copilot", model, .{ .messages = &messages }, .{});
+    var cache: oxap_provider_server.provider_usage.Cache = .{};
+    defer cache.deinit(allocator);
+    const limits = try cache.limits(allocator);
+    const stream = try startDeferredOxapStream(allocator, flood, "github-copilot", model, .{ .messages = &messages }, .{ .rate_limits = limits });
     defer _ = stream.deinitAndDestroy();
     compat.time.sleepMs(300);
 
@@ -2726,6 +2729,8 @@ test "serve provider forwards every event of a renewed inference while nothing r
     }
     try std.testing.expect(stream.getError() == null);
     try std.testing.expectEqual(flood_events, forwarded);
+    try std.testing.expect(stream.waitForThread(5000));
+    try std.testing.expectEqual(@as(usize, 1), limits.refs.load(.acquire));
 }
 
 test "serve provider renews a Copilot token a day past its expiry from the stored GitHub token" {
@@ -3622,6 +3627,7 @@ fn pumpOxapGrants(
                 var owned_value = value;
                 errdefer allocator.free(owned_value);
                 const reference = try server.completeGrant(entry.nonce);
+                if (server.findGrant(reference)) |grant| grant.usage_digest = ai_types.RateLimits.digest(grant.provider_id, owned_value);
                 try granted.ensureUnusedCapacity(allocator, 1);
                 granted.appendAssumeCapacity(.{ .reference = reference, .value = owned_value });
                 owned_value = &.{};
@@ -3761,6 +3767,7 @@ const DeferredOxapStream = struct {
         const allocator = self.allocator;
         const outer = self.outer;
         defer {
+            if (self.options.rate_limits) |limits| limits.release();
             allocator.free(self.provider_id);
             self.model.deinit(allocator);
             self.context.deinit(allocator);
@@ -3818,6 +3825,8 @@ fn startDeferredOxapStream(
         .options = options,
         .outer = outer,
     };
+    if (options.rate_limits) |limits| limits.retain();
+    errdefer if (options.rate_limits) |limits| limits.release();
     const thread = try std.Thread.spawn(.{}, DeferredOxapStream.run, .{deferred});
     outer.wait_for_thread_on_deinit = true;
     thread.detach();
@@ -3874,7 +3883,7 @@ fn startOxapInference(
     errdefer allocator.destroy(cancelled);
     cancelled.* = std.atomic.Value(bool).init(false);
 
-    var options: ai_types.StreamOptions = .{};
+    var options: ai_types.StreamOptions = .{ .rate_limits = try server.usage_cache.limits(allocator) };
     var resolved_credential: ?auth_resolver.ResolvedKey = null;
     defer if (resolved_credential) |*key| key.deinit(allocator);
 
@@ -4711,7 +4720,7 @@ fn handleHttpProviderConnectionFallible(runtime: *HttpProviderRuntime, stream: *
     const usage_job = if (request.payload == .provider_usage_request) blk: {
         runtime.mutex.lockUncancelable(httpProviderIo());
         defer runtime.mutex.unlock(httpProviderIo());
-        break :blk try runtime.server.usageJob(request.id, request.payload.provider_usage_request.provider_id);
+        break :blk try runtime.server.usageJob(request.id, request.payload.provider_usage_request);
     } else null;
     defer if (usage_job) |job| job.destroy();
     if (usage_job) |job| {

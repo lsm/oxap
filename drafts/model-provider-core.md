@@ -338,7 +338,7 @@ lists every envelope type in this profile.
 | `provider.describe.response` | implementation → caller | `providers[]`, `capability_revision`, `protocol_versions[]`, `profile_revision?` |
 | `provider.models.list.request` | caller → implementation | `provider_id?` |
 | `provider.models.list.response` | implementation → caller | `models[]`, `capability_revision`, `catalog?` |
-| `provider.usage.request` | caller → implementation | `provider_id?` |
+| `provider.usage.request` | caller → implementation | `provider_id?`, `credential_ref?` |
 | `provider.usage.response` | implementation → caller | `providers[]` with `provider_id`, `usage_status` and `meters[]` per entry |
 
 [Decision 0075](../decisions/0075-provider-usage.md) defines the optional
@@ -346,6 +346,13 @@ usage exchange. Omit the filter for all configured providers. Each meter
 identifies a window, rate, spend cap or balance with its unit, status, source,
 observation time and stale flag. Keep decimal amounts as strings. A missing
 amount is unknown. A failed refresh preserves prior readings as stale.
+
+To read headers for a caller-held credential, send both `provider_id` and
+the `credential_ref` returned by its grant. This selects only the live grant's
+header observations. A missing, expired or mismatched grant yields
+`credential_missing`. A grant with no current observations yields
+`unavailable`. This read never sends the grant to a usage endpoint.
+Omitting the reference keeps the configured credential selection.
 
 The built-in Provider rejects an unknown provider id with `model_not_found`.
 A catalog or configured provider without a usage source returns `unsupported`.
@@ -355,6 +362,15 @@ The built-in Provider keeps dispatching unrelated requests and streaming
 inference events while a quota read is outstanding. Stdio queues up to 16
 usage requests including the active read and returns `resource_exhausted`
 for additional requests. HTTP serializes usage reads separately from inference.
+
+The built-in Provider records rate limits from Anthropic Messages and
+OpenAI Chat Completions and Responses, including unsuccessful HTTP attempts.
+It keeps `requests` and either `input_tokens` and `output_tokens` (Anthropic)
+or `tokens` (OpenAI) in memory per provider and credential. Each rate meter
+expires at its vendor reset, or 60 seconds after observation if no reset
+was supplied. Usage reads add the unexpired meters to any endpoint windows
+without making an inference. A fresh process has no header observations.
+OpenAI and Anthropic report `unavailable` when no current reading exists.
 
 The built-in Provider reads a catalogued usage endpoint at most once per
 minute per credential, and decodes it by the row's usage shape:

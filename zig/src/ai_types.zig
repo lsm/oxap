@@ -91,7 +91,10 @@ pub const ToolChoice = union(enum) {
     function: []const u8,
 };
 
+pub const RateLimits = @import("rate_limits.zig");
+
 pub const StreamOptions = struct {
+    rate_limits: ?*RateLimits = null,
     temperature: ?f32 = null,
     max_tokens: ?u32 = null,
     api_key: OwnedSlice(u8) = OwnedSlice(u8).initBorrowed(""),

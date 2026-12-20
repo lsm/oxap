@@ -514,7 +514,10 @@
     },
     "usageRequest": {
       "type": "object",
+      "if": {"required": ["credential_ref"]},
+      "then": {"required": ["provider_id"]},
       "properties": {
+        "credential_ref": {"$ref": "common.schema.json#/$defs/nonEmptyString"},
         "provider_id": {"$ref": "common.schema.json#/$defs/nonEmptyString"}
       },
       "additionalProperties": false
