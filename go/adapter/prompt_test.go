@@ -105,15 +105,14 @@ func TestRunToTerminalReportsAStreamWithNoTerminal(t *testing.T) {
 
 func TestRunToTerminalReportsTheRunOnACancelledCall(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	session := &scriptedSession{results: []adapter.Result{
 		{Envelope: envelope(protocol.TypeContentDelta, 1, protocol.ContentDeltaPayload{SessionID: "session-1", RunID: "run-1", MessageID: "message-1", Part: protocol.ContentPart{Type: protocol.ContentText, Text: "hi"}})},
 	}, hold: true}
-	go func() {
-		time.Sleep(10 * time.Millisecond)
-		cancel()
-	}()
-	<-ctx.Done()
-	outcome, err := adapter.RunToTerminal(ctx, session, plainSubmit, adapter.RunOptions{StallWindow: time.Second})
+	outcome, err := adapter.RunToTerminal(ctx, session, plainSubmit, adapter.RunOptions{
+		StallWindow: time.Second,
+		Observe:     func(protocol.Envelope) { cancel() },
+	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want the cancelled context", err)
 	}
