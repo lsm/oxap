@@ -2460,6 +2460,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "owned_slice", .module = owned_slice_mod },
             .{ .name = "tools/common", .module = tools_common_mod },
             .{ .name = "tui_fixture", .module = tui_fixture_mod },
+            .{ .name = "oxap_provider_server", .module = protocol_oxap_provider_server_mod },
         },
     });
     tui_app_mod.addImport("repeat", repeat_mod);

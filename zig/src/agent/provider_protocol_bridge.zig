@@ -21,6 +21,7 @@ pub const InProcessProviderProtocolBridge = struct {
     registry: *api_registry.ApiRegistry,
     idle_timeout_ms: i64 = default_idle_timeout_ms,
     first_byte_timeout_ms: i64 = default_first_byte_timeout_ms,
+    rate_limits: ?*ai_types.RateLimits = null,
 
     pub fn init(registry: *api_registry.ApiRegistry) InProcessProviderProtocolBridge {
         return .{ .registry = registry };
@@ -45,8 +46,10 @@ const StreamThreadContext = struct {
     session_id: ?[]u8,
     idle_timeout_ms: i64,
     first_byte_timeout_ms: i64,
+    rate_limits: ?*ai_types.RateLimits,
 
     fn deinit(self: *StreamThreadContext) void {
+        if (self.rate_limits) |limits| limits.release();
         self.model.deinit(self.allocator);
         self.context.deinit(self.allocator);
         if (self.api_key) |k| self.allocator.free(k);
@@ -83,7 +86,9 @@ fn streamViaProtocol(
         .session_id = if (options.session_id) |sid| try allocator.dupe(u8, sid) else null,
         .idle_timeout_ms = bridge.idle_timeout_ms,
         .first_byte_timeout_ms = bridge.first_byte_timeout_ms,
+        .rate_limits = bridge.rate_limits,
     };
+    if (bridge.rate_limits) |limits| limits.retain();
 
     const thread = try std.Thread.spawn(.{}, runStreamThread, .{thread_ctx});
     thread.detach();
@@ -216,7 +221,7 @@ fn runStreamThread(ctx: *StreamThreadContext) void {
     var pipe = in_process.createSerializedPipe(ctx.allocator);
     defer pipe.deinit();
 
-    var server = ProtocolServer.init(ctx.allocator, ctx.registry, .{ .refresh_lock = &protocol_server.process_refresh_lock });
+    var server = ProtocolServer.init(ctx.allocator, ctx.registry, .{ .refresh_lock = &protocol_server.process_refresh_lock, .rate_limits = ctx.rate_limits });
     defer server.deinit();
 
     var client = ProtocolClient.init(ctx.allocator, .{

@@ -597,13 +597,24 @@ pub const StatusState = struct {
     streaming_since_ms: i64 = 0,
     streaming_elapsed_ms: u64 = 0,
     last_error: []u8 = &.{},
+    quota: []u8 = &.{},
+    quota_percent: u8 = 0,
 
     pub fn deinit(self: *StatusState, allocator: std.mem.Allocator) void {
+        allocator.free(self.quota);
         if (self.model.len > 0) allocator.free(self.model);
         if (self.provider.len > 0) allocator.free(self.provider);
         if (self.session_id.len > 0) allocator.free(self.session_id);
         if (self.last_error.len > 0) allocator.free(self.last_error);
         self.* = .{};
+    }
+
+    pub fn setQuota(self: *StatusState, allocator: std.mem.Allocator, text: []const u8, percent: u8) !void {
+        self.quota_percent = percent;
+        if (std.mem.eql(u8, self.quota, text)) return;
+        const owned = try allocator.dupe(u8, text);
+        allocator.free(self.quota);
+        self.quota = owned;
     }
 
     pub fn setModel(self: *StatusState, allocator: std.mem.Allocator, model: []const u8, provider: []const u8) !void {

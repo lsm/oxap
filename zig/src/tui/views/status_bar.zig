@@ -12,7 +12,7 @@ pub const Options = struct {
 const gauge_cells: usize = 8;
 const hint_gap: usize = 3;
 
-const SegmentKind = enum { model, context, queue, perm, cost, backpressure, drops, think, turns, state, rate, rate_avg, session };
+const SegmentKind = enum { model, context, quota, queue, perm, cost, backpressure, drops, think, turns, state, rate, rate_avg, session };
 
 const Segment = struct {
     kind: SegmentKind,
@@ -32,6 +32,7 @@ const drop_steps = [_]DropStep{
     .{ .kind = .session },
     .{ .kind = .rate_avg },
     .{ .kind = .rate },
+    .{ .kind = .quota },
     .{ .kind = .turns },
     .{ .kind = .think },
     .{ .kind = .cost },
@@ -58,6 +59,7 @@ pub fn render(allocator: std.mem.Allocator, state: *const tui_state.AppState, op
 
     try pushOwnedValue(&segments, allocator, .model, try std.fmt.allocPrint(allocator, "{s}/{s}", .{ provider, model }), tui_theme.statusModel());
     try pushOwned(&segments, allocator, .context, try contextText(allocator, state, false));
+    if (state.status.quota.len > 0) try pushValue(&segments, allocator, .quota, state.status.quota, (zz.Style{}).fg(gaugeColor(state.status.quota_percent)).inline_style(true));
     if (state.queue.total() > 0) {
         try pushOwnedSegment(&segments, allocator, .queue, "queue", try std.fmt.allocPrint(allocator, "{d}", .{state.queue.total()}));
     }
@@ -463,6 +465,27 @@ test "status bar renders queue count when queued" {
 
     try std.testing.expect(std.mem.indexOf(u8, text, "queue") != null);
     try std.testing.expect(std.mem.indexOf(u8, text, "3") != null);
+}
+
+test "status bar shows the quota and drops it before the model" {
+    var state = tui_state.AppState.init(std.testing.allocator);
+    defer state.deinit();
+    try state.status.setModel(std.testing.allocator, "claude", "anthropic");
+    try state.status.setQuota(std.testing.allocator, "five_hour 92% used", 92);
+
+    const wide = try render(std.testing.allocator, &state, .{ .width = 160 });
+    defer std.testing.allocator.free(wide);
+    try std.testing.expect(std.mem.indexOf(u8, wide, "five_hour 92% used") != null);
+
+    const narrow = try render(std.testing.allocator, &state, .{ .width = 40 });
+    defer std.testing.allocator.free(narrow);
+    try std.testing.expect(std.mem.indexOf(u8, narrow, "five_hour") == null);
+    try std.testing.expect(std.mem.indexOf(u8, narrow, "claude") != null);
+
+    try state.status.setQuota(std.testing.allocator, "", 0);
+    const cleared = try render(std.testing.allocator, &state, .{ .width = 160 });
+    defer std.testing.allocator.free(cleared);
+    try std.testing.expect(std.mem.indexOf(u8, cleared, "used") == null);
 }
 
 test "status bar renders context gauge cost and bare segment values" {

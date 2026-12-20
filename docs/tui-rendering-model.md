@@ -418,6 +418,12 @@ code paths; add a transcript row instead.
   and the fold keeps the catalog entry's limits (max output tokens, context window,
   reasoning flag, and price when known) on the default entry, so the built-in fallback's
   conservative `max_tokens` only applies when no catalog entry matched.
+- The status bar shows the fullest unexpired usage meter of the active provider, such
+  as `five_hour 92% used`, from the same reading as `oxap usage`. It reads after each
+  turn and every 30 seconds, off the UI thread; a vendor endpoint is still called at
+  most once a minute. A stale reading carries its age, a meter disappears at its reset,
+  and the segment is absent when no meter is left or the session runs on another
+  endpoint.
 - Tool rows take their status (`running`, `✓`, `✗ failed`, `■ interrupted`) from the
   linked `ToolEntry`, never from words in the row text; the status word written into
   the row is parsed only for rows without a live link (a resumed session's transcript),

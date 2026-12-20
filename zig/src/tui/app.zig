@@ -40,6 +40,7 @@ const tui_render = @import("tui_render");
 const permission = @import("permission");
 const fixture_provider = @import("tui_fixture");
 const OwnedSlice = @import("owned_slice").OwnedSlice;
+const provider_usage = @import("oxap_provider_server").provider_usage;
 
 extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
 extern "c" fn unsetenv(name: [*:0]const u8) c_int;
@@ -409,6 +410,144 @@ fn branchRepoBase(allocator: std.mem.Allocator, tmp: *const std.testing.TmpDir) 
     const cwd = try currentPathOwned(allocator);
     defer allocator.free(cwd);
     return std.fs.path.join(allocator, &.{ cwd, ".zig-cache", "tmp", &tmp.sub_path });
+}
+
+pub const Quota = struct {
+    label: [48]u8 = undefined,
+    label_len: usize = 0,
+    percent: u8 = 0,
+    stale_since_ms: ?i64 = null,
+    expires_ms: i64 = std.math.maxInt(i64),
+
+    fn text(self: *const Quota) []const u8 {
+        return self.label[0..self.label_len];
+    }
+};
+
+fn decimal(text: ?[]const u8) ?f64 {
+    return std.fmt.parseFloat(f64, text orelse return null) catch null;
+}
+
+pub fn tightestMeter(reading: provider_usage.Reading, now_ms: i64) ?Quota {
+    var best: ?Quota = null;
+    var best_rank: f64 = -1;
+    for (reading.meters) |meter| {
+        if (meter.status == .unlimited) continue;
+        const observed = compat.time.isoMillis(meter.observed_at);
+        const expires = if (meter.resets_at) |reset| compat.time.isoMillis(reset) orelse continue else if (std.mem.eql(u8, meter.source, "headers")) (observed orelse continue) + 60_000 else std.math.maxInt(i64);
+        if (now_ms >= expires) continue;
+        const limit = decimal(meter.limit);
+        const percent: ?f64 = meter.used_percent orelse if (limit != null and limit.? > 0 and decimal(meter.remaining) != null) (limit.? - decimal(meter.remaining).?) / limit.? * 100 else if (limit != null and limit.? > 0 and decimal(meter.used) != null) decimal(meter.used).? / limit.? * 100 else if (meter.status == .exhausted) 100 else null;
+        const rank = percent orelse if (meter.remaining != null) 0 else continue;
+        if (rank <= best_rank) continue;
+        var quota: Quota = .{ .expires_ms = expires, .stale_since_ms = if (meter.stale) observed else null };
+        const label = if (percent) |p| blk: {
+            quota.percent = @intFromFloat(@round(std.math.clamp(p, 0, 100)));
+            break :blk std.fmt.bufPrint(&quota.label, "{s} {d}% used", .{ meter.id, quota.percent });
+        } else std.fmt.bufPrint(&quota.label, "{s} {s} {s} left", .{ meter.id, meter.remaining.?, @tagName(meter.unit) });
+        quota.label_len = (label catch continue).len;
+        best = quota;
+        best_rank = rank;
+    }
+    return best;
+}
+
+const UsageReader = struct {
+    cache: provider_usage.Cache = .{},
+    abandoned: bool = false,
+
+    fn create() ?*UsageReader {
+        const reader = UsageFetch.fetch_allocator.create(UsageReader) catch return null;
+        reader.* = .{};
+        return reader;
+    }
+
+    fn destroy(self: *UsageReader) void {
+        if (self.abandoned) return;
+        self.cache.deinit(UsageFetch.fetch_allocator);
+        UsageFetch.fetch_allocator.destroy(self);
+    }
+};
+
+const UsageFetch = struct {
+    thread: std.Thread,
+    cache: *provider_usage.Cache,
+    provider: []u8,
+    done: std.atomic.Value(bool) = .init(false),
+    quota: ?Quota = null,
+
+    const fetch_allocator = std.heap.smp_allocator;
+
+    fn start(cache: *provider_usage.Cache, provider: []const u8) !*UsageFetch {
+        const fetch = try fetch_allocator.create(UsageFetch);
+        errdefer fetch_allocator.destroy(fetch);
+        const owned = try fetch_allocator.dupe(u8, provider);
+        errdefer fetch_allocator.free(owned);
+        fetch.* = .{ .thread = undefined, .cache = cache, .provider = owned };
+        fetch.thread = try std.Thread.spawn(.{}, work, .{fetch});
+        return fetch;
+    }
+
+    fn work(self: *UsageFetch) void {
+        var arena = std.heap.ArenaAllocator.init(fetch_allocator);
+        defer arena.deinit();
+        if (self.cache.read(fetch_allocator, arena.allocator(), self.provider)) |reading| {
+            self.quota = tightestMeter(reading, compat.time.nowMillis());
+        } else |_| {}
+        self.done.store(true, .release);
+    }
+
+    fn finish(self: *UsageFetch) ?Quota {
+        self.thread.join();
+        const quota = self.quota;
+        fetch_allocator.free(self.provider);
+        fetch_allocator.destroy(self);
+        return quota;
+    }
+};
+
+test "tightestMeter picks the fullest unexpired limit" {
+    const day = "2026-12-19T";
+    const meters = [_]provider_usage.Meter{
+        .{ .id = "five_hour", .used_percent = 30, .status = .ok, .resets_at = day ++ "12:00:00Z" },
+        .{ .id = "requests", .limit = "100", .remaining = "8", .status = .ok, .source = "headers", .resets_at = day ++ "10:01:00Z", .observed_at = day ++ "10:00:00Z" },
+        .{ .id = "tokens", .limit = "100", .remaining = "20", .status = .ok, .source = "headers", .observed_at = day ++ "10:00:30Z" },
+        .{ .id = "weekly", .status = .unlimited },
+        .{ .id = "balance", .remaining = "4.20", .unit = .usd, .status = .ok },
+    };
+    const reading: provider_usage.Reading = .{ .provider_id = "p", .usage_status = .ok, .meters = &meters };
+    const cases = [_]struct { at: []const u8, text: []const u8 }{
+        .{ .at = day ++ "10:00:59Z", .text = "requests 92% used" },
+        .{ .at = day ++ "10:01:00Z", .text = "tokens 80% used" },
+        .{ .at = day ++ "10:01:30Z", .text = "five_hour 30% used" },
+        .{ .at = day ++ "12:00:00Z", .text = "balance 4.20 usd left" },
+    };
+    for (cases) |case| {
+        const quota = tightestMeter(reading, compat.time.isoMillis(case.at).?).?;
+        try std.testing.expectEqualStrings(case.text, quota.text());
+    }
+    const expired: provider_usage.Reading = .{ .provider_id = "p", .usage_status = .ok, .meters = meters[0..4] };
+    try std.testing.expect(tightestMeter(expired, compat.time.isoMillis(day ++ "12:00:00Z").?) == null);
+}
+
+test "the status quota shows a stale meter's age and clears at its reset" {
+    var app = App.initWithoutRuntime(std.testing.allocator);
+    defer app.deinit();
+    const observed = compat.time.isoMillis("2026-12-19T10:00:00Z").?;
+    const meters = [_]provider_usage.Meter{.{ .id = "weekly", .used_percent = 71, .status = .ok, .stale = true, .resets_at = "2026-12-19T12:00:00Z", .observed_at = "2026-12-19T10:00:00Z" }};
+    var reader: UsageReader = .{};
+    app.usage_reader = &reader;
+    app.usage_next_ms = std.math.maxInt(i64);
+    app.quota = tightestMeter(.{ .provider_id = "", .usage_status = .@"error", .meters = &meters }, observed);
+    for ([_]struct { seconds: i64, text: []const u8 }{
+        .{ .seconds = 5, .text = "weekly 71% used 5s old" },
+        .{ .seconds = 180, .text = "weekly 71% used 3m old" },
+        .{ .seconds = 3600, .text = "weekly 71% used 1h old" },
+        .{ .seconds = 7200, .text = "" },
+    }) |case| {
+        try app.pollUsage(observed + case.seconds * 1000);
+        try std.testing.expectEqualStrings(case.text, app.state.status.quota);
+    }
 }
 
 const BranchRepo = struct {
@@ -782,6 +921,7 @@ pub const ProductionRuntime = struct {
     initial_model: ?SavedModelRef = null,
     context_window: ?u32 = null,
     mode_settings: tui_config.ModeSettings = .{},
+    usage: ?*UsageReader = null,
 
     pub const InitOptions = struct {
         fixture: bool = false,
@@ -853,6 +993,8 @@ pub const ProductionRuntime = struct {
 
     pub fn initBridge(self: *ProductionRuntime) void {
         self.bridge = provider_bridge.InProcessProviderProtocolBridge.init(&self.registry);
+        self.usage = UsageReader.create();
+        if (self.usage) |reader| self.bridge.rate_limits = reader.cache.limits(UsageFetch.fetch_allocator) catch null;
     }
 
     pub fn options(self: *ProductionRuntime) session_runtime.SessionRuntimeOptions {
@@ -876,6 +1018,7 @@ pub const ProductionRuntime = struct {
     }
 
     pub fn deinit(self: *ProductionRuntime) void {
+        if (self.usage) |reader| reader.destroy();
         model_catalog.deinitModels(self.allocator, self.models);
         if (self.initial_model) |*model| model.deinit(self.allocator);
         self.permission_engine.deinit();
@@ -1093,6 +1236,13 @@ pub const App = struct {
     opencode_models: []ai_types.Model = &.{},
     model_fetch: ?*ModelFetch = null,
     model_refetch: bool = false,
+    usage_reader: ?*UsageReader = null,
+    usage_fetch: ?*UsageFetch = null,
+    usage_next_ms: i64 = 0,
+    usage_turns: usize = 0,
+    usage_streaming: bool = false,
+    usage_provider: []u8 = &.{},
+    quota: ?Quota = null,
     quarantine_events: bool = false,
     quarantine_generation: u32 = 0,
     quarantine_buffer: std.ArrayList(session_runtime.SessionEvent) = .empty,
@@ -1187,6 +1337,16 @@ pub const App = struct {
         self.deferred_commands.deinit(self.allocator);
         if (self.pending_compaction) |focus| self.allocator.free(focus);
         self.pending_compaction = null;
+        if (self.usage_fetch) |fetch| {
+            if (fetch.done.load(.acquire)) {
+                _ = fetch.finish();
+            } else {
+                fetch.thread.detach();
+                if (self.usage_reader) |reader| reader.abandoned = true;
+            }
+        }
+        self.usage_fetch = null;
+        self.allocator.free(self.usage_provider);
         if (self.model_fetch) |fetch| {
             if (@import("builtin").is_test or fetch.done.load(.acquire)) {
                 var outcome = fetch.finish();
@@ -2393,6 +2553,44 @@ pub const App = struct {
     fn runtimeBusy(self: *App) bool {
         const runtime = self.runtime orelse return false;
         return !runtime.isIdle();
+    }
+
+    const usage_refresh_ms: i64 = 30_000;
+
+    fn pollUsage(self: *App, now_ms: i64) !void {
+        const reader = self.usage_reader orelse return;
+        const provider = self.state.status.provider;
+        if (!std.mem.eql(u8, self.usage_provider, provider)) {
+            const owned = try self.allocator.dupe(u8, provider);
+            self.allocator.free(self.usage_provider);
+            self.usage_provider = owned;
+            self.quota = null;
+            self.usage_next_ms = 0;
+        }
+        if (self.usage_fetch) |fetch| {
+            if (!fetch.done.load(.acquire)) return;
+            const current = std.mem.eql(u8, fetch.provider, provider);
+            self.usage_fetch = null;
+            const quota = fetch.finish();
+            if (current) self.quota = quota;
+        }
+        const status = &self.state.status;
+        const ended = status.turn_count != self.usage_turns or (self.usage_streaming and !status.streaming);
+        self.usage_turns = status.turn_count;
+        self.usage_streaming = status.streaming;
+        if (self.quota) |quota| if (now_ms >= quota.expires_ms) {
+            self.quota = null;
+            self.usage_next_ms = now_ms;
+        };
+        if (provider.len > 0 and (ended or now_ms >= self.usage_next_ms)) {
+            self.usage_next_ms = now_ms + usage_refresh_ms;
+            self.usage_fetch = try UsageFetch.start(&reader.cache, provider);
+        }
+        var buffer: [64]u8 = undefined;
+        const quota = self.quota orelse return self.state.status.setQuota(self.allocator, "", 0);
+        const age = @divFloor(now_ms - (quota.stale_since_ms orelse return self.state.status.setQuota(self.allocator, quota.text(), quota.percent)), 1000);
+        const text = if (age >= 3600) std.fmt.bufPrint(&buffer, "{s} {d}h old", .{ quota.text(), @divFloor(age, 3600) }) else if (age >= 60) std.fmt.bufPrint(&buffer, "{s} {d}m old", .{ quota.text(), @divFloor(age, 60) }) else std.fmt.bufPrint(&buffer, "{s} {d}s old", .{ quota.text(), @max(0, age) });
+        try self.state.status.setQuota(self.allocator, text catch quota.text(), quota.percent);
     }
 
     fn refreshModelsInBackground(self: *App) !void {
@@ -4317,6 +4515,7 @@ pub const TuiModel = struct {
     app: ?App = null,
     options: session_runtime.SessionRuntimeOptions = .{},
     opencode: ?*opencode_route.Route = null,
+    usage: ?*UsageReader = null,
     autocompact: tui_config.AutoCompact = .auto,
     verbosity: tui_config.Verbosity = .{},
     render_mode: RenderMode = .auto,
@@ -4350,6 +4549,7 @@ pub const TuiModel = struct {
             app.mode_settings.autocompact = self.autocompact;
             app.state.verbosity = self.verbosity;
             app.mode_settings.verbosity = self.verbosity;
+            app.usage_reader = self.usage;
             app.start() catch |err| {
                 app.state.status.setError(app.allocator, @errorName(err)) catch {};
                 app.state.appendTranscript(.@"error", @errorName(err)) catch {};
@@ -4757,6 +4957,7 @@ pub const TuiModel = struct {
                 app.pollWorktree() catch |err| app.recordError(@errorName(err)) catch {};
                 app.pollWorktreeManagement() catch |err| app.recordError(@errorName(err)) catch {};
                 const now_ms = compat.time.nowMillis();
+                app.pollUsage(now_ms) catch {};
                 app.state.refreshStreamingElapsed(now_ms);
                 app.state.telemetry.rate.liveAt(now_ms);
                 if (app.interrupt_armed_tick) |armed| {
@@ -5805,7 +6006,7 @@ pub fn runWith(allocator: std.mem.Allocator, io: std.Io, context_window: ?u32, e
     }
 
     var program = zz.Program(TuiModel).initWithOptions(allocator, io, &environ_map, tuiProgramOptions());
-    program.model = .{ .options = options, .autocompact = production.mode_settings.autocompact, .verbosity = production.mode_settings.verbosity, .opencode = route };
+    program.model = .{ .options = options, .autocompact = production.mode_settings.autocompact, .verbosity = production.mode_settings.verbosity, .opencode = route, .usage = if (execution_mode == .in_process and fixture == null) production.usage else null };
     defer program.deinit();
     try program.run();
 }

@@ -273,6 +273,7 @@ pub const ProtocolServer = struct {
         refresh_lock: ?*refresh_lock_mod.RefreshLock = null,
         load_auth_storage_ctx: ?*anyopaque = null,
         auth_storage: ?*AuthStorage = null,
+        rate_limits: ?*ai_types.RateLimits = null,
     };
 
     pub fn init(allocator: std.mem.Allocator, registry: *api_registry.ApiRegistry, options: Options) ProtocolServer {
@@ -1074,7 +1075,8 @@ fn handleStreamRequest(server: *ProtocolServer, request: protocol_types.StreamRe
     cancelled.* = std.atomic.Value(bool).init(false);
     const cancel_token = ai_types.CancelToken{ .cancelled = cancelled };
 
-    const options_with_cancel = injectServerOptions(request.options, cancel_token);
+    var options_with_cancel = injectServerOptions(request.options, cancel_token);
+    options_with_cancel.rate_limits = server.options.rate_limits;
 
     var effective_model = try modelWithProtocolDefaults(server, request.model);
     defer effective_model.deinit(server.allocator);
