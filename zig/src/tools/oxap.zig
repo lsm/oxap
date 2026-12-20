@@ -3765,8 +3765,8 @@ const DeferredOxapStream = struct {
     fn run(self: *DeferredOxapStream) void {
         const allocator = self.allocator;
         const outer = self.outer;
-        defer if (self.options.rate_limits) |limits| limits.release();
         defer {
+            if (self.options.rate_limits) |limits| limits.release();
             allocator.free(self.provider_id);
             self.model.deinit(allocator);
             self.context.deinit(allocator);
