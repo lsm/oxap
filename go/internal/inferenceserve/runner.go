@@ -66,6 +66,7 @@ type ModelRef struct {
 }
 
 type Runner struct {
+	usage       usageCache
 	Catalog     providercatalog.Catalog
 	Environment []providercatalog.EnvironmentValue
 	Models      []provider.ListedModel
