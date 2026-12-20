@@ -274,3 +274,28 @@ fn a_reset_is_read_only_when_it_is_a_real_time_or_duration() {
         assert_eq!(read, None, "{value}");
     }
 }
+
+#[test]
+fn a_renewed_login_shows_its_own_limits_to_a_reader_holding_an_older_one() {
+    let rates = RateLimits::default();
+    let shown = |key| {
+        let reading = read(&rates, "openai", key, 0);
+        reading.meters.first().and_then(|m| m.remaining.clone())
+    };
+    for (key, remaining) in [("first", "1"), ("second", "2"), ("third", "3")] {
+        let headers = [("x-ratelimit-remaining-tokens", remaining)];
+        rates.observe("openai", key, headers, START);
+    }
+    rates.renew("openai", "first", "first");
+    assert_eq!(shown("first").as_deref(), Some("1"));
+    rates.renew("openai", "first", "second");
+    assert_eq!(shown("first").as_deref(), Some("2"));
+    for held in ["first", "second"] {
+        rates.renew("openai", held, "third");
+    }
+    for key in ["first", "second", "third"] {
+        assert_eq!(shown(key).as_deref(), Some("3"), "{key}");
+    }
+    rates.renew("anthropic", "third", "first");
+    assert_eq!(shown("third").as_deref(), Some("3"));
+}

@@ -12,7 +12,7 @@ use oxap_inference_serve::{
 };
 use oxap_provider::{
     conversation_id, ContentPart, Context, EventKind, ImagePart, ListedModel, Message, Model,
-    Reading, ToolResult, UsageStatus, UserContent,
+    Reading, ToolResult, UsageClock, UsageStatus, UserContent,
 };
 use oxap_provider_catalog::{
     Catalog, Endpoint, EnvironmentValue, HeaderValue, Provider, StoredCredential,
@@ -506,13 +506,12 @@ fn copilot_retries_an_auth_refusal_with_the_renewed_login() {
         header(&requests[1].head, "authorization"),
         Some("Bearer renewed-copilot-fixture")
     );
-    for (key, remaining) in [
-        ("old-copilot-fixture", "1"),
-        ("renewed-copilot-fixture", "2"),
-    ] {
-        let reading = runner.rates.merge(unread("github-copilot"), key, 1);
-        assert_eq!(remaining_of(&reading), [("requests", Some(remaining))]);
-    }
+    let now = UsageClock {
+        monotonic_millis: 0,
+        unix_seconds: 0,
+    };
+    let reading = runner.usage("github-copilot", now, &mut |_, _| panic!("no endpoint"));
+    assert_eq!(remaining_of(&reading), [("requests", Some("2"))]);
     println!("requests=2 terminal={kind}");
 }
 

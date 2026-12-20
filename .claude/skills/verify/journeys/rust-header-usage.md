@@ -15,15 +15,17 @@ Run from the repository root:
 (cd rust && cargo run -p nocomment -- --check)
 ```
 
-Expect every test to pass, six of them in `rates`. They show:
+Expect every test to pass, seven of them in `rates`. They show:
 
 - The exhausted Anthropic requests meter expires at 5,000 ms and its two token
   meters at 60,000 ms. An invalid reset uses the same fallback as a missing
   one. OpenAI requests expire at 1,500 ms and tokens at 62,000 ms.
 - `ProviderValidator` accepts each reading, alone and beside an endpoint meter.
   When the endpoint refresh failed, both kinds are stale.
-- Another credential or provider sees no meters. A login refreshed mid-request
-  keeps its own meters, apart from the refused one's.
+- Another credential or provider sees no meters. After a login is
+  renewed, a usage read shows the new login's meters without a reload.
+- `Runner::granted_usage` reads only a live grant's own meters. A missing,
+  expired or mismatched grant is `credential_missing`. It sends no request.
 - A 429 that is retried still records its limits, over loopback, on each of the
   three wires. The Google wire records none.
 - Reloading the models keeps the recorded limits.

@@ -28,6 +28,7 @@ struct Rate {
 #[derive(Default)]
 pub struct RateLimits {
     entries: Mutex<HashMap<([u8; 32], usize), Rate>>,
+    renewals: Mutex<HashMap<[u8; 32], [u8; 32]>>,
 }
 
 impl RateLimits {
@@ -75,8 +76,25 @@ impl RateLimits {
         entries.retain(|_, rate| now < rate.expires);
     }
 
+    pub fn renew(&self, provider_id: &str, held: &str, current: &str) {
+        let held = usage_digest(provider_id, held);
+        let current = usage_digest(provider_id, current);
+        let mut renewals = self.renewals.lock().unwrap_or_else(PoisonError::into_inner);
+        renewals.remove(&current);
+        if held != current {
+            renewals.insert(held, current);
+        }
+    }
+
     pub fn merge(&self, mut reading: Reading, key: &str, now: i64) -> Reading {
-        let digest = usage_digest(&reading.provider_id, key);
+        let held = usage_digest(&reading.provider_id, key);
+        let digest = self
+            .renewals
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&held)
+            .copied()
+            .unwrap_or(held);
         let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
         entries.retain(|_, rate| now < rate.expires);
         let stale = reading.usage_status == UsageStatus::Error;

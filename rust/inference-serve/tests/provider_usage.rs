@@ -1,4 +1,4 @@
-use oxap_inference_serve::Runner;
+use oxap_inference_serve::{Runner, CODE_CREDENTIAL_MISSING};
 use oxap_provider::{UsageClock, UsageStatus};
 use oxap_provider_catalog::{Catalog, EnvironmentValue, StoredCredential};
 
@@ -132,4 +132,32 @@ fn usage_adds_the_rate_limits_of_the_credential_in_use() {
         let other = observed(&[(name, "another")], None, id);
         assert_eq!(read(&other, id), (without, 0, vec![]), "{id}");
     }
+}
+
+#[test]
+fn a_grant_reads_only_its_own_rate_limits_while_it_lives() {
+    let clock = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(1_000));
+    let mut runner = runner(&[("OPENCODE_API_KEY", "configured")], None);
+    let now = clock.clone();
+    runner.now = Some(std::sync::Arc::new(move || {
+        now.load(std::sync::atomic::Ordering::SeqCst)
+    }));
+    for (key, remaining) in [("configured", "1"), ("granted", "2")] {
+        let limits = [("x-ratelimit-remaining-requests", remaining)];
+        runner.rates.observe(PLAN, key, limits, 1_000);
+    }
+    let used = runner.grants.bind(PLAN, "granted".into(), 5_000);
+    let fresh = runner.grants.bind(PLAN, "unused".into(), 5_000);
+    let reading = runner.granted_usage(PLAN, &used).unwrap();
+    assert_eq!(reading.usage_status, UsageStatus::Ok);
+    assert_eq!(reading.meters.len(), 1);
+    assert_eq!(reading.meters[0].remaining.as_deref(), Some("2"));
+    let unread = runner.granted_usage(PLAN, &fresh).unwrap();
+    assert_eq!(unread.usage_status, UsageStatus::Unavailable);
+    assert!(unread.meters.is_empty());
+    let refused = |id, reference: &str| runner.granted_usage(id, reference).unwrap_err().code;
+    assert_eq!(refused("openai", &used), CODE_CREDENTIAL_MISSING);
+    assert_eq!(refused(PLAN, "grant:none"), CODE_CREDENTIAL_MISSING);
+    clock.store(5_000, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(refused(PLAN, &used), CODE_CREDENTIAL_MISSING);
 }

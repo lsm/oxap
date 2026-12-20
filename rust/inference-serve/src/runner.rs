@@ -360,6 +360,26 @@ impl Runner {
         self.rates.merge(reading, key, self.clock()())
     }
 
+    pub fn granted_usage(
+        &self,
+        provider_id: &str,
+        credential_ref: &str,
+    ) -> Result<Reading, Failure> {
+        let now = self.clock()();
+        let Granted::Live(key) = self.grants.lookup(credential_ref, provider_id, now) else {
+            return Err(Failure::new(
+                CODE_CREDENTIAL_MISSING,
+                "credential_ref names no live grant for this provider",
+            ));
+        };
+        let reading = Reading {
+            provider_id: provider_id.to_owned(),
+            usage_status: UsageStatus::Unavailable,
+            meters: Vec::new(),
+        };
+        Ok(self.rates.merge(reading, &key, now))
+    }
+
     pub fn grantable(&self, provider_id: &str) -> bool {
         if self.listed(|model| model.provider == provider_id) {
             return true;

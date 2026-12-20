@@ -232,6 +232,7 @@ impl Runner {
                 .map(|renew| renew(credential_url, None).map(|access| (access, None))),
             _ => None,
         };
+        let stored_key = key.clone();
         let login = resolve_login(None);
         let mut retry_rejected = (stored_copilot || stored_codex) && login.is_some();
         if let Some(login) = login {
@@ -240,6 +241,7 @@ impl Runner {
                     return Err(aborted());
                 }
                 Ok((access, account_id)) => {
+                    self.rates.renew(&model.provider, &key, &access);
                     key = access;
                     account = account_id;
                 }
@@ -365,6 +367,9 @@ impl Runner {
                             if let Some(account) = account {
                                 headers.push(("chatgpt-account-id".into(), account));
                             }
+                        }
+                        for held in [&stored_key, &key] {
+                            self.rates.renew(&model.provider, held, &access);
                         }
                         key = access;
                         continue;

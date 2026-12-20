@@ -17,7 +17,7 @@ Run from the repository root:
 (cd rust && cargo run -p nocomment -- --check)
 ```
 
-Expect every test to pass, six of them in `usage` and three in `provider_usage`.
+Expect every test to pass, six of them in `usage` and four in `provider_usage`.
 The first file shows:
 
 - The recorded response decodes to `five_hour` 30% ok, `weekly` 100%
