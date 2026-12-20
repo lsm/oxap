@@ -64,7 +64,8 @@ export EVIDENCE=$(mktemp -d "${TMPDIR:-/tmp}/oxap-journeys.XXXXXX")
 For Go provider quota changes, run the [OpenCode Go replay](journeys/go-opencode-usage.md),
 the [four-provider replay](journeys/go-usage-decoders.md) and the
 [header expiry replay](journeys/go-header-usage.md).
-For Rust, run the [OpenCode Go snapshot](journeys/rust-provider-usage.md), the
+For Rust, run the [Provider stdio replay](journeys/rust-usage-stdio.md),
+the [OpenCode Go snapshot](journeys/rust-provider-usage.md), the
 [four-provider replay](journeys/rust-usage-decoders.md) and the
 [header expiry replay](journeys/rust-header-usage.md).
 For Zig rate-limit retry changes, replay a [long quota lockout](journeys/zig-quota-lockout.md).

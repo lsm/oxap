@@ -342,7 +342,8 @@ lists every envelope type in this profile.
 | `provider.usage.response` | implementation → caller | `providers[]` with `provider_id`, `usage_status` and `meters[]` per entry |
 
 [Decision 0075](../decisions/0075-provider-usage.md) defines the optional
-usage exchange. Omit the filter for all configured providers. Each meter
+usage exchange. The Rust repository tool serves it on `serve provider --stdio`.
+Omit the filter for all configured providers. Each meter
 identifies a window, rate, spend cap or balance with its unit, status, source,
 observation time and stale flag. Keep decimal amounts as strings. A missing
 amount is unknown. A failed refresh preserves prior readings as stale.
