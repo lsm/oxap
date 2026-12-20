@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -39,7 +41,7 @@ func (r *Runner) Usage(ctx context.Context, id string) protocol.ProviderUsage {
 		return out
 	}
 	out.UsageStatus = "unavailable"
-	if row.Usage.Shape != "opencode_go" || !row.UsageAllowed(r.Environment) {
+	if usageDecoders[row.Usage.Shape] == nil || !row.UsageAllowed(r.Environment) {
 		return out
 	}
 	cred, ok := providercatalog.APIKeyForProvider(r.Catalog, r.Environment, id)
@@ -62,7 +64,7 @@ func (r *Runner) Usage(ctx context.Context, id string) protocol.ProviderUsage {
 	now := r.usageTime()
 	if !now.Before(s.next) {
 		s.next = now.Add(time.Minute)
-		meters, err := r.fetchUsage(ctx, row.Usage.URL, cred.Key)
+		meters, err := r.fetchUsage(ctx, *row.Usage, cred.Key)
 		s.refresh(meters, err, r.usageTime())
 	}
 	return s.reading(out)
@@ -102,16 +104,19 @@ func (r *Runner) usageTime() time.Time {
 	return time.Now()
 }
 
-func (r *Runner) fetchUsage(ctx context.Context, endpoint, key string) ([]protocol.Meter, error) {
+func (r *Runner) fetchUsage(ctx context.Context, endpoint providercatalog.Usage, key string) ([]protocol.Meter, error) {
 	client := http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if r.Client != nil {
 		client.Transport = r.Client.Transport
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.URL, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+key)
+	if endpoint.Shape != "zai_quota_limit" {
+		key = "Bearer " + key
+	}
+	req.Header.Set("Authorization", key)
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -128,17 +133,18 @@ func (r *Runner) fetchUsage(ctx context.Context, endpoint, key string) ([]protoc
 	if len(body) > limit {
 		return nil, errors.New("usage response too large")
 	}
-	return openCodeGo(body)
+	var root usageFields
+	if jsonwalk.RejectDuplicateKeys(body) != nil || json.Unmarshal(body, &root) != nil {
+		return nil, errUsage
+	}
+	return usageDecoders[endpoint.Shape](root)
 }
 
 var errWindow = errors.New("invalid OpenCode Go window")
 
-func openCodeGo(body []byte) ([]protocol.Meter, error) {
-	if err := jsonwalk.RejectDuplicateKeys(body); err != nil {
-		return nil, err
-	}
-	var root, windows map[string]json.RawMessage
-	if json.Unmarshal(body, &root) != nil || json.Unmarshal(root["usage"], &windows) != nil {
+func openCodeGo(root usageFields) ([]protocol.Meter, error) {
+	var windows usageFields
+	if json.Unmarshal(root["usage"], &windows) != nil {
 		return nil, errWindow
 	}
 	var meters []protocol.Meter
@@ -179,4 +185,208 @@ func openCodeWindow(id string, fields map[string]json.RawMessage) (protocol.Mete
 		id = "five_hour"
 	}
 	return protocol.Meter{ID: id, Kind: "window", Unit: "percent", Source: "endpoint", Status: status, ResetsAt: reset, UsedPercent: new(float64(*percent))}, nil
+}
+
+type usageFields map[string]json.RawMessage
+
+var usageDecoders = map[string]func(usageFields) ([]protocol.Meter, error){
+	"opencode_go": openCodeGo, "minimax_remains": miniMax, "openrouter_key": openRouter,
+	"deepseek_balance": deepSeek, "zai_quota_limit": zaiQuota,
+}
+
+var errUsage = errors.New("invalid usage response")
+var decimal = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+
+func readField[T any](raw json.RawMessage, dst *T) bool {
+	return string(raw) != "null" && json.Unmarshal(raw, dst) == nil
+}
+
+func resetTime(ms int64) string {
+	if ms < 0 || ms >= 253402300800000 {
+		return ""
+	}
+	return time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
+func miniMax(root usageFields) ([]protocol.Meter, error) {
+	var base usageFields
+	var pools []usageFields
+	var code int64
+	if !readField(root["base_resp"], &base) || !readField(base["status_code"], &code) || code != 0 || !readField(root["model_remains"], &pools) {
+		return nil, errUsage
+	}
+	var meters []protocol.Meter
+	for _, pool := range pools {
+		var name string
+		if !readField(pool["model_name"], &name) {
+			return nil, errUsage
+		}
+		selected := name == "general" && meters == nil
+		short, ok := miniWindow(pool, "five_hour", "current_interval_", "end_time", selected)
+		week, valid := miniWindow(pool, "weekly", "current_weekly_", "weekly_end_time", selected)
+		if !ok || !valid {
+			return nil, errUsage
+		}
+		if selected {
+			meters = []protocol.Meter{short, week}
+		}
+	}
+	if meters == nil {
+		return nil, errUsage
+	}
+	return meters, nil
+}
+
+func miniWindow(pool usageFields, id, prefix, end string, selected bool) (protocol.Meter, bool) {
+	m := protocol.Meter{ID: id, Kind: "window", Unit: "percent", Source: "endpoint", Status: "unlimited"}
+	var status uint8
+	var used string
+	var ms int64
+	if !readField(pool[prefix+"status"], &status) || !readField(pool[prefix+"used_percent"], &used) || !readField(pool[end], &ms) {
+		return m, false
+	}
+	if !selected || status == 3 {
+		return m, true
+	}
+	digits, ok := strings.CutSuffix(used, "%")
+	percent, err := strconv.ParseFloat(digits, 64)
+	m.ResetsAt = resetTime(ms)
+	m.UsedPercent = &percent
+	m.Status = "ok"
+	if status == 2 {
+		m.Status = "exhausted"
+	}
+	return m, (status == 1 || status == 2) && ok && decimal.MatchString(digits) && err == nil && percent >= 0 && percent <= 100 && m.ResetsAt != ""
+}
+
+func amount(raw json.RawMessage, dst *string) bool {
+	text := string(raw)
+	if text == "" || text == "null" {
+		return true
+	}
+	if !decimal.MatchString(text) {
+		i := strings.IndexAny(text, "eE")
+		if i < 0 || !decimal.MatchString(text[:i]) {
+			return false
+		}
+		exp, err := strconv.Atoi(text[i+1:])
+		if err != nil || exp < -30 || exp > 30 {
+			return false
+		}
+		unsigned := strings.TrimPrefix(text[:i], "-")
+		whole, fraction, _ := strings.Cut(unsigned, ".")
+		digits := whole + fraction
+		point := len(whole) + exp
+		sign := text[:i-len(unsigned)]
+		switch {
+		case point <= 0:
+			text = sign + "0." + strings.Repeat("0", -point) + digits
+		case point >= len(digits):
+			text = sign + digits + strings.Repeat("0", point-len(digits))
+		default:
+			text = sign + digits[:point] + "." + digits[point:]
+		}
+	}
+	*dst = text
+	return true
+}
+
+func openRouter(root usageFields) ([]protocol.Meter, error) {
+	var key usageFields
+	var reset string
+	var byok bool
+	if !readField(root["data"], &key) || key["usage"] == nil ||
+		(key["limit_reset"] != nil && json.Unmarshal(key["limit_reset"], &reset) != nil) ||
+		(key["include_byok_in_limit"] != nil && !readField(key["include_byok_in_limit"], &byok)) {
+		return nil, errUsage
+	}
+	m := protocol.Meter{ID: "key", Kind: "spend", Unit: "usd", Source: "endpoint", Status: "ok"}
+	if !amount(key["limit"], &m.Limit) || !amount(key["limit_remaining"], &m.Remaining) {
+		return nil, errUsage
+	}
+	if m.Limit == "" {
+		m.Status = "unlimited"
+	} else if m.Remaining != "" && strings.Trim(m.Remaining, "-0.") == "" {
+		m.Status = "exhausted"
+	}
+	field := map[string]string{"": "usage", "daily": "usage_daily", "weekly": "usage_weekly", "monthly": "usage_monthly"}[reset]
+	if !byok && field != "" && (!amount(key[field], &m.Used) || field == "usage" && m.Used == "") {
+		return nil, errUsage
+	}
+	return []protocol.Meter{m}, nil
+}
+
+func deepSeek(root usageFields) ([]protocol.Meter, error) {
+	var available bool
+	var infos []usageFields
+	if !readField(root["is_available"], &available) || !readField(root["balance_infos"], &infos) {
+		return nil, errUsage
+	}
+	var meters []protocol.Meter
+	seen := map[string]bool{}
+	for _, info := range infos {
+		var currency, total string
+		if !readField(info["currency"], &currency) || (currency != "CNY" && currency != "USD") || seen[currency] ||
+			!readField(info["total_balance"], &total) || !decimal.MatchString(total) {
+			return nil, errUsage
+		}
+		seen[currency] = true
+		unit := strings.ToLower(currency)
+		m := protocol.Meter{ID: "balance_" + unit, Kind: "balance", Unit: unit, Remaining: total, Source: "endpoint", Status: "ok"}
+		if !available || strings.Trim(total, "-0.") == "" {
+			m.Status = "exhausted"
+		}
+		meters = append(meters, m)
+	}
+	return meters, nil
+}
+
+var zaiWindows = map[[2]uint8]string{{3, 5}: "five_hour", {6, 1}: "weekly"}
+
+func zaiQuota(root usageFields) ([]protocol.Meter, error) {
+	var data usageFields
+	var limits []usageFields
+	if !readField(root["data"], &data) || !readField(data["limits"], &limits) {
+		return nil, errUsage
+	}
+	var meters []protocol.Meter
+	seen := map[string]bool{}
+	for _, limit := range limits {
+		var kind string
+		var percent float64
+		var reset *int64
+		unit, number := uint8(3), uint8(5)
+		if !readField(limit["type"], &kind) || !readField(limit["percentage"], &percent) ||
+			(limit["unit"] != nil && !readField(limit["unit"], &unit)) || (limit["number"] != nil && !readField(limit["number"], &number)) ||
+			(limit["nextResetTime"] != nil && json.Unmarshal(limit["nextResetTime"], &reset) != nil) {
+			return nil, errUsage
+		}
+		m := protocol.Meter{Kind: "window", Unit: "percent", UsedPercent: &percent, Source: "endpoint", Status: "ok"}
+		switch kind {
+		case "TIME_LIMIT":
+			m.ID, m.Unit = "mcp_monthly", "requests"
+			if !amount(limit["currentValue"], &m.Used) || !amount(limit["usage"], &m.Limit) {
+				return nil, errUsage
+			}
+		case "TOKENS_LIMIT", "CREDIT_LIMIT":
+			m.ID = zaiWindows[[2]uint8{unit, number}]
+		default:
+			continue
+		}
+		if reset != nil {
+			m.ResetsAt = resetTime(*reset)
+		}
+		if reset != nil && m.ResetsAt == "" || m.ID == "" || seen[m.ID] || percent < 0 || percent > 100 {
+			return nil, errUsage
+		}
+		seen[m.ID] = true
+		if percent == 100 {
+			m.Status = "exhausted"
+		}
+		meters = append(meters, m)
+	}
+	if len(meters) == 0 {
+		return nil, errUsage
+	}
+	return meters, nil
 }
