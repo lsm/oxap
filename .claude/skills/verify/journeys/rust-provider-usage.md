@@ -4,7 +4,8 @@
 per provider and credential, and decodes OpenCode Go's quota windows the way
 Zig's `provider/usage.zig` does. It replays the
 [published OpenCode Go example](https://opencode.ai/docs/go/#usage) recorded in
-`scripts/opencode-go-usage.json`, the same file the Zig journey uses.
+`scripts/opencode-go-usage.json`, the same file the Zig journey uses. The
+[four other decoders](rust-usage-decoders.md) have their own replay.
 
 Run from the repository root:
 
@@ -26,8 +27,8 @@ Expect six passing tests and no other output from the checks. They show:
   snapshot. A second credential has its own snapshot, and its redirect reads as
   `error` with no windows. A malformed refresh keeps three stale windows with
   their first observation time, and the next minute recovers them.
-- A row with no usage source reads `unsupported`, a shape Rust does not
-  decode yet reads `unavailable`, and an empty or CR/LF key reads `error`,
+- A row with no usage source reads `unsupported`, a shape with no
+  decoder reads `unavailable`, and an empty or CR/LF key reads `error`,
   all without a request.
 - A global, row or file base URL on another origin reads `unavailable`, sends
   no request and does not show the earlier snapshot. The same origin under
