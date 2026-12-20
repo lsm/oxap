@@ -153,6 +153,12 @@ test "classify skips a payment failure, which a replay would only repeat" {
     try std.testing.expectEqual(Skip.payment, classify("openai-codex request failed: HTTP 429 (access_terminated_error: You've reached your 5-hour usage limit)", false).skip);
 }
 
+test "a terminal HTTP 429 leaves no automatic continue pending" {
+    var streak = Streak{};
+    _ = streak.onRunEndedInError("opencode-go request failed: HTTP 429 (Weekly quota exhausted)", 0);
+    try std.testing.expect(!streak.pending());
+}
+
 test "isPaymentFailure ignores a status that is not a payment status" {
     try std.testing.expect(!isPaymentFailure("openai request failed: HTTP 400 invalid_request_error"));
     try std.testing.expect(!isPaymentFailure("openai request failed: HTTP 429 rate limited"));
