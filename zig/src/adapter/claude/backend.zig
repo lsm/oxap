@@ -121,7 +121,7 @@ pub fn validateTurnUUID(uuid: []const u8) !void {
     }
 }
 
-fn goJSONString(arena: std.mem.Allocator, value: []const u8) ![]const u8 {
+pub fn goJSONString(arena: std.mem.Allocator, value: []const u8) ![]const u8 {
     const encoded = try std.json.Stringify.valueAlloc(arena, value, .{});
     var out = std.ArrayList(u8).empty;
     var index: usize = 0;
@@ -150,8 +150,19 @@ fn goJSONString(arena: std.mem.Allocator, value: []const u8) ![]const u8 {
 }
 
 pub fn userTurn(arena: std.mem.Allocator, uuid: []const u8, text: []const u8, composed: bool) ![]const u8 {
+    return userTurnContent(arena, uuid, try goJSONString(arena, text), composed);
+}
+
+pub fn textBlock(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
+    return std.mem.concat(arena, u8, &.{ "{\"text\":", try goJSONString(arena, text), ",\"type\":\"text\"}" });
+}
+
+pub fn imageBlock(arena: std.mem.Allocator, media_type: []const u8, data: []const u8) ![]const u8 {
+    return std.mem.concat(arena, u8, &.{ "{\"source\":{\"data\":\"", data, "\",\"media_type\":\"", media_type, "\",\"type\":\"base64\"},\"type\":\"image\"}" });
+}
+
+pub fn userTurnContent(arena: std.mem.Allocator, uuid: []const u8, content: []const u8, composed: bool) ![]const u8 {
     try validateTurnUUID(uuid);
-    const content = try goJSONString(arena, text);
     const turn = try goJSONString(arena, uuid);
     return std.mem.concat(arena, u8, &.{
         if (composed) "{\"client_composed\":true,\"message\":{\"content\":" else "{\"message\":{\"content\":",
@@ -273,8 +284,16 @@ pub const Backend = struct {
     }
 
     pub fn submit(self: *Backend, uuid: []const u8, text: []const u8, identity: session.Identity) !void {
+        var scratch = std.heap.ArenaAllocator.init(self.arena.child_allocator);
+        defer scratch.deinit();
+        return self.submitContent(uuid, try goJSONString(scratch.allocator(), text), identity);
+    }
+
+    pub fn submitContent(self: *Backend, uuid: []const u8, content: []const u8, identity: session.Identity) !void {
+        var scratch = std.heap.ArenaAllocator.init(self.arena.child_allocator);
+        defer scratch.deinit();
         const owned = try self.arena.allocator().dupe(u8, uuid);
-        const frame = try userTurn(self.arena.allocator(), owned, text, !self.expand_prompts);
+        const frame = try userTurnContent(scratch.allocator(), owned, content, !self.expand_prompts);
         try self.reducer.submitAs(owned, identity);
         self.transport.write(frame) catch |err| {
             self.settled = true;

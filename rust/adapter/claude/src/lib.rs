@@ -2,6 +2,7 @@
 
 pub mod adapter;
 mod catalog;
+mod content;
 pub mod native;
 mod native_list;
 mod native_read;

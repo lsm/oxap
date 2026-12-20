@@ -358,6 +358,7 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		protocol.FeatureSessionReasoning: {Level: protocol.SupportNative, Modes: []string{protocol.ModeSessionOpen, protocol.ModeSessionLive}, Reason: "apply_flag_settings sets effortLevel after initialize and again between runs; low through max, and the CLI has no off or minimal level, so those are refused"},
 		protocol.FeatureCompactionPolicy: {Level: protocol.SupportEmulated, Modes: []string{protocol.ModeSessionOpen, protocol.ModeSessionLive}, Reason: "apply_flag_settings sets autoCompactEnabled and autoCompactWindow, at open and between runs; tokens is the window the CLI compacts within, and share is refused"},
 		"session.message.submit":         {Level: protocol.SupportDegraded, Reason: "host-minted turn uuid correlated by the user_message_uuid echo"},
+		protocol.FeatureContentImage:     {Level: protocol.SupportNative, Reason: "inline PNG, JPEG, GIF or WebP input as base64 image blocks of the user turn, up to 5 MiB of base64 an image and 6 MiB a submission; the configured model must read images"},
 		"session.message.delivery.auto":  {Level: protocol.SupportDegraded, Reason: "accepted only when the CLI session is idle"},
 		"session.message.delivery.queue": {Level: protocol.SupportUnavailable, Reason: "queued continuation turns are not exposed in v1"},
 		"session.message.delivery.steer": {Level: protocol.SupportUnavailable, Reason: "shouldQuery/priority are unexercised"},

@@ -21,6 +21,9 @@ const harness_owner = session.harness_owner;
 const native_source = session.native_source;
 const mcp_protocol_version = "2025-11-25";
 const max_provided_tools = 64;
+const image_feature = "content.image";
+const max_encoded_image = 5 << 20;
+const max_encoded_images = 6 << 20;
 const EmptyObject = struct {};
 const provided_name_limit = 64 - session.provided_prefix.len;
 const provided_dialect = "https://json-schema.org/draft/2020-12/schema";
@@ -36,6 +39,7 @@ const features = [_]contract.Feature{
     .{ .key = contract.feature_session_reasoning, .level = .native, .reason = "apply_flag_settings sets effortLevel after initialize and again between runs; low through max, and the CLI has no off or minimal level, so those are refused", .modes = &.{ contract.mode_session_open, contract.mode_session_live } },
     .{ .key = contract.feature_compaction_policy, .level = .emulated, .reason = "apply_flag_settings sets autoCompactEnabled and autoCompactWindow, at open and between runs; tokens is the window the CLI compacts within, and share is refused", .modes = &.{ contract.mode_session_open, contract.mode_session_live } },
     .{ .key = "session.message.submit", .level = .degraded, .reason = "host-minted turn uuid correlated by the user_message_uuid echo" },
+    .{ .key = image_feature, .level = .native, .reason = "inline PNG, JPEG, GIF or WebP input as base64 image blocks of the user turn, up to 5 MiB of base64 an image and 6 MiB a submission; the configured model must read images" },
     .{ .key = "session.message.delivery.auto", .level = .degraded, .reason = "accepted only when the CLI session is idle" },
     .{ .key = "session.message.delivery.queue", .level = .unavailable, .reason = "queued continuation turns are not exposed in v1" },
     .{ .key = "session.message.delivery.steer", .level = .unavailable, .reason = "shouldQuery/priority are unexercised" },
@@ -848,7 +852,7 @@ pub const Session = struct {
     fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         _ = envelope_id;
         const self = cast(ptr);
-        const text = try submissionText(arena, request);
+        const content = try submissionContent(arena, request, refusal);
         if (self.engine.settled or self.engine.reducer.unusable) return error.SessionClosed;
         if (self.engine.reducer.run != null) return error.RunActive;
         const policy: session.ToolPolicy = if (request.tool_choice_json) |choice_json| chosen: {
@@ -864,7 +868,7 @@ pub const Session = struct {
         const uuid = try self.engine.reducer.mintTurn();
         self.engine.reducer.policy = policy;
         self.engine.reducer.started = null;
-        self.engine.submit(uuid, text, .{}) catch |err| switch (err) {
+        self.engine.submitContent(uuid, content, .{}) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.SessionClosed => return error.SessionClosed,
             error.RunActive => return error.RunActive,
@@ -1075,7 +1079,53 @@ fn callReply(a: std.mem.Allocator, rpc_id: []const u8, result: []const u8) ![]co
     return std.mem.concat(a, u8, &.{ "{\"jsonrpc\":\"2.0\",\"id\":", rpc_id, ",\"result\":", result, "}" });
 }
 
+const McpBlock = struct {
+    type: []const u8,
+    text: ?[]const u8 = null,
+    data: ?[]const u8 = null,
+    mimeType: ?[]const u8 = null,
+};
+
+fn contentResult(a: std.mem.Allocator, stated: std.json.Value) !?[]const McpBlock {
+    if (stated != .array or stated.array.items.len == 0) return null;
+    const blocks = try a.alloc(McpBlock, stated.array.items.len);
+    var encoded: usize = 0;
+    for (stated.array.items, blocks) |part, *block| {
+        if (part != .object or part.object.count() != 2) return null;
+        const kind = textOf(part, "type");
+        if (std.mem.eql(u8, kind, "text")) {
+            const text = part.object.get("text") orelse return null;
+            if (text != .string) return null;
+            block.* = .{ .type = "text", .text = text.string };
+            continue;
+        }
+        if (!std.mem.eql(u8, kind, "image")) return null;
+        const image = resultImage(part.object.get("image") orelse return null) orelse return null;
+        var refusal = contract.Refusal{};
+        admitImage(a, image, &encoded, &refusal) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            block.* = .{ .type = "text", .text = try std.fmt.allocPrint(a, "[image left out: {s}]", .{refusal.message}) };
+            continue;
+        };
+        block.* = .{ .type = "image", .data = image.data, .mimeType = image.media_type };
+    }
+    return blocks;
+}
+
+fn resultImage(source: std.json.Value) ?oxap_types.ImagePart {
+    if (source != .object) return null;
+    const url = textOf(source, "url");
+    if (url.len > 0) return if (source.object.count() == 1) .{ .url = url } else null;
+    const data = textOf(source, "data");
+    const media_type = textOf(source, "media_type");
+    if (source.object.count() != 2 or data.len == 0 or media_type.len == 0) return null;
+    return .{ .data = data, .media_type = media_type };
+}
+
 fn toolResult(a: std.mem.Allocator, arm: session.CallArm, stated: std.json.Value) ![]const u8 {
+    if (arm == .result) if (try contentResult(a, stated)) |content| {
+        return std.json.Stringify.valueAlloc(a, .{ .content = content, .isError = false }, .{ .emit_null_optional_fields = false });
+    };
     const text = switch (stated) {
         .string => |written| written,
         .object => |failure| if (arm == .failure) textOf(.{ .object = failure }, "message") else try std.json.Stringify.valueAlloc(a, stated, .{}),
@@ -1161,25 +1211,50 @@ fn lift(err: anyerror) contract.Failure {
     return error.BackendFailed;
 }
 
-fn submissionText(arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest) contract.Failure![]const u8 {
+fn submissionContent(arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, refusal: *contract.Refusal) contract.Failure![]const u8 {
     if (request.session_id.len == 0 or request.messages.len != 1 or request.delivery != .auto) return error.InvalidSubmission;
     const message = request.messages[0];
     if (message.role != .user) return error.InvalidSubmission;
-    switch (message.content) {
-        .text => |text| return text,
-        .parts => |parts| {
-            var joined = std.ArrayList(u8).empty;
-            for (parts, 0..) |part, index| {
-                const text = switch (part) {
-                    .text => |value| value,
-                    else => return error.InvalidSubmission,
-                };
-                if (index > 0) try joined.append(arena, '\n');
-                try joined.appendSlice(arena, text);
-            }
-            return joined.items;
-        },
+    const parts = switch (message.content) {
+        .text => |text| return backend.goJSONString(arena, text),
+        .parts => |parts| parts,
+    };
+    const pictured = for (parts) |part| {
+        if (part == .image) break true;
+    } else false;
+    var content = std.ArrayList(u8).empty;
+    var encoded: usize = 0;
+    if (pictured) try content.append(arena, '[');
+    for (parts, 0..) |part, index| {
+        if (index > 0) try content.append(arena, if (pictured) ',' else '\n');
+        try content.appendSlice(arena, switch (part) {
+            .text => |text| if (pictured) try backend.textBlock(arena, text) else text,
+            .image => |image| blk: {
+                try admitImage(arena, image, &encoded, refusal);
+                break :blk try backend.imageBlock(arena, image.media_type.?, image.data.?);
+            },
+            else => return error.InvalidSubmission,
+        });
     }
+    if (!pictured) return backend.goJSONString(arena, content.items);
+    try content.append(arena, ']');
+    return content.items;
+}
+
+fn admitImage(arena: std.mem.Allocator, image: oxap_types.ImagePart, total: *usize, refusal: *contract.Refusal) contract.Failure!void {
+    const data = image.data orelse "";
+    const media_type = image.media_type orelse "";
+    if (image.url != null or data.len == 0) return refusal.fail(error.InvalidSubmission, "image input requires inline base64 data");
+    for ([_][]const u8{ "image/png", "image/jpeg", "image/gif", "image/webp" }) |allowed| {
+        if (std.mem.eql(u8, media_type, allowed)) break;
+    } else return refusal.fail(error.InvalidSubmission, "inline images require PNG, JPEG, GIF or WebP media_type");
+    if (data.len > max_encoded_image) return refusal.fail(error.InvalidSubmission, "an inline image exceeds 5 MiB of base64");
+    if (data.len > max_encoded_images - total.*) return refusal.fail(error.InvalidSubmission, "inline images exceed 6 MiB of base64 per submission");
+    const invalid = "image input requires valid standard base64";
+    const decoder = std.base64.standard.Decoder;
+    const size = decoder.calcSizeForSlice(data) catch return refusal.fail(error.InvalidSubmission, invalid);
+    decoder.decode(try arena.alloc(u8, size), data) catch return refusal.fail(error.InvalidSubmission, invalid);
+    total.* += data.len;
 }
 
 const testing = std.testing;
@@ -2189,6 +2264,60 @@ test "provided tools name their server at initialize, are pre-allowed, and the s
     try testing.expect(std.mem.indexOf(u8, written, "{\"response\":{\"request_id\":\"m6\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{}}},\"subtype\":\"success\"},\"type\":\"control_response\"}") != null);
     const argv = try probe.fake.tmp.dir.readFileAlloc(testing.io, "argv.log", probe.arena.allocator(), .limited(65536));
     try testing.expect(std.mem.indexOf(u8, argv, "--allowedTools mcp__oxap__echo") != null);
+}
+
+test "a provided tool's content parts reach the model as blocks, and a picture the CLI cannot take as a note" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const cases = [_]struct { result: []const u8, want: []const u8 }{
+        .{ .result = "[{\"type\":\"text\",\"text\":\"a chart\"},{\"type\":\"image\",\"image\":{\"data\":\"aGk=\",\"media_type\":\"image/png\"}}]", .want = "[{\"type\":\"text\",\"text\":\"a chart\"},{\"type\":\"image\",\"data\":\"aGk=\",\"mimeType\":\"image/png\"}]" },
+        .{ .result = "[{\"type\":\"image\",\"image\":{\"url\":\"https://example.invalid/a.png\"}}]", .want = "[{\"type\":\"text\",\"text\":\"[image left out: image input requires inline base64 data]\"}]" },
+        .{ .result = "[{\"type\":\"image\",\"image\":{\"data\":\"aGk=\",\"media_type\":\"image/png\",\"alt\":1}}]", .want = "[{\"type\":\"text\",\"text\":\"[{\\\"type\\\":\\\"image\\\"," },
+        .{ .result = "[{\"type\":\"image\",\"image\":{\"data\":\"aGk=\",\"media_type\":\"image/png\",\"url\":\"\"}}]", .want = "[{\"type\":\"text\",\"text\":\"[{\\\"type\\\":\\\"image\\\"," },
+        .{ .result = "[1,2]", .want = "[{\"type\":\"text\",\"text\":\"[1,2]\"}]" },
+    };
+    for (cases) |case| {
+        const stated = try std.json.parseFromSliceLeaky(std.json.Value, arena, case.result, .{});
+        const got = try toolResult(arena, .result, stated);
+        try testing.expect(std.mem.startsWith(u8, got, try std.mem.concat(arena, u8, &.{ "{\"content\":", case.want })));
+    }
+}
+
+fn contentOf(arena: std.mem.Allocator, parts: []const oxap_types.ContentPart, refusal: *contract.Refusal) contract.Failure![]const u8 {
+    const messages = try arena.dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .parts = try arena.dupe(oxap_types.ContentPart, parts) } }});
+    return submissionContent(arena, &.{ .session_id = "s1", .messages = messages, .delivery = .auto }, refusal);
+}
+
+test "a submission with a picture becomes content blocks in order, and one without stays a string" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var refusal = contract.Refusal{};
+    try testing.expectEqual(oxap_types.SupportLevel.native, descriptor.level(image_feature));
+    const plain = try contentOf(arena, &.{ .{ .text = "a" }, .{ .text = "b" } }, &refusal);
+    try testing.expectEqualStrings("\"a\\nb\"", plain);
+    const pictured = try contentOf(arena, &.{ .{ .text = "what \"is\" this" }, .{ .image = .{ .data = "aGk=", .media_type = "image/png" } }, .{ .text = "?" } }, &refusal);
+    try testing.expectEqualStrings("[{\"text\":\"what \\\"is\\\" this\",\"type\":\"text\"},{\"source\":{\"data\":\"aGk=\",\"media_type\":\"image/png\",\"type\":\"base64\"},\"type\":\"image\"},{\"text\":\"?\",\"type\":\"text\"}]", pictured);
+}
+
+test "a submission refuses a picture that is linked, of another type, not base64 or over the limits" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const large = repeat("A", 4 << 20);
+    const cases = [_]struct { parts: []const oxap_types.ContentPart, says: []const u8 }{
+        .{ .parts = &.{.{ .image = .{ .url = "https://example.invalid/a.png", .media_type = "image/png" } }}, .says = "inline base64" },
+        .{ .parts = &.{.{ .image = .{ .data = "aGk=", .media_type = "image/tiff" } }}, .says = "media_type" },
+        .{ .parts = &.{.{ .image = .{ .data = "a*k=", .media_type = "image/png" } }}, .says = "valid standard base64" },
+        .{ .parts = &.{.{ .image = .{ .data = large ++ large, .media_type = "image/png" } }}, .says = "5 MiB" },
+        .{ .parts = &.{ .{ .image = .{ .data = large, .media_type = "image/png" } }, .{ .image = .{ .data = large, .media_type = "image/png" } } }, .says = "6 MiB" },
+    };
+    for (cases) |case| {
+        var refusal = contract.Refusal{};
+        try testing.expectError(error.InvalidSubmission, contentOf(arena, case.parts, &refusal));
+        try testing.expect(std.mem.indexOf(u8, refusal.message, case.says) != null);
+    }
 }
 
 test "providing tools is advertised with the limits an open enforces" {

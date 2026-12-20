@@ -624,10 +624,22 @@ type PermissionDeny struct {
 	Interrupt bool   `json:"interrupt,omitempty"`
 }
 
-func NewUserTurn(uuid, text string, composed bool) (json.RawMessage, error) {
+type TurnBlock struct {
+	Source *ImageSource `json:"source,omitempty"`
+	Text   *string      `json:"text,omitempty"`
+	Type   string       `json:"type"`
+}
+
+type ImageSource struct {
+	Data      string `json:"data"`
+	MediaType string `json:"media_type"`
+	Type      string `json:"type"`
+}
+
+func NewUserTurn(uuid string, content any, composed bool) (json.RawMessage, error) {
 	frame := map[string]any{
 		"type":               TypeUser,
-		"message":            map[string]any{"role": "user", "content": text},
+		"message":            map[string]any{"role": "user", "content": content},
 		"parent_tool_use_id": nil,
 		"session_id":         "default",
 		"uuid":               uuid,

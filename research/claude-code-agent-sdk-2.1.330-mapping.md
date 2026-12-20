@@ -145,7 +145,16 @@ early native result or run terminal cancels an unresolved call. The native
 hook and permission gate check tool choice against the provided name. Public
 session open accepts provided tools in all three trees and advertises
 `action.tools.provide` as native at capability revision
-`claude-code-2.1.330-oxap-v2`. The opener may acknowledge and then settle a call, or settle it in one
+`claude-code-2.1.330-oxap-v3`. The opener may acknowledge and then settle a call, or settle it in one
 step. The SDK MCP request and the opener's result can arrive in either order.
 A run or native tool result that cancels a pending call releases any held
 MCP request with an error. A late resolution returns the settlement ID.
+
+`content.image` is native. A submission with an image part is written as the
+user turn's content blocks, in order, with each image as a base64 source; one
+without stays a string. The adapter takes PNG, JPEG, GIF and WebP given inline,
+up to 5 MiB of base64 for one image and 6 MiB for a submission, and refuses the
+rest. A provided tool's result that is a content-part list
+([Decision 0060](../decisions/0060-a-tool-result-may-carry-content-parts.md))
+is answered as MCP content blocks. An image outside those limits is replaced by
+a note to the model naming the limit, because the call is already settled.
