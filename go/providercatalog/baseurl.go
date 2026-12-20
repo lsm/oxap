@@ -171,3 +171,20 @@ func ResolveBaseURL(catalog Catalog, env []EnvironmentValue, id, wire, region st
 	}
 	return BaseURL(catalog, id, wire, "")
 }
+
+func (row Provider) UsageAllowed(env []EnvironmentValue) bool {
+	if row.Usage == nil || !rowServesOrigin(row, row.Usage.URL) {
+		return false
+	}
+	want, _ := originOf(row.Usage.URL)
+	if !strings.HasPrefix(want, "https://") {
+		return false
+	}
+	for _, name := range append([]string{GlobalBaseURLEnv}, row.BaseURLEnv...) {
+		if base := firstEnvValue(env, name); base != "" {
+			got, ok := originOf(base)
+			return ok && got == want
+		}
+	}
+	return true
+}

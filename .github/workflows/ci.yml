@@ -69,6 +69,9 @@ jobs:
           env -i PATH="$PATH" HOME="$probe_home" NODE_ENV=test \
             GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" \
             go run go/internal/inferenceserve/testdata/sse-smoke.go
+          env -i PATH="$PATH" HOME="$probe_home" NODE_ENV=test \
+            GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" \
+            go run go/internal/inferenceserve/testdata/usage/main.go
       - name: Check executable core
         run: go run ./go/cmd/goxap check
       - name: Record adapter evidence
