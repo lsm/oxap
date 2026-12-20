@@ -530,6 +530,17 @@ test "tightestMeter picks the fullest unexpired limit" {
     try std.testing.expect(tightestMeter(expired, compat.time.isoMillis(day ++ "12:00:00Z").?) == null);
 }
 
+test "tightestMeter shows the inference window when the tool quota is spent" {
+    const meters = [_]provider_usage.Meter{
+        .{ .id = "mcp_monthly", .unit = .requests, .used = "1000", .limit = "1000", .used_percent = 100, .status = .exhausted, .resets_at = "2026-12-31T00:00:00Z" },
+        .{ .id = "five_hour", .used_percent = 4, .status = .ok, .resets_at = "2026-12-19T15:00:00Z" },
+    };
+    const reading: provider_usage.Reading = .{ .provider_id = "zai-coding-plan", .usage_status = .ok, .meters = &meters };
+    const quota = tightestMeter(reading, compat.time.isoMillis("2026-12-19T12:00:00Z").?).?;
+    try std.testing.expectEqualStrings("five_hour 4% used", quota.text());
+    try std.testing.expect(tightestMeter(.{ .provider_id = "zai-coding-plan", .usage_status = .ok, .meters = meters[0..1] }, compat.time.isoMillis("2026-12-19T12:00:00Z").?) == null);
+}
+
 test "the status quota shows a stale meter's age and clears at its reset" {
     var app = App.initWithoutRuntime(std.testing.allocator);
     defer app.deinit();
