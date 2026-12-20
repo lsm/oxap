@@ -105,6 +105,27 @@ fn a_provider_whose_key_is_only_stored_is_described_with_its_listed_models() {
 }
 
 #[test]
+fn an_override_file_that_cannot_be_read_is_told_apart_from_a_missing_one() {
+    let home = tempfile::tempdir().unwrap();
+    let unreadable = || {
+        let home = EnvironmentValue::new("HOME", home.path().to_str().unwrap());
+        stored_runner(vec![home], AuthStore::default()).overrides_unreadable
+    };
+    let state = home.path().join(".oxap");
+    let file = state.join("providers.json");
+    assert!(!unreadable());
+    std::fs::create_dir(&state).unwrap();
+    assert!(!unreadable());
+    std::fs::write(&file, "{\"overrides\": []}").unwrap();
+    assert!(!unreadable());
+    std::fs::write(&file, "{").unwrap();
+    assert!(unreadable());
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    assert!(unreadable());
+}
+
+#[test]
 fn a_create_for_a_provider_awaiting_its_models_names_whether_a_key_is_stored() {
     let environment = || {
         vec![EnvironmentValue::new(

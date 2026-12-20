@@ -39,6 +39,7 @@ pub fn main(init: std.process.Init) !void {
         .{ .id = "zai-coding-plan", .body = @embedFile("zai-usage.json"), .authorization = "recorded" },
         .{ .id = "zai-coding-plan", .body = "{\"data\":{\"limits\":[{\"type\":\"TOKENS_LIMIT\",\"percentage\":7}]}}", .authorization = "bare" },
         .{ .id = "openrouter", .body = "{\"data\":{\"limit\":null,\"limit_remaining\":null,\"limit_reset\":null,\"usage\":2.5e-7}}", .authorization = "Bearer unlimited" },
+        .{ .id = "minimax-coding-plan", .body = "{\"base_resp\":{\"status_code\":0,\"status_msg\":\"success\"}}", .authorization = "Bearer planless" },
     };
     for (cases, 0..) |case, index| {
         current = case;
@@ -71,10 +72,11 @@ pub fn main(init: std.process.Init) !void {
                 if (meters.len != 1) return error.BadReading;
                 try expectMeter(meters[0], "five_hour", 7, null, null, null, "ok", null);
             },
-            else => {
+            5 => {
                 if (meters.len != 1) return error.BadReading;
                 try expectMeter(meters[0], "key", null, "0.00000025", null, null, "unlimited", null);
             },
+            else => if (meters.len != 0 or !std.mem.eql(u8, reading.summary(), "no plan")) return error.BadReading,
         }
         const request_id = try std.fmt.allocPrint(arena, "query-{d}", .{index});
         if (index != 0) try trace.appendSlice(arena, ",");

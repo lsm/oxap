@@ -92,10 +92,12 @@ func main() {
 	check("openrouter", `{"data":{"limit":10,"limit_remaining":0,"limit_reset":"daily","usage":99,"usage_daily":10.00}}`, "ok", 7, protocol.Meter{ID: "key", Kind: "spend", Unit: "usd", Used: "10.00", Limit: "10", Remaining: "0", Status: "exhausted"})
 	check("deepseek", `{"is_available":true,"balance_infos":[{"currency":"USD","total_balance":"1"},{"currency":"USD","total_balance":"2"}]}`, "error", 8)
 	check("zai-coding-plan", `{"data":{"limits":[{"type":"TOKENS_LIMIT","percentage":7},{"type":"CREDIT_LIMIT","percentage":9}]}}`, "error", 9)
+	key = "planless"
+	check("minimax-coding-plan", `{"base_resp":{"status_code":0,"status_msg":"success"}}`, "ok", 10)
 	key = "recorded"
 	now = 59999
-	check("minimax-coding-plan", "{}", "ok", 9, mini...)
+	check("minimax-coding-plan", "{}", "ok", 10, mini...)
 	now = 60000
-	check("minimax-coding-plan", `{"model_remains":[],"base_resp":{"status_code":1016}}`, "error", 10, mini...)
+	check("minimax-coding-plan", `{"model_remains":[],"base_resp":{"status_code":1016}}`, "error", 11, mini...)
 	fmt.Printf("PASS: %d readings, %d requests, 2 stale windows\n", reads, p.calls)
 }
