@@ -112,6 +112,7 @@ func TestRunToTerminalReportsTheRunOnACancelledCall(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 		cancel()
 	}()
+	<-ctx.Done()
 	outcome, err := adapter.RunToTerminal(ctx, session, plainSubmit, adapter.RunOptions{StallWindow: time.Second})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want the cancelled context", err)
