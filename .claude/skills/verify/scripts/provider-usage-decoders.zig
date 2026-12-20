@@ -95,6 +95,11 @@ pub fn main(init: std.process.Init) !void {
     const refused = try cache(&server).query(init.gpa, arena, catalog.provider("minimax-coding-plan").?, "recorded", 60000, replay);
     try refused.print(arena, stdout);
     if (calls != cases.len + 1 or refused.usage_status != .@"error" or refused.meters.len != 2 or !refused.meters[0].stale or refused.meters[0].used_percent.? != 8) return error.LostReading;
+    current = cases[0];
+    current.body = try std.mem.replaceOwned(u8, arena, current.body, "\"8%\"", "\"-1%\"");
+    const negative = try cache(&server).query(init.gpa, arena, catalog.provider(current.id).?, "recorded", 120000, replay);
+    try negative.print(arena, stdout);
+    if (calls != cases.len + 2 or negative.usage_status != .@"error" or negative.meters.len != 2 or !negative.meters[0].stale or negative.meters[0].used_percent != 8) return error.BadNegativeReading;
     try trace.appendSlice(arena, "]\n");
     if (args.len == 2) try compat.fs.writeFile(compat.fs.getCwd(), args[1], trace.items);
     try compat.stdio.writeLine(stdout, try std.fmt.allocPrint(arena, "{d} responses decoded, 1 refusal kept stale meters", .{cases.len}));
