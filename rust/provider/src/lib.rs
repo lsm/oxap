@@ -28,6 +28,7 @@ mod retry;
 mod sse;
 mod stream;
 mod types;
+mod usage;
 mod zai;
 
 pub use anthropic::{
@@ -96,6 +97,11 @@ pub use types::{
     ArtifactReference, AssistantContent, CompatOptions, ContentPart, Context, Cost, ImagePart,
     Message, Model, Role, StopReason, StreamOptions, TextPart, ThinkingFormat, ThinkingPart, Tool,
     ToolCall, ToolChoice, ToolResult, Usage, UserContent,
+};
+pub use usage::{
+    decode_opencode_go, fetch_usage, usage_digest, Meter, MeterStatus, Reading, UsageAnswer,
+    UsageCache, UsageClock, UsageStatus, MAX_USAGE_BYTES, USAGE_FETCH_TIMEOUT,
+    USAGE_REFRESH_MILLIS,
 };
 pub use zai::{
     evidence_request_body, inspect_evidence_sse, validate_preset, zai_china_coding_plan,
