@@ -35,6 +35,20 @@ type usageSnapshot struct {
 	meters []protocol.Meter
 }
 
+func (r *Runner) UsageFor(ctx context.Context, req protocol.ProviderUsageRequest) (protocol.ProviderUsage, string) {
+	if req.CredentialRef == "" {
+		return r.Usage(ctx, req.ProviderID), ""
+	}
+	now := r.now()
+	secret, code := r.grantedKey(req.ProviderID, req.CredentialRef, now)
+	if code != "" {
+		return protocol.ProviderUsage{}, CodeCredentialMissing
+	}
+	key := usageKey{req.ProviderID, sha256.Sum256([]byte(secret))}
+	out := protocol.ProviderUsage{ProviderID: req.ProviderID, UsageStatus: "unavailable", Meters: []protocol.Meter{}}
+	return r.usage.rates.merge(out, key, now), ""
+}
+
 func (r *Runner) Usage(ctx context.Context, id string) protocol.ProviderUsage {
 	out := protocol.ProviderUsage{ProviderID: id, UsageStatus: "unsupported", Meters: []protocol.Meter{}}
 	row, _ := catalogRow(r.Catalog, id)
