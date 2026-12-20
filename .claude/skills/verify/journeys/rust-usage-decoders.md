@@ -12,13 +12,14 @@ Run from the repository root:
 (cd rust && cargo run -p nocomment -- --check)
 ```
 
-Expect seven passing tests and no other output from the checks. They show:
+Expect eight passing tests and no other output from the checks. They show:
 
 - Each recording is requested from its catalogued URL with a bearer token,
   except Z.AI, which gets the bare key. `ProviderValidator` accepts every reading.
 - MiniMax reads 8% and 19%. Its in-band refusal a minute later is an `error`
   that keeps both windows stale with their first observation time. A window
   without a limit is `unlimited`. A percent below 0 or over 100 is refused.
+  An account without a plan reads `ok` with no windows.
 - OpenRouter reads 25.5 of 100 USD with 74.5 left. `used` follows the key's
   reset period, and is absent for an unknown period or when the cap counts
   bring-your-own-key spend.
