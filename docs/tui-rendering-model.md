@@ -423,7 +423,8 @@ code paths; add a transcript row instead.
   turn and every 30 seconds, off the UI thread; a vendor endpoint is still called at
   most once a minute. A stale reading carries its age, a meter disappears at its reset,
   and the segment is absent when no meter is left or the session runs on another
-  endpoint.
+  endpoint. Tool-only quotas such as Z.AI's `mcp_monthly` are skipped, because inference
+  still works when one is spent; `oxap usage` lists them.
 - Tool rows take their status (`running`, `✓`, `✗ failed`, `■ interrupted`) from the
   linked `ToolEntry`, never from words in the row text; the status word written into
   the row is parsed only for rows without a live link (a resumed session's transcript),

@@ -432,7 +432,7 @@ pub fn tightestMeter(reading: provider_usage.Reading, now_ms: i64) ?Quota {
     var best: ?Quota = null;
     var best_rank: f64 = -1;
     for (reading.meters) |meter| {
-        if (meter.status == .unlimited) continue;
+        if (meter.status == .unlimited or std.mem.eql(u8, meter.id, "mcp_monthly")) continue;
         const observed = compat.time.isoMillis(meter.observed_at);
         const expires = if (meter.resets_at) |reset| compat.time.isoMillis(reset) orelse continue else if (std.mem.eql(u8, meter.source, "headers")) (observed orelse continue) + 60_000 else std.math.maxInt(i64);
         if (now_ms >= expires) continue;

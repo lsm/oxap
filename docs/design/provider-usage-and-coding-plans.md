@@ -97,7 +97,9 @@ design ships; the current Codex app-server README documents the read.
   stale, and exits non-zero on `error`. An expired header meter is not
   printed.
 - TUI: the status line shows the tightest unexpired meter of the active
-  provider, with its age when stale, and nothing when none is left.
+  provider, with its age when stale, and nothing when none is left. It skips
+  tool-only quotas such as Z.AI's `mcp_monthly`, because inference still works
+  when one is spent. `oxap usage` lists them.
 
 Admin-only reports (Anthropic's Usage and Cost API, OpenAI's organization
 usage) are out of scope: they need a separate admin credential, and this
