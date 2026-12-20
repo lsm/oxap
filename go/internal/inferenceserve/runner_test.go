@@ -392,3 +392,15 @@ func TestAVendorThePolicyBlocksFromAnonymousUseStillNeedsAKey(t *testing.T) {
 		t.Fatalf("code = %v, want credential_missing: provider.AllowsAnonymous blocks deepseek", code)
 	}
 }
+
+func TestExpiredGrantRefusesInferenceBeforeAcceptance(t *testing.T) {
+	r := servingDeepSeek()
+	r.Now = func() int64 { return 100 }
+	r.Grant = func(string) (Grant, bool) {
+		return Grant{ProviderID: "deepseek", ExpiresAtMillis: 100}, true
+	}
+	out := runnerOutcomeWith(t, r, `{"model_ref":"deepseek/openai-chat-completions@deepseek-v4-pro","credential_ref":"expired","messages":[]}`)
+	if len(out) != 1 || refusalCode(t, out[0]) != "credential_expired" {
+		t.Fatal("expected one credential_expired refusal")
+	}
+}

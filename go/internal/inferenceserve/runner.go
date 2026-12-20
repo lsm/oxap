@@ -65,7 +65,14 @@ type ModelRef struct {
 	ModelID    string
 }
 
+type Grant struct {
+	ProviderID      string
+	Key             string
+	ExpiresAtMillis int64
+}
+
 type Runner struct {
+	Grant       func(ref string) (Grant, bool)
 	usage       usageCache
 	Catalog     providercatalog.Catalog
 	Environment []providercatalog.EnvironmentValue
@@ -128,9 +135,14 @@ func (r *Runner) Create(ctx context.Context, requestID string, request CreateReq
 		refuse(CodeInvalidRequest, "model_ref names a wire this provider does not speak")
 		return
 	}
-	if request.CredentialRef != "" && !r.anonymous(ref.ProviderID) {
-		refuse(CodeCredentialMissing, "credential_ref names no credential this implementation holds")
-		return
+	var key string
+	if request.CredentialRef != "" {
+		var code string
+		key, code = r.grantedKey(ref.ProviderID, request.CredentialRef, r.now())
+		if code != "" {
+			refuse(code, "credential_ref names no live credential for this provider")
+			return
+		}
 	}
 	choice, ok := toolChoiceOf(request.ToolChoice)
 	if !ok {
@@ -167,12 +179,15 @@ func (r *Runner) Create(ctx context.Context, requestID string, request CreateReq
 		}
 		return
 	}
-	credential, held := providercatalog.LookupCredential(r.Catalog, r.Environment, r.stored(ref.ProviderID), ref.ProviderID)
-	if !held && !provider.AllowsAnonymous(model) {
-		if envelope, err := state.Failed(CodeCredentialMissing, "this provider needs a credential and none resolved"); err == nil {
-			emit(envelope)
+	if request.CredentialRef == "" {
+		credential, held := providercatalog.LookupCredential(r.Catalog, r.Environment, r.stored(ref.ProviderID), ref.ProviderID)
+		if !held && !provider.AllowsAnonymous(model) {
+			if envelope, err := state.Failed(CodeCredentialMissing, "this provider needs a credential and none resolved"); err == nil {
+				emit(envelope)
+			}
+			return
 		}
-		return
+		key = credential.Key
 	}
 	options := provider.StreamOptions{}
 	anthropic := provider.AnthropicOptions{}
@@ -195,7 +210,7 @@ func (r *Runner) Create(ctx context.Context, requestID string, request CreateReq
 		}
 		return
 	}
-	r.stream(ctx, state, model, conversation, options, anthropic, credential.Key, headers, emit)
+	r.stream(ctx, state, model, conversation, options, anthropic, key, headers, emit)
 }
 
 func present(raw json.RawMessage) bool {
@@ -234,13 +249,21 @@ func (r *Runner) stored(providerID string) *providercatalog.StoredCredential {
 	return r.Stored(providerID)
 }
 
-func (r *Runner) anonymous(providerID string) bool {
-	for _, listed := range r.Models {
-		if listed.Model.Provider == providerID && provider.AllowsAnonymous(listed.Model) {
-			return true
-		}
+func (r *Runner) grantedKey(id, ref string, now int64) (string, string) {
+	if r.Grant == nil {
+		return "", CodeCredentialMissing
 	}
-	return false
+	grant, ok := r.Grant(ref)
+	if !ok || grant.ProviderID != id {
+		return "", CodeCredentialMissing
+	}
+	if grant.ExpiresAtMillis != 0 && now >= grant.ExpiresAtMillis {
+		return "", "credential_expired"
+	}
+	if grant.Key == "" {
+		return "", CodeCredentialMissing
+	}
+	return grant.Key, ""
 }
 
 func unforwarded(request CreateRequest) string {

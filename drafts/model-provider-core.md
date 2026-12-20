@@ -353,6 +353,9 @@ header observations. A missing, expired or mismatched grant yields
 `credential_missing`. A grant with no current observations yields
 `unavailable`. This read never sends the grant to a usage endpoint.
 Omitting the reference keeps the configured credential selection.
+The Go runner takes a host-supplied grant lookup for inference and
+`UsageFor`. The host owns the grants and their disposal. Without a lookup
+the runner treats references as missing.
 
 The built-in Provider rejects an unknown provider id with `model_not_found`.
 A catalog or configured provider without a usage source returns `unsupported`.
