@@ -48,6 +48,7 @@ pub struct Runner {
     pub grants: Arc<Grants>,
     pub usage: Arc<Mutex<UsageCache>>,
     pub rates: Arc<RateLimits>,
+    pub configured_providers: Vec<String>,
     pub overrides_unreadable: bool,
     pub new_id: Option<Box<dyn Fn() -> String + Send + Sync>>,
     pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
@@ -327,6 +328,29 @@ impl Runner {
         });
         self.catalog
             .lookup_credential(&self.environment, stored.as_ref(), provider_id)
+    }
+
+    pub fn usage_providers(&self) -> Vec<&str> {
+        let mut ids = Vec::new();
+        for id in self
+            .models
+            .iter()
+            .filter(|listed| listed.model.wire().is_some())
+            .map(|listed| listed.model.provider.as_str())
+            .chain(
+                self.catalog
+                    .providers
+                    .iter()
+                    .filter(|row| self.credential(&row.id).is_some())
+                    .map(|row| row.id.as_str()),
+            )
+            .chain(self.configured_providers.iter().map(String::as_str))
+        {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        ids
     }
 
     pub fn usage(

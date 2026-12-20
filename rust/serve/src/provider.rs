@@ -22,8 +22,8 @@ use oxap_inference_serve::{
 use oxap_inference_serve::{CODE_CREDENTIAL_REJECTED, CODE_MODEL_NOT_FOUND};
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
 use oxap_provider::{
-    refresh_models_dev_cache, Discoverer, Discovery, DiscoveryMode, ListedModel, ListingCache,
-    Model,
+    fetch_usage, refresh_models_dev_cache, Discoverer, Discovery, DiscoveryMode, ListedModel,
+    ListingCache, Model, UsageClock,
 };
 use oxap_provider_catalog::{api_key_from_names, Catalog, EnvironmentValue, StoredCredential};
 use oxap_validation::ProviderValidator;
@@ -464,6 +464,12 @@ fn runner(
     let config = oxap_provider::custom::load_strict(&catalog, &environment);
     let overrides_unreadable = config.is_none();
     let config = config.unwrap_or_default();
+    let configured_providers = config
+        .providers
+        .iter()
+        .map(|custom| custom.row.id.clone())
+        .chain(config.overrides.iter().map(|held| held.id.clone()))
+        .collect();
     let overrides: Vec<_> = config
         .overrides
         .iter()
@@ -525,6 +531,7 @@ fn runner(
         codex_credential: credentials.codex,
         codex_version: credentials.codex_version,
         codex_account_id,
+        configured_providers,
         overrides_unreadable,
         ..Runner::default()
     }
@@ -663,6 +670,7 @@ impl ProviderStdio {
             live: Mutex::new(0),
             settled: Condvar::new(),
         });
+        let usage = std::cell::OnceCell::new();
         let held: Arc<Held> = Arc::default();
         #[cfg(oxap_grant_channel)]
         let nonces: Arc<Nonces> = Arc::default();
@@ -710,8 +718,27 @@ impl ProviderStdio {
                         "this endpoint cannot open a credential channel",
                     ));
                 };
+                let dispatch = |id: &str, request| match request {
+                    Request::Grant(payload) => on_grant(id, payload),
+                    Request::Usage(query) => {
+                        let usage = usage
+                            .get_or_init(|| usage_worker(served.clone(), Arc::downgrade(&sink)));
+                        sink.live(1);
+                        if usage.try_send((id.to_owned(), query)).is_err() {
+                            sink.live(-1);
+                            out(&runner
+                                .ids
+                                .error(
+                                    Some(id),
+                                    "resource_exhausted",
+                                    "too many pending usage requests",
+                                )
+                                .to_json());
+                        }
+                    }
+                };
                 let accepted =
-                    match answer(&runner, &validator, &held, on_grant, specimens, &line, &out) {
+                    match answer(&runner, &validator, &held, dispatch, specimens, &line, &out) {
                         Ok(accepted) => accepted,
                         Err(err) => break Stop::Input(Err(err)),
                     };
@@ -831,11 +858,83 @@ struct Inbound {
     payload: Option<Box<RawValue>>,
 }
 
+const USAGE: &str = "provider.usage.request";
+
+enum Request {
+    Grant(Value),
+    Usage(UsageQuery),
+}
+
+#[derive(Deserialize)]
+struct UsageQuery {
+    provider_id: Option<String>,
+    credential_ref: Option<String>,
+}
+
+fn usage_worker(
+    served: Arc<Served>,
+    sink: std::sync::Weak<Sink>,
+) -> mpsc::SyncSender<(String, UsageQuery)> {
+    let (sender, requests) = mpsc::sync_channel::<(String, UsageQuery)>(15);
+    std::thread::spawn(move || {
+        for (id, query) in requests {
+            let Some(sink) = sink.upgrade() else { break };
+            let runner = served.runner();
+            let response = usage_reply(&runner, &id, query);
+            sink.line(&response.to_json());
+            sink.live(-1);
+        }
+    });
+    sender
+}
+
+fn usage_reply(runner: &Runner, id: &str, query: UsageQuery) -> oxap_inference_serve::Envelope {
+    let readings = if let Some(reference) = query.credential_ref {
+        match runner.granted_usage(query.provider_id.as_deref().unwrap_or_default(), &reference) {
+            Ok(reading) => vec![reading],
+            Err(error) => return runner.ids.error(Some(id), error.code, &error.message),
+        }
+    } else {
+        let ids = match query.provider_id.as_deref() {
+            Some(provider)
+                if runner.catalog.provider(provider).is_some()
+                    || runner.usage_providers().contains(&provider) =>
+            {
+                vec![provider]
+            }
+            Some(_) => {
+                return runner.ids.error(
+                    Some(id),
+                    oxap_inference_serve::CODE_MODEL_NOT_FOUND,
+                    "no such provider",
+                )
+            }
+            None => runner.usage_providers(),
+        };
+        ids.into_iter()
+            .map(|provider| {
+                static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+                let now = UsageClock {
+                    monotonic_millis: START.elapsed().as_millis() as i64,
+                    unix_seconds: runner.clock()().max(0) as u64 / 1000,
+                };
+                runner.usage(provider, now, &mut fetch_usage)
+            })
+            .collect()
+    };
+    runner.ids.reply(
+        "provider.usage.response",
+        Some(id),
+        None,
+        &json!({"providers": readings}),
+    )
+}
+
 fn answer(
     runner: &Runner,
     validator: &ProviderValidator,
     held: &Held,
-    on_grant: impl FnOnce(&str, Value),
+    dispatch: impl FnOnce(&str, Request),
     specimens: bool,
     line: &[u8],
     out: &dyn Fn(&str),
@@ -897,7 +996,9 @@ fn answer(
         ))
     } else if inbound.version != VERSION {
         Some(("unsupported_version", "unsupported protocol version".into()))
-    } else if ![CREATE, CANCEL, SYNC, DESCRIBE, MODELS, GRANT].contains(&inbound.kind.as_str()) {
+    } else if ![CREATE, CANCEL, SYNC, DESCRIBE, MODELS, GRANT, USAGE]
+        .contains(&inbound.kind.as_str())
+    {
         Some((
             CODE_INVALID_REQUEST,
             "this envelope is not accepted by the implementation in its current state".into(),
@@ -953,9 +1054,24 @@ fn answer(
         );
         return Ok(None);
     }
+    if inbound.kind == USAGE {
+        let query = inbound
+            .payload
+            .and_then(|raw| serde_json::from_str(raw.get()).ok());
+        if let Some(query) = query {
+            dispatch(id, Request::Usage(query));
+        } else {
+            emit(
+                runner
+                    .ids
+                    .error(Some(id), CODE_INVALID_REQUEST, "invalid usage request"),
+            );
+        }
+        return Ok(None);
+    }
     if inbound.kind == GRANT {
         let payload = object.get("payload").cloned().unwrap_or_default();
-        on_grant(id, payload);
+        dispatch(id, Request::Grant(payload));
         return Ok(None);
     }
     if inbound.kind == DESCRIBE || inbound.kind == MODELS {

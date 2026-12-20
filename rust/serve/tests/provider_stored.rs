@@ -3,7 +3,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 use oxap_auth::{AuthStore, ProviderAuth};
-use oxap_inference_serve::{PROFILE, PROTOCOL, VERSION};
+use oxap_inference_serve::{Runner, PROFILE, PROTOCOL, VERSION};
 use oxap_provider_catalog::{Catalog, EnvironmentValue};
 use oxap_serve::provider::{stored_environment, stored_runner, ProviderStdio};
 use serde_json::{json, Value};
@@ -30,9 +30,13 @@ impl Write for Shared {
 }
 
 fn served(environment: Vec<EnvironmentValue>, store: AuthStore, input: &[String]) -> Vec<Value> {
+    replay(stored_runner(environment, store), input)
+}
+
+fn replay(runner: Runner, input: &[String]) -> Vec<Value> {
     let output = Shared::default();
     let input = std::io::Cursor::new(input.join("\n").into_bytes());
-    let runner = Arc::new(stored_runner(environment, store));
+    let runner = Arc::new(runner);
     ProviderStdio::default()
         .serve(runner, input, output.clone())
         .unwrap();
@@ -203,4 +207,87 @@ fn a_stored_kimi_region_picks_the_endpoint_unless_the_environment_names_a_key_or
         let described = format!("{environment:?} {stored:?}");
         assert_eq!(kimi_endpoint(&environment, stored), want, "{described}");
     }
+}
+
+#[test]
+fn usage_replays_a_plan_once_and_keeps_grant_headers_separate() {
+    const BODY: &str =
+        include_str!("../../../.claude/skills/verify/scripts/opencode-go-usage.json");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/usage", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        drop(listener);
+        let mut input = BufReader::new(&stream);
+        let mut line = String::new();
+        while input.read_line(&mut line).unwrap() > 2 {
+            line.clear();
+        }
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{BODY}",
+            BODY.len()
+        )
+        .unwrap();
+    });
+    let plan = "opencode-go";
+    let mut catalog = Catalog::embedded().clone();
+    catalog.providers.retain(|row| row.id == plan);
+    catalog.providers[0].usage.as_mut().unwrap().url = url;
+    let runner = Runner {
+        catalog,
+        stored: Some(Box::new(|_| {
+            Some(oxap_provider_catalog::StoredCredential {
+                api_key: Some("configured".into()),
+                oauth_access: None,
+            })
+        })),
+        now: Some(Arc::new(|| 1_000)),
+        ..Runner::default()
+    };
+    let reference = runner.grants.bind(plan, "granted".into(), 5_000);
+    runner.rates.observe(
+        plan,
+        "granted",
+        [("x-ratelimit-remaining-requests", "2")],
+        1_000,
+    );
+    let kind = "provider.usage.request";
+    let frames = replay(
+        runner,
+        &[
+            line(kind, "all", json!({})),
+            line(kind, "one", json!({"provider_id": plan})),
+            line(
+                kind,
+                "grant",
+                json!({"provider_id": plan, "credential_ref": reference}),
+            ),
+        ],
+    );
+    assert_eq!(frames.len(), 3);
+    let rows = |id: &str| {
+        let reply = frames
+            .iter()
+            .find(|frame| frame["in_reply_to"] == id)
+            .unwrap();
+        assert_eq!(reply["type"], "provider.usage.response");
+        let rows = reply["payload"]["providers"].as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["provider_id"], plan);
+        assert_eq!(rows[0]["usage_status"], "ok");
+        rows[0]["meters"].as_array().unwrap()
+    };
+    let meters = rows("all");
+    assert_eq!(meters, rows("one"));
+    assert_eq!(
+        meters
+            .iter()
+            .map(|m| m["used_percent"].as_f64().unwrap())
+            .collect::<Vec<_>>(),
+        [30.0, 100.0, 50.0]
+    );
+    let grant = rows("grant");
+    assert_eq!(grant.len(), 1);
+    assert_eq!(grant[0]["remaining"], "2");
 }
