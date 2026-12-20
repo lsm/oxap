@@ -1,0 +1,11 @@
+{
+  "code": 200,
+  "success": true,
+  "data": {
+    "limits": [
+      {"type": "TIME_LIMIT", "unit": 5, "number": 1, "usage": 1000, "currentValue": 1000, "remaining": 0, "percentage": 100, "nextResetTime": 1791000000000},
+      {"type": "CREDIT_LIMIT", "unit": 6, "number": 1, "usage": 100000, "currentValue": 25000, "remaining": 75000, "percentage": 25, "nextResetTime": 1790000000000},
+      {"type": "CREDIT_LIMIT", "unit": 3, "number": 5, "usage": 100000, "currentValue": 42000, "remaining": 58000, "percentage": 42, "nextResetTime": 1789000000000}
+    ]
+  }
+}

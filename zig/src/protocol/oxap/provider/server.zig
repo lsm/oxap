@@ -855,7 +855,7 @@ pub const Server = struct {
             error.UnknownProvider => return self.emitError(.model_not_found, "no such provider", request_id),
             error.OutOfMemory => return error.OutOfMemory,
         };
-        const json = try std.json.Stringify.valueAlloc(self.allocator, .{ .providers = providers }, .{});
+        const json = try std.json.Stringify.valueAlloc(self.allocator, .{ .providers = providers }, provider_usage.json_options);
         errdefer self.allocator.free(json);
         const id = try self.nextId();
         errdefer self.allocator.free(id);
