@@ -7,10 +7,9 @@ use std::{
 use futures_channel::oneshot;
 use oxap_adapter::validate_input_answer;
 use oxap_adapter::{
-    journal::Journal, refuse_unadvertised_controls, refuse_unadvertised_live_settings,
-    runtime::Runtime, BoxFuture, Error, EventStream, InteractionResolution, Recovery,
-    ResumeRequest, Session, SettingsUpdater, SubmitRequest, ToolCatalog, ToolLister,
-    UnsupportedControl, CONTROL_UNSATISFIABLE,
+    journal::Journal, refuse_unadvertised_live_settings, runtime::Runtime, BoxFuture, Error,
+    EventStream, InteractionResolution, Recovery, ResumeRequest, Session, SettingsUpdater,
+    SubmitRequest, ToolCatalog, ToolLister, UnsupportedControl, CONTROL_UNSATISFIABLE,
 };
 use oxap_adapter::{CallResolution, CallResolver};
 use oxap_protocol::{
@@ -37,6 +36,7 @@ use serde_json::value::{to_raw_value, RawValue};
 use crate::{
     adapter::{pin, reopen_refused, Adapter, ENDPOINT_ID},
     catalog::{self, Catalog},
+    content,
     native::{self, ControlRequest, Observation},
     rpc::{
         ClientError, Inbound, IncomingControl, ObservationMessage, Process, DEFAULT_QUEUE_CAPACITY,
@@ -1554,7 +1554,7 @@ impl OpenedSession {
     }
 
     async fn submit_turn(&self, request: MessageSubmitRequest) -> Admission {
-        let text = submit_text(&request)?;
+        let content = content::submission(&request)?;
         let choice = request.tool_choice_policy().map_err(|error| {
             Error::UnsupportedControl(Box::new(UnsupportedControl {
                 feature: FEATURE_TOOL_SELECTION.into(),
@@ -1572,7 +1572,7 @@ impl OpenedSession {
             let suffix = turn_id.strip_prefix("turn-").unwrap_or(&turn_id);
             let uuid = format!("turn-{}-{suffix}", self.turn_tag);
             native::validate_turn_uuid(&uuid).map_err(Error::harness)?;
-            let frame = native::new_user_turn(&uuid, &text, !self.expand_prompts)
+            let frame = native::new_user_turn(&uuid, &content, !self.expand_prompts)
                 .map_err(Error::harness)?;
             state.pending = Some(PendingTurn {
                 uuid: uuid.clone(),
@@ -1681,37 +1681,6 @@ impl OpenedSession {
         }
         receipt.await.map_err(|_| Error::SessionClosed)?
     }
-}
-
-fn submit_text(request: &MessageSubmitRequest) -> Result<String, Error> {
-    refuse_unadvertised_controls(request, &[FEATURE_TOOL_SELECTION])?;
-    let [message] = request.messages.as_slice() else {
-        return Err(Error::InvalidSubmission);
-    };
-    if request.session_id.as_str().is_empty()
-        || message.role != MessageRole::USER
-        || (!request.delivery.is_empty() && request.delivery != RequestedDeliveryMode::AUTO)
-    {
-        return Err(Error::InvalidSubmission);
-    }
-    if let Some(text) = message.content.text() {
-        return Ok(text);
-    }
-    if message.content.raw().is_some_and(|raw| raw.get() == "null") {
-        return Ok(String::new());
-    }
-    let parts = message.content.parts().ok_or(Error::InvalidSubmission)?;
-    if parts
-        .iter()
-        .any(|part| part.part_type != ContentPartType::TEXT)
-    {
-        return Err(Error::InvalidSubmission);
-    }
-    Ok(parts
-        .into_iter()
-        .map(|part| part.text)
-        .collect::<Vec<_>>()
-        .join("\n"))
 }
 
 pub(crate) fn bind(state: &mut SessionState, id: &str) {
@@ -1863,14 +1832,14 @@ impl CallResolver for OpenedSession {
             let settled = (!acknowledges).then(|| {
                 payload.error = request.error;
                 payload.result = request.result;
-                let (kind, text) = if let Some(error) = &payload.error {
-                    (EnvelopeType::ACTION_CALL_FAILED, error.message.clone())
+                let (kind, content) = if let Some(error) = &payload.error {
+                    let content = serde_json::json!([{"type": "text", "text": error.message}]);
+                    (EnvelopeType::ACTION_CALL_FAILED, content)
                 } else {
-                    let raw = payload.result.as_ref().unwrap().get();
-                    let text = serde_json::from_str(raw).unwrap_or_else(|_| raw.into());
-                    (EnvelopeType::ACTION_CALL_COMPLETED, text)
+                    let result = payload.result.as_ref().unwrap();
+                    let content = content::tool_result(result);
+                    (EnvelopeType::ACTION_CALL_COMPLETED, content)
                 };
-                let content = serde_json::json!([{"type": "text", "text": text}]);
                 let is_error = kind == EnvelopeType::ACTION_CALL_FAILED;
                 let result = serde_json::json!({"content": content, "isError": is_error});
                 if let Some((control, id)) = call.held.take() {

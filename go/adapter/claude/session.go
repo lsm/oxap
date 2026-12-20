@@ -78,7 +78,6 @@ type runState struct {
 	submissionUUID string
 	echoSeen       bool
 	buffered       []rpc.InboundMessage
-	submittedText  string
 	messageID      protocol.MessageID
 
 	model  string
@@ -142,7 +141,7 @@ func (s *Session) Submit(ctx context.Context, submit base.SubmitRequest) (protoc
 	if err := ctx.Err(); err != nil {
 		return protocol.MessageSubmitResponse{}, nil, err
 	}
-	text, err := submitText(req)
+	content, err := submitContent(req)
 	if err != nil {
 		return protocol.MessageSubmitResponse{}, nil, err
 	}
@@ -181,14 +180,14 @@ func (s *Session) Submit(ctx context.Context, submit base.SubmitRequest) (protoc
 		s.promptMu.Unlock()
 		return protocol.MessageSubmitResponse{}, nil, err
 	}
-	frame, err := native.NewUserTurn(submissionUUID, text, !s.expandPrompts)
+	frame, err := native.NewUserTurn(submissionUUID, content, !s.expandPrompts)
 	if err != nil {
 		s.mu.Unlock()
 		s.reduceMu.Unlock()
 		s.promptMu.Unlock()
 		return protocol.MessageSubmitResponse{}, nil, err
 	}
-	run := &runState{status: protocol.RunQueued, next: 1, submissionUUID: submissionUUID, submittedText: text, messageID: protocol.MessageID(s.ids.NewID("message")), model: s.state.CurrentModelID, choice: choice, startResult: make(chan error, 1), children: map[string]bool{}}
+	run := &runState{status: protocol.RunQueued, next: 1, submissionUUID: submissionUUID, messageID: protocol.MessageID(s.ids.NewID("message")), model: s.state.CurrentModelID, choice: choice, startResult: make(chan error, 1), children: map[string]bool{}}
 	s.pending = run
 	s.mu.Unlock()
 
@@ -231,36 +230,47 @@ func (s *Session) Submit(ctx context.Context, submit base.SubmitRequest) (protoc
 	return protocol.MessageSubmitResponse{SessionID: req.SessionID, Accepted: true, SubmissionID: protocol.SubmissionID(run.messageID), RequestedDelivery: protocol.DeliveryAuto, EffectiveDelivery: protocol.DeliveryStart, DeliveryResolution: "session_idle", Admission: protocol.AdmissionStarted, RunID: run.id, Status: protocol.RunRunning, ModelID: run.model, MessageIDs: []protocol.MessageID{run.messageID}}, s.journal.Follow(run.id, 0), nil
 }
 
-func submitText(req protocol.MessageSubmitRequest) (string, error) {
+func submitContent(req protocol.MessageSubmitRequest) (any, error) {
 
 	if err := base.RefuseUnadvertisedControls(req, protocol.FeatureToolSelection); err != nil {
-		return "", err
+		return nil, err
 	}
 	if req.SessionID == "" || len(req.Messages) != 1 || (req.Delivery != "" && req.Delivery != protocol.DeliveryAuto) {
-		return "", base.ErrInvalidSubmission
+		return nil, base.ErrInvalidSubmission
 	}
 	message := req.Messages[0]
 	if message.Role != protocol.RoleUser {
-		return "", base.ErrInvalidSubmission
+		return nil, base.ErrInvalidSubmission
 	}
 	if text, ok := message.Content.Text(); ok {
 		return text, nil
 	}
 	parts, ok := message.Content.Parts()
 	if !ok {
-		return "", base.ErrInvalidSubmission
+		return nil, base.ErrInvalidSubmission
 	}
-	var builder strings.Builder
-	for i, part := range parts {
-		if part.Type != protocol.ContentText {
-			return "", base.ErrInvalidSubmission
+	texts := make([]string, 0, len(parts))
+	blocks := make([]native.TurnBlock, 0, len(parts))
+	encoded := 0
+	for _, part := range parts {
+		switch part.Type {
+		case protocol.ContentText:
+			texts = append(texts, part.Text)
+			blocks = append(blocks, native.TurnBlock{Type: "text", Text: &part.Text})
+		case protocol.ContentImage:
+			source, err := inlineImage(part.Image, &encoded)
+			if err != nil {
+				return nil, err
+			}
+			blocks = append(blocks, native.TurnBlock{Type: "image", Source: source})
+		default:
+			return nil, base.ErrInvalidSubmission
 		}
-		if i > 0 {
-			builder.WriteString("\n")
-		}
-		builder.WriteString(part.Text)
 	}
-	return builder.String(), nil
+	if len(texts) == len(blocks) {
+		return strings.Join(texts, "\n"), nil
+	}
+	return blocks, nil
 }
 
 func admitToolChoice(req protocol.MessageSubmitRequest) (*protocol.ToolChoice, error) {

@@ -9,9 +9,10 @@ use oxap_adapter::{
 };
 use oxap_protocol::{
     CapabilityDescriptor, EndpointDescriptor, FeatureSupport, SupportLevel,
-    FEATURE_COMPACTION_POLICY, FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_OPEN_REOPEN,
-    FEATURE_RUN_COMPACTION, FEATURE_SESSION_REASONING, FEATURE_TOOLS_LIST, FEATURE_TOOLS_PROVIDE,
-    FEATURE_TOOL_SELECTION, MODE_SESSION_LIVE, MODE_SESSION_OPEN, PROFILE, SCOPE_RUN, VERSION,
+    FEATURE_COMPACTION_POLICY, FEATURE_CONTENT_IMAGE, FEATURE_DELIVERY_QUEUE,
+    FEATURE_DELIVERY_STEER, FEATURE_OPEN_REOPEN, FEATURE_RUN_COMPACTION, FEATURE_SESSION_REASONING,
+    FEATURE_TOOLS_LIST, FEATURE_TOOLS_PROVIDE, FEATURE_TOOL_SELECTION, MODE_SESSION_LIVE,
+    MODE_SESSION_OPEN, PROFILE, SCOPE_RUN, VERSION,
 };
 use oxap_protocol::{SessionState, SessionStatus};
 
@@ -234,6 +235,7 @@ impl Adapter {
             (FEATURE_SESSION_REASONING, opening(SupportLevel::NATIVE, "apply_flag_settings sets effortLevel after initialize and again between runs; low through max, and the CLI has no off or minimal level, so those are refused")),
             (FEATURE_COMPACTION_POLICY, opening(SupportLevel::EMULATED, "apply_flag_settings sets autoCompactEnabled and autoCompactWindow, at open and between runs; tokens is the window the CLI compacts within, and share is refused")),
             ("session.message.submit", feature(SupportLevel::DEGRADED, "host-minted turn uuid correlated by the user_message_uuid echo")),
+            (FEATURE_CONTENT_IMAGE, feature(SupportLevel::NATIVE, "inline PNG, JPEG, GIF or WebP input as base64 image blocks of the user turn, up to 5 MiB of base64 an image and 6 MiB a submission; the configured model must read images")),
             ("session.message.delivery.auto", feature(SupportLevel::DEGRADED, "accepted only when the CLI session is idle")),
             (FEATURE_DELIVERY_QUEUE, feature(SupportLevel::UNAVAILABLE, "queued continuation turns are not exposed in v1")),
             (FEATURE_DELIVERY_STEER, feature(SupportLevel::UNAVAILABLE, "shouldQuery/priority are unexercised")),

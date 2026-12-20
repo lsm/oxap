@@ -6,7 +6,7 @@
       "label": "2.1.330-oxap",
       "status": "current",
       "endpoint_version": "v2.1.330",
-      "capability_revision": "claude-code-2.1.330-oxap-v2",
+      "capability_revision": "claude-code-2.1.330-oxap-v3",
       "admits": ["2.1.330"],
       "ledgers": [
         "research/claude-code-agent-sdk-2.1.330-mapping.md",

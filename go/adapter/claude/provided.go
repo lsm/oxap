@@ -381,12 +381,18 @@ func (s *Session) ResolveCall(ctx context.Context, resolution base.CallResolutio
 
 func toolResult(request protocol.ActionCallResolveRequest) json.RawMessage {
 	text := string(request.Result)
-	if request.Error != nil {
-		text = request.Error.Message
-	} else if json.Unmarshal(request.Result, &text) != nil {
-		text = string(request.Result)
+	content, ok := contentResult(request.Result)
+	switch {
+	case request.Error != nil:
+		content = textResult(request.Error.Message)
+	case ok:
+	default:
+		if json.Unmarshal(request.Result, &text) != nil {
+			text = string(request.Result)
+		}
+		content = textResult(text)
 	}
-	encoded, _ := json.Marshal(map[string]any{"content": []map[string]string{{"type": "text", "text": text}}, "isError": request.Error != nil})
+	encoded, _ := json.Marshal(map[string]any{"content": content, "isError": request.Error != nil})
 	return encoded
 }
 
