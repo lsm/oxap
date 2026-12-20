@@ -867,7 +867,7 @@ pub const Server = struct {
             selected[0] = try job.cache.withDigest(job.arena.allocator(), .{ .provider_id = grant.provider_id, .usage_status = .unavailable }, digest);
             break :blk &selected;
         } else providers;
-        const json = try std.json.Stringify.valueAlloc(self.allocator, .{ .providers = readings }, .{ .emit_null_optional_fields = false });
+        const json = try std.json.Stringify.valueAlloc(self.allocator, .{ .providers = readings }, provider_usage.json_options);
         errdefer self.allocator.free(json);
         const id = try self.nextId();
         errdefer self.allocator.free(id);

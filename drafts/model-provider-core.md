@@ -372,9 +372,20 @@ was supplied. Usage reads add the unexpired meters to any endpoint windows
 without making an inference. A fresh process has no header observations.
 OpenAI and Anthropic report `unavailable` when no current reading exists.
 
-The built-in Provider reads OpenCode Go at most once per minute per
-credential. Its rolling, weekly and monthly windows use ids `five_hour`,
-`weekly` and `monthly`. Missing credentials yield `unavailable`.
+The built-in Provider reads a catalogued usage endpoint at most once per
+minute per credential, and decodes it by the row's usage shape:
+
+| Row | Meters |
+| --- | --- |
+| `opencode-go` | `five_hour`, `weekly` and `monthly` percent windows |
+| `minimax-coding-plan` | `five_hour` and `weekly` percent windows; a window the vendor reports as having no limit is `unlimited` |
+| `openrouter` | `key`, a USD spend meter for the key's cap: `used` in the cap's reset period, `limit` and `remaining`; `unlimited` when the key has no cap |
+| `deepseek` | `balance_cny` and `balance_usd`, one balance per currency the account holds |
+| `zai-coding-plan` | `five_hour` and `weekly` percent windows, and `mcp_monthly`, a tool-call window with counts |
+
+A response the decoder cannot read, including MiniMax's in-band refusal, is a
+failed read. Z.AI is sent the bare key, as its own usage plugin does; every
+other row is sent a bearer token. Missing credentials yield `unavailable`.
 If the effective inference origin differs from the catalogued usage origin
 or the override configuration cannot be read, return `unavailable` without
 fetching usage or returning a prior snapshot. A failed

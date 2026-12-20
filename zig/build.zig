@@ -1815,6 +1815,28 @@ pub fn build(b: *std.Build) void {
         if (route != .direct) run.addArg(@tagName(route));
         verify_usage.dependOn(&run.step);
     }
+    const decoders_probe = b.addExecutable(.{
+        .name = "provider-usage-decoders",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("../.claude/skills/verify/scripts/provider-usage-decoders.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "compat", .module = compat_mod },
+                .{ .name = "server", .module = protocol_oxap_provider_server_mod },
+                .{ .name = "provider_catalog", .module = provider_catalog_mod },
+            },
+        }),
+    });
+    const decoders_home = b.addWriteFiles();
+    _ = decoders_home.add(".oxap/providers.json", "{}");
+    const decoders_run = b.addRunArtifact(decoders_probe);
+    decoders_run.clearEnvironment();
+    decoders_run.setCwd(decoders_home.getDirectory());
+    decoders_run.setEnvironmentVariable("HOME", ".");
+    const usage_trace = decoders_run.addOutputFileArg("provider-usage-trace.json");
+    verify_usage.dependOn(&b.addInstallFile(usage_trace, "provider-usage-trace.json").step);
 
     const protocol_oxap_provider_catalog_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/catalog.zig"),
