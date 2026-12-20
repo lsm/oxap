@@ -63,6 +63,7 @@ export EVIDENCE=$(mktemp -d "${TMPDIR:-/tmp}/oxap-journeys.XXXXXX")
 
 For Go provider quota changes, run the [OpenCode Go replay](journeys/go-opencode-usage.md)
 and the [four-provider replay](journeys/go-usage-decoders.md).
+For Zig rate-limit retry changes, replay a [long quota lockout](journeys/zig-quota-lockout.md).
 For Zig provider quota changes, replay the endpoint and rate-limit headers with
 `zig build --build-file zig/build.zig verify-provider-usage`. Check reset and
 fallback expiry under the fake clock, then run the loopback inference journey

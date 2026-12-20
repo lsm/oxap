@@ -7,6 +7,7 @@ pub const default_delay_ms: u64 = 3_000;
 pub const Skip = enum {
     authentication,
     payment,
+    rate_limit,
     context_overflow,
     streak_exhausted,
 };
@@ -64,6 +65,7 @@ pub fn classify(error_text: []const u8, already_continued: bool) Decision {
     if (already_continued) return .{ .skip = .streak_exhausted };
     if (isAuthFailure(error_text)) return .{ .skip = .authentication };
     if (isPaymentFailure(error_text)) return .{ .skip = .payment };
+    if (containsAny(error_text, &.{ "http 429", "status 429", "status code 429" })) return .{ .skip = .rate_limit };
     if (isOverflowFailure(error_text)) return .{ .skip = .context_overflow };
     return .{ .send_after = default_delay_ms };
 }

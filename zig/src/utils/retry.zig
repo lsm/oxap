@@ -83,6 +83,7 @@ pub const Attempts = struct {
         var delay = self.backoff(used);
         if (rate_limit) delay = self.config.nextDelay(0, delay) orelse delay;
         if (extractRetryDelayFromHeader(retry_after)) |server_delay| {
+            if (rate_limit and server_delay > self.config.max_delay_ms) return null;
             if (server_delay <= self.config.max_delay_ms) delay = server_delay;
         }
         if (rate_limit) self.rate_limited += 1 else self.taken += 1;
