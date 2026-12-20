@@ -121,6 +121,11 @@ fn an_opencode_go_window_out_of_range_or_off_the_calendar_is_refused() {
     };
     assert!(decode_opencode_go(body("50", "2026-12-01T00:00:00Z").as_bytes()).is_some());
     assert!(decode_opencode_go(body("50", "2028-02-29T23:59:59Z").as_bytes()).is_some());
+    for (spelling, percent) in [("50.0", "50.0"), ("5e1", "50.0"), ("-0", "0.0")] {
+        let meters = decode_opencode_go(body(spelling, "2026-12-01T00:00:00Z").as_bytes()).unwrap();
+        let sent = serde_json::to_value(&meters[2]).unwrap()["used_percent"].to_string();
+        assert_eq!(sent, percent, "{spelling}");
+    }
     for (percent, reset) in [
         ("101", "2026-12-01T00:00:00.000Z"),
         ("-1", "2026-12-01T00:00:00.000Z"),

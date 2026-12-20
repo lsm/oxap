@@ -18,6 +18,7 @@ Expect six passing tests and no other output from the checks. They show:
 
 - The recorded response decodes to `five_hour` 30% ok, `weekly` 100%
   exhausted and `monthly` 50% ok, each with its recorded reset.
+- Whole percents spelled `50.0`, `5e1` or `-0` read as 50, 50 and 0, as in Zig.
 - A percent over 100 or fractional, a reset off the calendar, with an offset
   or before 1970, a missing window and an unknown status are all refused.
 - Six queries send four fetches, each to the catalogued URL with

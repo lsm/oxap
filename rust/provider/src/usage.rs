@@ -96,7 +96,7 @@ pub fn decode_opencode_go(body: &[u8]) -> Option<Vec<Meter>> {
             id: id.to_owned(),
             kind: "window",
             unit: "percent",
-            used_percent: Some(window.percent),
+            used_percent: Some(window.percent.abs()),
             resets_at: Some(window.resets_at),
             status: if window.status == WindowStatus::Ok {
                 MeterStatus::Ok
