@@ -782,7 +782,13 @@ test "Attempts jitters a 429 wait within 20 percent and never past the cap" {
     }
 }
 
-test "Attempts takes Retry-After within the maximum and ignores it beyond" {
+test "Attempts stops on a 429 beyond the delay cap and accepts the boundary" {
+    var attempts = Attempts.init(null, 1);
+    try std.testing.expectEqual(@as(?u64, null), attempts.afterStatus(429, "518400"));
+    try std.testing.expectEqual(@as(?u64, 60000), attempts.afterStatus(429, "60"));
+}
+
+test "Attempts takes Retry-After within the maximum and ignores it beyond for 503" {
     var attempts = Attempts.init(10000, null);
     try std.testing.expectEqual(@as(?u64, 7000), attempts.afterStatus(503, "7"));
     try std.testing.expectEqual(@as(?u64, 2000), attempts.afterStatus(503, "30"));
