@@ -683,10 +683,10 @@ starts, so an `/autocompact` change applies from the next run.
 
 ## Recovery after a provider error
 
-The HTTP retry policy is five statuses — 429, 500, 502, 503, 504 — plus a
-transport failure, three attempts each with exponential backoff, and the
-capability model's `max_retry_delay_ms` bounds the sleep rather than choosing
-which errors retry. A 400 is outside that set, so one ends the run immediately
+The provider retries transport failures and HTTP 500, 502, 503 and 504 up to
+three times. HTTP 429 has a separate budget of eight retries by default.
+A 429 with a Retry-After longer than `max_retry_delay_ms` ends the turn
+immediately. A 400 also ends the run immediately
 and the transcript shows the error and nothing else.
 
 When a run ends that way the TUI waits about three seconds and then sends one
@@ -697,7 +697,7 @@ to the user, and a clean run or a turn the user sends themselves starts a fresh
 streak. It never does it after an abort, after a 401 or 403 (the credential has
 to be fixed, not replayed), after a 402 or a provider saying the balance, quota
 or usage limit is spent (the account has to be funded or the limit has to reset,
-and a replay is another refused request),
+and a replay is another refused request), after a terminal 429,
 or when the error is a context overflow that
 `/compact` handles. Anything the user does inside the delay — submitting,
 steering, queueing a follow-up, `Esc` or `Ctrl+C` — drops the pending continue,

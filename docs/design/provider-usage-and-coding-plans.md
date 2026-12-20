@@ -20,7 +20,8 @@ not rows that merely happen to work.
   terminals. It has no cost and no limit.
 - Retry on rate limit. The Zig Anthropic and OpenAI-completions clients retry a
   `429` and honour `Retry-After` (`max_rate_limit_retries` in `zig/src/ai_types.zig`).
-  The rate-limit response headers are not kept.
+  When a 429 asks for more than the configured maximum delay (60 seconds by
+  default), the client returns the provider error immediately.
 - Codex account limits are not read. The 0.167.0 ledger lists
   `GetAccountRateLimitsResponse` and `AccountRateLimitsUpdatedNotification`
   as unused (`research/codex-app-server-0.167.0-mapping.md`).
