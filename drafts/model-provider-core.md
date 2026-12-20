@@ -383,6 +383,7 @@ minute per credential, and decodes it by the row's usage shape:
 | `deepseek` | `balance_cny` and `balance_usd`, one balance per currency the account holds |
 | `zai-coding-plan` | `five_hour` and `weekly` percent windows, and `mcp_monthly`, a tool-call window with counts |
 
+MiniMax percentages for limited windows must be between 0 and 100 inclusive.
 A MiniMax success without `model_remains` means the account has no plan: the
 reading is `ok` with no meters, and `oxap usage` prints `no plan` and exits 0.
 A response the decoder cannot read, including MiniMax's in-band refusal, is a
