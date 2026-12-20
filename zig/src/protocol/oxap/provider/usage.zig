@@ -29,8 +29,12 @@ pub const Reading = struct {
     usage_status: enum { ok, unsupported, unavailable, @"error" },
     meters: []const Meter = &.{},
 
+    pub fn summary(self: Reading) []const u8 {
+        return if (self.usage_status == .ok and self.meters.len == 0 and catalog.offering(self.provider_id) == .coding_plan) "no plan" else @tagName(self.usage_status);
+    }
+
     pub fn print(self: Reading, arena: Allocator, stdout: std.Io.File) !void {
-        if (self.meters.len == 0) try compat.stdio.writeLine(stdout, try std.fmt.allocPrint(arena, "{s} {s}", .{ self.provider_id, @tagName(self.usage_status) }));
+        if (self.meters.len == 0) try compat.stdio.writeLine(stdout, try std.fmt.allocPrint(arena, "{s} {s}", .{ self.provider_id, self.summary() }));
         for (self.meters) |meter| {
             var line: std.ArrayList(u8) = .empty;
             try line.print(arena, "{s} {s} {s}", .{ self.provider_id, @tagName(self.usage_status), meter.id });
@@ -132,7 +136,7 @@ fn miniMaxWindow(arena: Allocator, id: []const u8, status: u8, used: []const u8,
 
 fn miniMax(arena: Allocator, body: []const u8) ![]Meter {
     const response = try std.json.parseFromSliceLeaky(struct {
-        model_remains: []const struct {
+        model_remains: ?[]const struct {
             model_name: []const u8,
             current_interval_used_percent: []const u8,
             current_interval_status: u8,
@@ -140,11 +144,11 @@ fn miniMax(arena: Allocator, body: []const u8) ![]Meter {
             current_weekly_used_percent: []const u8,
             current_weekly_status: u8,
             weekly_end_time: i64,
-        },
+        } = null,
         base_resp: struct { status_code: i64 },
     }, arena, body, parse_options);
     if (response.base_resp.status_code != 0) return error.Refused;
-    for (response.model_remains) |pool| {
+    for (response.model_remains orelse return &.{}) |pool| {
         if (!std.mem.eql(u8, pool.model_name, "general")) continue;
         const meters = try arena.alloc(Meter, 2);
         meters[0] = try miniMaxWindow(arena, "five_hour", pool.current_interval_status, pool.current_interval_used_percent, pool.end_time);

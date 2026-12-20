@@ -212,7 +212,13 @@ func miniMax(root usageFields) ([]protocol.Meter, error) {
 	var base usageFields
 	var pools []usageFields
 	var code int64
-	if !readField(root["base_resp"], &base) || !readField(base["status_code"], &code) || code != 0 || !readField(root["model_remains"], &pools) {
+	if !readField(root["base_resp"], &base) || !readField(base["status_code"], &code) || code != 0 {
+		return nil, errUsage
+	}
+	if raw := root["model_remains"]; raw == nil || string(raw) == "null" {
+		return nil, nil
+	}
+	if !readField(root["model_remains"], &pools) {
 		return nil, errUsage
 	}
 	var meters []protocol.Meter

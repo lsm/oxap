@@ -16,8 +16,9 @@ reads. `CREDIT_LIMIT`, the `unit` and `number` pair and `nextResetTime` come
 from [yapcap](https://github.com/TopiCsarno/yapcap/blob/e65937c985941805c65d8f97e473f810b191e830/fixtures/zai/README.md)
 and [CodexBar](https://github.com/steipete/CodexBar/blob/1a9a8cba8b445d351b10a263bbe7317e8b0cd486/docs/zai.md),
 two clients of the same endpoint. Check it against a live account before
-calling that row first-class. Two inline bodies cover a Z.AI limit without a
-duration and an OpenRouter key without a cap.
+calling that row first-class. Inline bodies cover a Z.AI limit without a
+duration and an OpenRouter key without a cap. A third is MiniMax's live answer
+for an account without a plan: a successful `base_resp` and no `model_remains`.
 
 ```sh
 zig build --build-file zig/build.zig --cache-dir "$EVIDENCE/cache" --prefix "$EVIDENCE" -Doptimize=ReleaseSafe verify-provider-usage
@@ -34,11 +35,12 @@ meters, which it prints in the `oxap usage` format:
 - Z.AI `mcp_monthly` `100% used 1000/1000 requests exhausted`, `weekly` 25% and
   `five_hour` 42%, each with its reset; then `five_hour` 7% without one.
 - The uncapped OpenRouter key: `0.00000025 usd unlimited`.
+- MiniMax without a plan: no meters, printed as `minimax-coding-plan no plan`.
 
 Each request carries the catalogued URL, refuses redirects, and sends the
 key as a bearer token, except Z.AI, which gets the bare key. A later MiniMax
 read answering `invalid api key` in band prints `error` with both windows
 `stale`. The last line is
-`6 responses decoded, 1 refusal kept stale meters`. The validator
-reports the trace of six `provider.usage` exchanges, serialized by the
+`7 responses decoded, 1 refusal kept stale meters`. The validator
+reports the trace of seven `provider.usage` exchanges, serialized by the
 Provider server, as valid.

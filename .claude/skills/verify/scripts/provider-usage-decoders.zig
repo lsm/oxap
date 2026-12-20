@@ -76,7 +76,7 @@ pub fn main(init: std.process.Init) !void {
                 if (meters.len != 1) return error.BadReading;
                 try expectMeter(meters[0], "key", null, "0.00000025", null, null, "unlimited", null);
             },
-            else => if (meters.len != 0) return error.BadReading,
+            else => if (meters.len != 0 or !std.mem.eql(u8, reading.summary(), "no plan")) return error.BadReading,
         }
         const request_id = try std.fmt.allocPrint(arena, "query-{d}", .{index});
         if (index != 0) try trace.appendSlice(arena, ",");
