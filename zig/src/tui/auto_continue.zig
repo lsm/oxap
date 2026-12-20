@@ -7,6 +7,7 @@ pub const default_delay_ms: u64 = 3_000;
 pub const Skip = enum {
     authentication,
     payment,
+    rate_limit,
     context_overflow,
     streak_exhausted,
 };
@@ -64,6 +65,7 @@ pub fn classify(error_text: []const u8, already_continued: bool) Decision {
     if (already_continued) return .{ .skip = .streak_exhausted };
     if (isAuthFailure(error_text)) return .{ .skip = .authentication };
     if (isPaymentFailure(error_text)) return .{ .skip = .payment };
+    if (containsAny(error_text, &.{ "http 429", "status 429", "status code 429" })) return .{ .skip = .rate_limit };
     if (isOverflowFailure(error_text)) return .{ .skip = .context_overflow };
     return .{ .send_after = default_delay_ms };
 }
@@ -151,6 +153,12 @@ test "classify skips a payment failure, which a replay would only repeat" {
     try std.testing.expectEqual(Skip.payment, classify("Payment Required", false).skip);
     try std.testing.expectEqual(Skip.payment, classify("openai-codex request failed: HTTP 429 (usage_limit_reached: The usage limit has been reached)", false).skip);
     try std.testing.expectEqual(Skip.payment, classify("openai-codex request failed: HTTP 429 (access_terminated_error: You've reached your 5-hour usage limit)", false).skip);
+}
+
+test "a terminal HTTP 429 leaves no automatic continue pending" {
+    var streak = Streak{};
+    _ = streak.onRunEndedInError("opencode-go request failed: HTTP 429 (Weekly quota exhausted)", 0);
+    try std.testing.expect(!streak.pending());
 }
 
 test "isPaymentFailure ignores a status that is not a payment status" {

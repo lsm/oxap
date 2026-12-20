@@ -20,7 +20,8 @@ not rows that merely happen to work.
   terminals. It has no cost and no limit.
 - Retry on rate limit. The Zig Anthropic and OpenAI-completions clients retry a
   `429` and honour `Retry-After` (`max_rate_limit_retries` in `zig/src/ai_types.zig`).
-  The rate-limit response headers are not kept.
+  When a 429 asks for more than the configured maximum delay (60 seconds by
+  default), the client returns the provider error immediately.
 - Codex account limits are not read. The 0.167.0 ledger lists
   `GetAccountRateLimitsResponse` and `AccountRateLimitsUpdatedNotification`
   as unused (`research/codex-app-server-0.167.0-mapping.md`).
@@ -97,7 +98,9 @@ design ships; the current Codex app-server README documents the read.
   stale, and exits non-zero on `error`. An expired header meter is not
   printed.
 - TUI: the status line shows the tightest unexpired meter of the active
-  provider, with its age when stale, and nothing when none is left.
+  provider, with its age when stale, and nothing when none is left. It skips
+  tool-only quotas such as Z.AI's `mcp_monthly`, because inference still works
+  when one is spent. `oxap usage` lists them.
 
 Admin-only reports (Anthropic's Usage and Cost API, OpenAI's organization
 usage) are out of scope: they need a separate admin credential, and this
