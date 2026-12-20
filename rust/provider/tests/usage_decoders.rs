@@ -185,6 +185,16 @@ fn an_in_band_minimax_refusal_keeps_the_previous_windows_stale() {
 }
 
 #[test]
+fn a_minimax_account_without_a_plan_reads_as_ok_with_no_windows() {
+    let body = r#"{"base_resp":{"status_code":0,"status_msg":"success"}}"#;
+    assert_eq!(meters("minimax-coding-plan", body), json!([]));
+    refused(
+        "minimax-coding-plan",
+        r#"{"base_resp":{"status_code":1016,"status_msg":"invalid api key"}}"#,
+    );
+}
+
+#[test]
 fn a_minimax_window_reads_as_ok_exhausted_or_unlimited_by_its_status() {
     let id = "minimax-coding-plan";
     let five_hour = |status, used, end| meters(id, &minimax(status, used, end))[0].take();
