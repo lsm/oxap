@@ -284,7 +284,9 @@ fn a_row_without_a_decoded_source_or_a_header_breaking_key_sends_nothing() {
         Ok((200, Vec::new()))
     };
     let kimi = cache.query(row("kimi"), "key", &[], clock(0, 0), &mut fetch);
-    let openrouter = cache.query(row("openrouter"), "key", &[], clock(0, 0), &mut fetch);
+    let mut undecoded = row("openrouter").clone();
+    undecoded.usage.as_mut().unwrap().shape = "another_shape".to_owned();
+    let undecoded = cache.query(&undecoded, "key", &[], clock(0, 0), &mut fetch);
     let injected = cache.query(
         row("opencode-go"),
         "key\r\nX-Other: 1",
@@ -297,7 +299,7 @@ fn a_row_without_a_decoded_source_or_a_header_breaking_key_sends_nothing() {
     assert_eq!(
         [
             kimi.usage_status,
-            openrouter.usage_status,
+            undecoded.usage_status,
             injected.usage_status,
             empty.usage_status
         ],
@@ -309,7 +311,7 @@ fn a_row_without_a_decoded_source_or_a_header_breaking_key_sends_nothing() {
         ]
     );
     assert_eq!(
-        validator_diagnostics(&[kimi, openrouter, injected, empty]),
+        validator_diagnostics(&[kimi, undecoded, injected, empty]),
         Vec::<String>::new()
     );
 }

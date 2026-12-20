@@ -292,13 +292,17 @@ fn replace(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 pub fn load(catalog: &Catalog, environment: &[EnvironmentValue]) -> Config {
+    load_strict(catalog, environment).unwrap_or_default()
+}
+
+pub fn load_strict(catalog: &Catalog, environment: &[EnvironmentValue]) -> Option<Config> {
     let Some(path) = config_path(environment) else {
-        return Config::default();
+        return Some(Config::default());
     };
-    let fits = std::fs::metadata(&path).is_ok_and(|held| held.len() <= MAX_CONFIG_BYTES);
-    let text = fits.then(|| std::fs::read_to_string(&path).ok()).flatten();
-    text.and_then(|text| parse(&text, catalog, environment).ok())
-        .unwrap_or_default()
+    match read(&path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Some(Config::default()),
+        text => parse(&text.ok()?, catalog, environment).ok(),
+    }
 }
 
 pub fn parse(
