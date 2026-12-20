@@ -201,7 +201,7 @@ struct Data<T> {
 fn decode_minimax(body: &[u8]) -> Option<Vec<Meter>> {
     #[derive(Deserialize)]
     struct Body {
-        model_remains: Vec<Pool>,
+        model_remains: Option<Vec<Pool>>,
         base_resp: Outcome,
     }
     #[derive(Deserialize)]
@@ -231,10 +231,15 @@ fn decode_minimax(body: &[u8]) -> Option<Vec<Meter>> {
         })
     };
     let body = serde_json::from_slice::<Body>(body).ok()?;
-    let mut pools = body.model_remains.into_iter();
+    if body.base_resp.status_code != 0 {
+        return None;
+    }
+    let Some(pools) = body.model_remains else {
+        return Some(Vec::new());
+    };
     let pool = pools
-        .find(|pool| pool.model_name == "general")
-        .filter(|_| body.base_resp.status_code == 0)?;
+        .into_iter()
+        .find(|pool| pool.model_name == "general")?;
     let (status, used) = (
         pool.current_interval_status,
         pool.current_interval_used_percent,
