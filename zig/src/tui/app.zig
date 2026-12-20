@@ -432,7 +432,7 @@ pub fn tightestMeter(reading: provider_usage.Reading, now_ms: i64) ?Quota {
     var best: ?Quota = null;
     var best_rank: f64 = -1;
     for (reading.meters) |meter| {
-        if (meter.status == .unlimited) continue;
+        if (meter.status == .unlimited or std.mem.eql(u8, meter.id, "mcp_monthly")) continue;
         const observed = compat.time.isoMillis(meter.observed_at);
         const expires = if (meter.resets_at) |reset| compat.time.isoMillis(reset) orelse continue else if (std.mem.eql(u8, meter.source, "headers")) (observed orelse continue) + 60_000 else std.math.maxInt(i64);
         if (now_ms >= expires) continue;
@@ -528,6 +528,17 @@ test "tightestMeter picks the fullest unexpired limit" {
     }
     const expired: provider_usage.Reading = .{ .provider_id = "p", .usage_status = .ok, .meters = meters[0..4] };
     try std.testing.expect(tightestMeter(expired, compat.time.isoMillis(day ++ "12:00:00Z").?) == null);
+}
+
+test "tightestMeter shows the inference window when the tool quota is spent" {
+    const meters = [_]provider_usage.Meter{
+        .{ .id = "mcp_monthly", .unit = .requests, .used = "1000", .limit = "1000", .used_percent = 100, .status = .exhausted, .resets_at = "2026-12-31T00:00:00Z" },
+        .{ .id = "five_hour", .used_percent = 4, .status = .ok, .resets_at = "2026-12-19T15:00:00Z" },
+    };
+    const reading: provider_usage.Reading = .{ .provider_id = "zai-coding-plan", .usage_status = .ok, .meters = &meters };
+    const quota = tightestMeter(reading, compat.time.isoMillis("2026-12-19T12:00:00Z").?).?;
+    try std.testing.expectEqualStrings("five_hour 4% used", quota.text());
+    try std.testing.expect(tightestMeter(.{ .provider_id = "zai-coding-plan", .usage_status = .ok, .meters = meters[0..1] }, compat.time.isoMillis("2026-12-19T12:00:00Z").?) == null);
 }
 
 test "the status quota shows a stale meter's age and clears at its reset" {
