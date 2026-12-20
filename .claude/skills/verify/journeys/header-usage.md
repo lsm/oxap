@@ -28,5 +28,7 @@ Grant two synthetic credentials over the socket for the first provider.
 After inference with each, read both grants by reference and the original
 anonymous identity. Expect 45, 46 and 42 remaining respectively. A reference
 for another provider and an unknown reference must each yield
-`credential_missing`. Expect six successful usage replies, two refusals,
-five HTTP requests total and exit 0. The isolated home needs no live account.
+`credential_missing`. The DeepSeek override must withhold its synthetic stored
+credential and return the anonymous requests meter with zero remaining.
+Expect seven successful usage replies, two refusals,
+six HTTP requests total and exit 0. The isolated home needs no live account.

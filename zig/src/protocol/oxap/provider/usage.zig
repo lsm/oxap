@@ -335,7 +335,15 @@ pub const Cache = struct {
         const native_headers = std.mem.eql(u8, id, "anthropic") or std.mem.eql(u8, id, "openai");
         const empty = Reading{ .provider_id = id, .usage_status = if (source != null or native_headers) .unavailable else .unsupported };
         if (!endpoint and self.headers.load(.acquire) == null) return empty;
-        var storage = if (try hasEnvironmentKey(arena, id)) null else auth.AuthStorage.loadDefaultStoredOnly(arena) catch null;
+        const env_key = try hasEnvironmentKey(arena, id);
+        if (!env_key and row != null) {
+            const lookup = try auth.overrideLookup(arena, id);
+            if (lookup == .endpoint and lookup.endpoint.base_url.len != 0) {
+                const url = base_url.defaultBaseUrlForRefWithFile(arena, id, "", null, lookup.endpoint.base_url) catch lookup.endpoint.base_url;
+                if (auth.storedCredentialWithheld(arena, lookup, id, url)) return self.withHeaders(arena, empty, "");
+            }
+        }
+        var storage = if (env_key) null else auth.AuthStorage.loadDefaultStoredOnly(arena) catch null;
         const resolved = auth.resolveApiKeyOfKind(arena, if (storage) |*s| s else null, id, null, if (endpoint) .api_key_only else .any) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
             if (row == null) {
@@ -387,7 +395,7 @@ pub const Cache = struct {
     }
 
     pub fn query(self: *Cache, allocator: Allocator, arena: Allocator, row: catalog.Provider, key: []const u8, now: i64, fetch: *const @TypeOf(compat.http.fetch)) !Reading {
-        if (!try usageOriginAllowed(arena, row)) return .{ .provider_id = row.id, .usage_status = .unavailable };
+        if (!try usageOriginAllowed(arena, row)) return self.withHeaders(arena, .{ .provider_id = row.id, .usage_status = .unavailable }, key);
         const slot = try self.entries.getOrPut(allocator, RateLimits.digest(row.id, key));
         const snapshot = slot.value_ptr;
         if (!slot.found_existing) snapshot.* = .{};
