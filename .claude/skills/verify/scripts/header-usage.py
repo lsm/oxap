@@ -2,6 +2,7 @@ import http.server
 import json
 import pathlib
 import queue
+import socket
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
         self.paths.append(self.path)
         self.send_response(400)
         if self.path.endswith("/messages"):
-            self.send_header("anthropic-ratelimit-input-tokens-remaining", "42")
+            self.send_header("anthropic-ratelimit-input-tokens-remaining", str(41 + len(self.paths)))
         else:
             self.send_header("X-RateLimit-Remaining-Requests", "0")
             self.send_header("x-ratelimit-reset-requests", "1m")
@@ -64,7 +65,28 @@ def exercise(child, rows):
             assert meter["id"] == "input_tokens" and meter["remaining"] == "42" and "resets_at" not in meter
         else:
             assert meter["id"] == "requests" and meter["status"] == "exhausted" and meter["resets_at"]
-    assert len(Provider.paths) == 3, Provider.paths
+    def granted(nonce):
+        channel = request("provider.credential.grant.request", {"provider_id": rows[0]["id"], "nonce": nonce},
+                          "provider.credential.grant.channel")["channel"]
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.connect(channel)
+            sock.sendall((nonce + "\nfixture-" + nonce).encode())
+        reply = frames.get(timeout=10)
+        assert reply["type"] == "provider.credential.grant.response" and reply["payload"]["accepted"], reply
+        return reply["payload"]["credential_ref"]
+
+    first, second = granted("first"), granted("second")
+    for ref in (first, second):
+        request("inference.create.request", {"model_ref": rows[0]["id"] + "/anthropic-messages@fixture",
+                "credential_ref": ref, "messages": [{"role": "user", "content": "hello"}]}, "inference.failed")
+    for ref, expected in [(first, "45"), (second, "46"), (None, "42")]:
+        query = {"provider_id": rows[0]["id"]}
+        if ref:
+            query["credential_ref"] = ref
+        reading, = request("provider.usage.request", query, "provider.usage.response")["providers"]
+        meter, = reading["meters"]
+        assert meter["remaining"] == expected, reading
+    assert len(Provider.paths) == 5, Provider.paths
 
 
 with tempfile.TemporaryDirectory() as directory, http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
@@ -90,7 +112,7 @@ with tempfile.TemporaryDirectory() as directory, http.server.ThreadingHTTPServer
                     child.kill()
                     raise
             assert child.returncode == 0
-            print("3 inference responses, 3 usage replies, no extra requests, exit", child.returncode)
+            print("5 inference responses, 6 usage replies, no extra requests, exit", child.returncode)
     finally:
         server.shutdown()
         if sys.platform == "darwin":
