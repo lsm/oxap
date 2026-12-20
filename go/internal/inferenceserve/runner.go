@@ -485,6 +485,7 @@ func (r *Runner) stream(ctx context.Context, state *State, model provider.Model,
 		return
 	}
 	defer response.Body.Close()
+	r.usage.rates.observe(model.Provider, key, response.Header, r.now())
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		detail, _ := io.ReadAll(io.LimitReader(response.Body, maxErrorBody))
 		emitFailure(state, emit, httpFailure(model, response.StatusCode, detail))

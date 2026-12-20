@@ -20,6 +20,7 @@ import (
 
 type usageCache struct {
 	entries sync.Map
+	rates   rateCache
 }
 
 type usageKey struct {
@@ -36,27 +37,27 @@ type usageSnapshot struct {
 
 func (r *Runner) Usage(ctx context.Context, id string) protocol.ProviderUsage {
 	out := protocol.ProviderUsage{ProviderID: id, UsageStatus: "unsupported", Meters: []protocol.Meter{}}
-	row, ok := catalogRow(r.Catalog, id)
-	if !ok || row.Usage == nil {
-		return out
-	}
-	out.UsageStatus = "unavailable"
-	if usageDecoders[row.Usage.Shape] == nil || !row.UsageAllowed(r.Environment) {
-		return out
+	row, _ := catalogRow(r.Catalog, id)
+	if row.Usage != nil || id == "openai" || id == "anthropic" {
+		out.UsageStatus = "unavailable"
 	}
 	cred, ok := providercatalog.APIKeyForProvider(r.Catalog, r.Environment, id)
 	if !ok {
 		cred, ok = providercatalog.LookupCredential(r.Catalog, nil, r.stored(id), id)
 	}
-	if !ok || cred.Source == providercatalog.SourceOAuth {
-		return out
+	key := usageKey{id, sha256.Sum256([]byte(cred.Key))}
+	if ok && cred.Source != providercatalog.SourceOAuth && row.Usage != nil && usageDecoders[row.Usage.Shape] != nil && row.UsageAllowed(r.Environment) {
+		out = r.endpointUsage(ctx, out, key, *row.Usage, cred.Key)
 	}
-	if strings.ContainsAny(cred.Key, "\r\n") {
+	return r.usage.rates.merge(out, key, r.now())
+}
+
+func (r *Runner) endpointUsage(ctx context.Context, out protocol.ProviderUsage, key usageKey, endpoint providercatalog.Usage, secret string) protocol.ProviderUsage {
+	if strings.ContainsAny(secret, "\r\n") {
 		out.UsageStatus = "error"
 		return out
 	}
 
-	key := usageKey{id, sha256.Sum256([]byte(cred.Key))}
 	entry, _ := r.usage.entries.LoadOrStore(key, new(usageSnapshot))
 	s := entry.(*usageSnapshot)
 	s.mu.Lock()
@@ -64,7 +65,7 @@ func (r *Runner) Usage(ctx context.Context, id string) protocol.ProviderUsage {
 	now := r.usageTime()
 	if !now.Before(s.next) {
 		s.next = now.Add(time.Minute)
-		meters, err := r.fetchUsage(ctx, *row.Usage, cred.Key)
+		meters, err := r.fetchUsage(ctx, endpoint, secret)
 		s.refresh(meters, err, r.usageTime())
 	}
 	return s.reading(out)

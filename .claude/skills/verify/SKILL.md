@@ -61,8 +61,9 @@ fresh shared root. Set it once before running those journeys:
 export EVIDENCE=$(mktemp -d "${TMPDIR:-/tmp}/oxap-journeys.XXXXXX")
 ```
 
-For Go provider quota changes, run the [OpenCode Go replay](journeys/go-opencode-usage.md)
-and the [four-provider replay](journeys/go-usage-decoders.md).
+For Go provider quota changes, run the [OpenCode Go replay](journeys/go-opencode-usage.md),
+the [four-provider replay](journeys/go-usage-decoders.md) and the
+[header expiry replay](journeys/go-header-usage.md).
 For Zig provider quota changes, replay the endpoint and rate-limit headers with
 `zig build --build-file zig/build.zig verify-provider-usage`. Check reset and
 fallback expiry under the fake clock, then run the loopback inference journey
