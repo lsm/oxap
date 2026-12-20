@@ -68,7 +68,8 @@ For Rust, run the [OpenCode Go snapshot](journeys/rust-provider-usage.md), the
 [four-provider replay](journeys/rust-usage-decoders.md) and the
 [header expiry replay](journeys/rust-header-usage.md).
 For Zig rate-limit retry changes, replay a [long quota lockout](journeys/zig-quota-lockout.md).
-For Zig provider quota changes, replay the endpoint and rate-limit headers with
+For Zig provider quota changes, include the [negative MiniMax replay](journeys/minimax-negative-percent.md).
+Replay the endpoint and rate-limit headers with
 `zig build --build-file zig/build.zig verify-provider-usage`. Check reset and
 fallback expiry under the fake clock, then run the loopback inference journey
 against the built binary. Neither check needs a provider account.
