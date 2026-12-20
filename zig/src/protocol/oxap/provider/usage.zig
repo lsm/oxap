@@ -335,14 +335,17 @@ pub const Cache = struct {
         const native_headers = std.mem.eql(u8, id, "anthropic") or std.mem.eql(u8, id, "openai");
         const empty = Reading{ .provider_id = id, .usage_status = if (source != null or native_headers) .unavailable else .unsupported };
         if (!endpoint and self.headers.load(.acquire) == null) return empty;
-        if (row == null) {
-            const config = try auth.loadOverrides(arena);
-            for (config.providers) |provider| {
-                if (provider.auth_none and std.mem.eql(u8, provider.id, id)) return self.withHeaders(arena, empty, "");
-            }
-        }
         var storage = if (try hasEnvironmentKey(arena, id)) null else auth.AuthStorage.loadDefaultStoredOnly(arena) catch null;
-        const resolved = auth.resolveApiKeyOfKind(arena, if (storage) |*s| s else null, id, null, if (endpoint) .api_key_only else .any) catch return empty;
+        const resolved = auth.resolveApiKeyOfKind(arena, if (storage) |*s| s else null, id, null, if (endpoint) .api_key_only else .any) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            if (row == null) {
+                const config = try auth.loadOverrides(arena);
+                for (config.providers) |provider| {
+                    if (provider.auth_none and std.mem.eql(u8, provider.id, id)) return self.withHeaders(arena, empty, "");
+                }
+            }
+            return empty;
+        };
         if (!endpoint) return self.withHeaders(arena, empty, resolved.api_key);
         return self.query(allocator, arena, row.?, resolved.api_key, try compat.time.monotonicMillis(), compat.http.fetch);
     }

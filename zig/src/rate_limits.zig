@@ -6,6 +6,7 @@ allocator: std.mem.Allocator,
 refs: std.atomic.Value(usize) = .init(1),
 mutex: std.Io.Mutex = .init,
 entries: std.AutoHashMapUnmanaged([32]u8, Snapshot) = .empty,
+next_expiry: i64 = std.math.maxInt(i64),
 now: *const fn () i64 = compat.time.nowMillis,
 
 pub const names = [_][]const u8{ "requests", "tokens", "input_tokens", "output_tokens" };
@@ -15,6 +16,10 @@ const Rate = struct {
     remaining: ?u64 = null,
     reset: ?i64 = null,
     observed: i64 = 0,
+
+    fn expires(self: Rate) i64 {
+        return self.reset orelse self.observed + 60000;
+    }
 };
 
 fn io() std.Io {
@@ -113,6 +118,7 @@ pub fn observe(self: *Self, provider: []const u8, key: []const u8, head: std.htt
     const slot = digest(provider, key);
     self.mutex.lockUncancelable(io());
     defer self.mutex.unlock(io());
+    defer self.prune(now);
     for (rates, 0..) |rate, i| {
         if (rate.limit == null and rate.remaining == null) continue;
         const entry = self.entries.getOrPut(self.allocator, slot) catch return;
@@ -121,6 +127,7 @@ pub fn observe(self: *Self, provider: []const u8, key: []const u8, head: std.htt
         if (previous.* == null or previous.*.?.observed <= now) {
             previous.* = rate;
             previous.*.?.observed = now;
+            self.next_expiry = @min(self.next_expiry, previous.*.?.expires());
         }
     }
 }
@@ -128,11 +135,25 @@ pub fn observe(self: *Self, provider: []const u8, key: []const u8, head: std.htt
 pub fn current(self: *Self, slot: [32]u8) Snapshot {
     self.mutex.lockUncancelable(io());
     defer self.mutex.unlock(io());
-    var rates = self.entries.get(slot) orelse return @splat(null);
-    const now = self.now();
-    for (&rates) |*item| {
-        const rate = item.* orelse continue;
-        if (now >= (rate.reset orelse rate.observed + 60000)) item.* = null;
+    self.prune(self.now());
+    return self.entries.get(slot) orelse @splat(null);
+}
+
+fn prune(self: *Self, now: i64) void {
+    if (now < self.next_expiry) return;
+    self.next_expiry = std.math.maxInt(i64);
+    var iter = self.entries.iterator();
+    while (iter.next()) |entry| {
+        var live = false;
+        for (entry.value_ptr) |*item| {
+            const rate = item.* orelse continue;
+            if (now >= rate.expires()) {
+                item.* = null;
+            } else {
+                live = true;
+                self.next_expiry = @min(self.next_expiry, rate.expires());
+            }
+        }
+        if (!live) self.entries.removeByPtr(entry.key_ptr);
     }
-    return rates;
 }
