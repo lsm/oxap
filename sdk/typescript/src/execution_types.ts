@@ -181,7 +181,7 @@ export interface ProviderUsageResponse {
 }
 
 export interface OxapProviderApi {
-  usage(request?: { provider_id?: ProviderId }): Promise<ProviderUsageResponse>;
+  usage(request?: { provider_id?: ProviderId; credential_ref?: string }): Promise<ProviderUsageResponse>;
   complete(request: ProviderCompleteRequest): Promise<ProviderCompleteResponse>;
   stream(request: ProviderCompleteRequest): AsyncIterable<ProviderStreamEvent>;
 }

@@ -2035,7 +2035,7 @@ pub fn main(init: std.process.Init) !void {
         defer server.deinit();
         const arena = init.arena.allocator();
         var failed = false;
-        const job = try server.usageJob("", if (args.len == 3) args[2] else null);
+        const job = try server.usageJob("", .{ .provider_id = if (args.len == 3) args[2] else null });
         defer job.destroy();
         const readings = job.readings() catch |err| switch (err) {
             error.UnknownProvider => {
@@ -3627,6 +3627,7 @@ fn pumpOxapGrants(
                 var owned_value = value;
                 errdefer allocator.free(owned_value);
                 const reference = try server.completeGrant(entry.nonce);
+                if (server.findGrant(reference)) |grant| grant.usage_digest = ai_types.RateLimits.digest(grant.provider_id, owned_value);
                 try granted.ensureUnusedCapacity(allocator, 1);
                 granted.appendAssumeCapacity(.{ .reference = reference, .value = owned_value });
                 owned_value = &.{};
@@ -4719,7 +4720,7 @@ fn handleHttpProviderConnectionFallible(runtime: *HttpProviderRuntime, stream: *
     const usage_job = if (request.payload == .provider_usage_request) blk: {
         runtime.mutex.lockUncancelable(httpProviderIo());
         defer runtime.mutex.unlock(httpProviderIo());
-        break :blk try runtime.server.usageJob(request.id, request.payload.provider_usage_request.provider_id);
+        break :blk try runtime.server.usageJob(request.id, request.payload.provider_usage_request);
     } else null;
     defer if (usage_job) |job| job.destroy();
     if (usage_job) |job| {

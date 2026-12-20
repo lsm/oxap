@@ -43,7 +43,7 @@ def exercise(child, rows):
         child.stdin.flush()
         while True:
             reply = frames.get(timeout=10)
-            assert reply and reply["type"] != "error", reply
+            assert reply and (terminal == "error" or reply["type"] != "error"), reply
             if reply["type"] == terminal:
                 return reply["payload"]
             if reply["type"] == "inference.create.response":
@@ -86,6 +86,9 @@ def exercise(child, rows):
         reading, = request("provider.usage.request", query, "provider.usage.response")["providers"]
         meter, = reading["meters"]
         assert meter["remaining"] == expected, reading
+    for provider_id, ref in [(rows[1]["id"], first), (rows[0]["id"], "unknown")]:
+        refusal = request("provider.usage.request", {"provider_id": provider_id, "credential_ref": ref}, "error")
+        assert refusal["error"]["code"] == "credential_missing", refusal
     assert len(Provider.paths) == 5, Provider.paths
 
 
@@ -112,7 +115,7 @@ with tempfile.TemporaryDirectory() as directory, http.server.ThreadingHTTPServer
                     child.kill()
                     raise
             assert child.returncode == 0
-            print("5 inference responses, 6 usage replies, no extra requests, exit", child.returncode)
+            print("5 inference responses, 6 usage replies, 2 refusals, no extra requests, exit", child.returncode)
     finally:
         server.shutdown()
         if sys.platform == "darwin":

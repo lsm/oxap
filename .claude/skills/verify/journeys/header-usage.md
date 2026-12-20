@@ -15,9 +15,12 @@ The OpenAI token meter remains until 62,000 ms. Check the eight printed
 counts, the empty reading for a second credential and the final three
 endpoint windows alongside two rate meters with no fifth fetch.
 
-The loopback provider returns HTTP 400 to each of three inference requests.
+The loopback provider returns HTTP 400 to each inference request.
 The same `oxap serve` process must report 42 input tokens remaining on
 Anthropic Messages and exhausted requests on OpenAI Chat Completions and
-Responses. Unknown fields must be absent. Expect three usage replies,
-three HTTP requests total and exit 0. The providers use anonymous access
-and an isolated home. No live account is involved.
+Responses. Unknown fields must be absent. Grant two synthetic credentials over the socket for the first provider.
+After inference with each, read both grants by reference and the original
+anonymous identity. Expect 45, 46 and 42 remaining respectively. A reference
+for another provider and an unknown reference must each yield
+`credential_missing`. Expect six successful usage replies, two refusals,
+five HTTP requests total and exit 0. The isolated home needs no live account.

@@ -511,6 +511,16 @@ pub const DescribeResponse = struct {
     }
 };
 
+pub const UsageRequest = struct {
+    provider_id: ?[]const u8 = null,
+    credential_ref: ?[]const u8 = null,
+
+    pub fn deinit(self: *UsageRequest, allocator: std.mem.Allocator) void {
+        if (self.provider_id) |value| allocator.free(value);
+        if (self.credential_ref) |value| allocator.free(value);
+    }
+};
+
 pub const ModelsListRequest = struct {
     provider_id: ?[]const u8 = null,
 
@@ -718,7 +728,7 @@ pub const ErrorEnvelopePayload = struct {
 pub const Payload = union(enum) {
     provider_describe_request: DescribeRequest,
     provider_describe_response: DescribeResponse,
-    provider_usage_request: ModelsListRequest,
+    provider_usage_request: UsageRequest,
     provider_usage_response: []const u8,
     provider_models_list_request: ModelsListRequest,
     provider_models_list_response: ModelsListResponse,

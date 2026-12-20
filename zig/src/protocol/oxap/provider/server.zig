@@ -37,6 +37,7 @@ pub const UnservedRefusal = struct {
 };
 
 pub const GrantedCredential = struct {
+    usage_digest: ?[32]u8 = null,
     reference: []const u8,
     provider_id: []const u8,
     nonce: []const u8,
@@ -120,6 +121,7 @@ pub const UsageJob = struct {
     managed: bool,
     request_id: []const u8 = "",
     filter: ?[]const u8 = null,
+    credential_ref: ?[]const u8 = null,
     served: bool = false,
     ids: std.StringArrayHashMapUnmanaged(void) = .empty,
     thread: ?std.Thread = null,
@@ -139,6 +141,7 @@ pub const UsageJob = struct {
 
     pub fn readings(self: *UsageJob) ![]const provider_usage.Reading {
         const arena = self.arena.allocator();
+        if (self.credential_ref != null) return &.{};
         if (self.filter) |id| {
             if (!self.served and !(self.managed and try provider_usage.known(arena, id))) return error.UnknownProvider;
             try self.ids.put(arena, id, {});
@@ -746,7 +749,7 @@ pub const Server = struct {
     pub fn handleEnvelope(self: *Self, env: types.Envelope) !void {
         switch (env.payload) {
             .provider_describe_request => try self.handleDescribe(env),
-            .provider_usage_request => |request| try self.handleUsage(env.id, request.provider_id),
+            .provider_usage_request => |request| try self.handleUsage(env.id, request),
             .provider_models_list_request => |list_request| try self.handleModelsList(env, list_request),
             .provider_credential_grant_request => |grant_request| try self.handleGrant(env, grant_request),
             .inference_create_request => |create_request| try self.handleCreate(env, create_request),
@@ -805,7 +808,7 @@ pub const Server = struct {
         try self.push(response);
     }
 
-    pub fn usageJob(self: *Self, request_id: []const u8, filter: ?[]const u8) !*UsageJob {
+    pub fn usageJob(self: *Self, request_id: []const u8, request: types.UsageRequest) !*UsageJob {
         const job = try self.allocator.create(UsageJob);
         job.* = .{
             .allocator = self.allocator,
@@ -816,7 +819,8 @@ pub const Server = struct {
         errdefer job.destroy();
         const arena = job.arena.allocator();
         job.request_id = try arena.dupe(u8, request_id);
-        if (filter) |id| {
+        if (request.credential_ref) |ref| job.credential_ref = try arena.dupe(u8, ref);
+        if (request.provider_id) |id| {
             job.filter = try arena.dupe(u8, id);
             job.served = self.findProvider(id) != null;
         } else {
@@ -827,9 +831,9 @@ pub const Server = struct {
         return job;
     }
 
-    fn handleUsage(self: *Self, request_id: []const u8, filter: ?[]const u8) std.mem.Allocator.Error!void {
+    fn handleUsage(self: *Self, request_id: []const u8, request: types.UsageRequest) std.mem.Allocator.Error!void {
         if (self.usage_jobs.items.len >= 16) return self.emitError(.resource_exhausted, "too many pending usage requests", request_id);
-        const job = try self.usageJob(request_id, filter);
+        const job = try self.usageJob(request_id, request);
         errdefer job.destroy();
         try self.usage_jobs.append(self.allocator, job);
     }
@@ -855,7 +859,15 @@ pub const Server = struct {
             error.UnknownProvider => return self.emitError(.model_not_found, "no such provider", request_id),
             error.OutOfMemory => return error.OutOfMemory,
         };
-        const json = try std.json.Stringify.valueAlloc(self.allocator, .{ .providers = providers }, .{ .emit_null_optional_fields = false });
+        var selected: [1]provider_usage.Reading = undefined;
+        const readings = if (job.credential_ref) |ref| blk: {
+            const grant = self.findGrant(ref) orelse return self.emitError(.credential_missing, "no live grant for this provider", request_id);
+            if (job.filter == null or !std.mem.eql(u8, grant.provider_id, job.filter.?)) return self.emitError(.credential_missing, "no live grant for this provider", request_id);
+            const digest = grant.usage_digest orelse return self.emitError(.credential_missing, "no credential for this grant", request_id);
+            selected[0] = try job.cache.withDigest(job.arena.allocator(), .{ .provider_id = grant.provider_id, .usage_status = .unavailable }, digest);
+            break :blk &selected;
+        } else providers;
+        const json = try std.json.Stringify.valueAlloc(self.allocator, .{ .providers = readings }, .{ .emit_null_optional_fields = false });
         errdefer self.allocator.free(json);
         const id = try self.nextId();
         errdefer self.allocator.free(id);

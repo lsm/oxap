@@ -125,8 +125,7 @@ pub fn observe(self: *Self, provider: []const u8, key: []const u8, head: std.htt
     }
 }
 
-pub fn current(self: *Self, id: []const u8, key: []const u8) Snapshot {
-    const slot = digest(id, key);
+pub fn current(self: *Self, slot: [32]u8) Snapshot {
     self.mutex.lockUncancelable(io());
     defer self.mutex.unlock(io());
     var rates = self.entries.get(slot) orelse return @splat(null);

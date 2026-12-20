@@ -68,7 +68,8 @@ const (
 )
 
 type ProviderUsageRequest struct {
-	ProviderID string `json:"provider_id,omitempty"`
+	CredentialRef string `json:"credential_ref,omitempty"`
+	ProviderID    string `json:"provider_id,omitempty"`
 }
 
 type ProviderUsageResponse struct {

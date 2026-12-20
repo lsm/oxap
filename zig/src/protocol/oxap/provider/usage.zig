@@ -176,8 +176,12 @@ pub const Cache = struct {
     }
 
     pub fn withHeaders(self: *Cache, arena: Allocator, base: Reading, key: []const u8) !Reading {
+        return self.withDigest(arena, base, RateLimits.digest(base.provider_id, key));
+    }
+
+    pub fn withDigest(self: *Cache, arena: Allocator, base: Reading, digest: [32]u8) !Reading {
         const store = self.headers.load(.acquire) orelse return base;
-        const rates = store.current(base.provider_id, key);
+        const rates = store.current(digest);
         var result = base;
         var meters: std.ArrayList(Meter) = .empty;
         for (rates, RateLimits.names) |item, id| {

@@ -223,7 +223,13 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: types.Payload) !void {
             try w.endObject();
         },
         .provider_usage_response => |json| try w.writeRawJson(json),
-        .provider_usage_request, .provider_models_list_request => |value| {
+        .provider_usage_request => |value| {
+            try w.beginObject();
+            if (value.provider_id) |id| try w.writeStringField("provider_id", id);
+            if (value.credential_ref) |ref| try w.writeStringField("credential_ref", ref);
+            try w.endObject();
+        },
+        .provider_models_list_request => |value| {
             try w.beginObject();
             if (value.provider_id) |id| try w.writeStringField("provider_id", id);
             try w.endObject();
@@ -720,7 +726,8 @@ fn allowedPayloadMembers(tag: std.meta.Tag(types.Payload)) []const []const u8 {
         .provider_describe_request => &.{},
         .provider_describe_response => &.{ "profile_revision", "protocol_versions", "providers" },
         .provider_usage_response => &.{"providers"},
-        .provider_usage_request, .provider_models_list_request => &.{"provider_id"},
+        .provider_usage_request => &.{ "provider_id", "credential_ref" },
+        .provider_models_list_request => &.{"provider_id"},
         .provider_models_list_response => &.{ "catalog", "models" },
         .provider_credential_grant_request => &.{ "nonce", "provider_id", "ttl_ms", "value" },
         .provider_credential_grant_response => &.{ "accepted", "credential_ref", "error", "expires_at_ms" },
@@ -768,7 +775,11 @@ fn deserializePayload(
         },
         .provider_usage_request => {
             if (obj.get("provider_id")) |id| if (id != .string or id.string.len == 0) return DecodeError.InvalidField;
-            return .{ .provider_usage_request = .{ .provider_id = try oxap_envelope.optionalOwnedString(obj, "provider_id", allocator) } };
+            if (obj.get("credential_ref")) |ref| if (ref != .string or ref.string.len == 0 or !obj.contains("provider_id")) return DecodeError.InvalidField;
+            const id = try oxap_envelope.optionalOwnedString(obj, "provider_id", allocator);
+            errdefer if (id) |value| allocator.free(value);
+            const ref = try oxap_envelope.optionalOwnedString(obj, "credential_ref", allocator);
+            return .{ .provider_usage_request = .{ .provider_id = id, .credential_ref = ref } };
         },
         .provider_models_list_request => {
             const provider_id = try oxap_envelope.optionalOwnedString(obj, "provider_id", allocator);

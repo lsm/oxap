@@ -232,6 +232,7 @@ export const ProviderUsageType = {
 } as const;
 
 export interface ProviderUsageRequest {
+  credential_ref?: string;
   provider_id?: string;
 }
 
