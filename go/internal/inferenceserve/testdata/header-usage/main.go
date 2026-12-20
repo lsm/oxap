@@ -16,7 +16,10 @@ import (
 	"github.com/lsm/oxap/providers"
 )
 
-type replay struct{ posts, gets int }
+type replay struct {
+	posts, gets   int
+	authorization string
+}
 
 func (p *replay) RoundTrip(req *http.Request) (*http.Response, error) {
 	res := &http.Response{StatusCode: 200, Header: make(http.Header), Body: http.NoBody}
@@ -34,6 +37,7 @@ func (p *replay) RoundTrip(req *http.Request) (*http.Response, error) {
 		return res, nil
 	}
 	p.posts++
+	p.authorization = req.Header.Get("Authorization")
 	h := res.Header
 	if strings.HasSuffix(req.URL.Path, "/messages") {
 		res.StatusCode = 429
@@ -62,6 +66,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	checkGrants(catalog)
 	p := new(replay)
 	key := "first"
 	var elapsed int64
@@ -133,4 +138,40 @@ func main() {
 		panic("unexpected traffic")
 	}
 	fmt.Printf("PASS: %d inferences, %d endpoint reads\n", p.posts, p.gets)
+}
+
+func checkGrants(catalog providercatalog.Catalog) {
+	p := new(replay)
+	now := int64(1000)
+	model := provider.Model{ID: "model", Provider: "openrouter", API: "openai-completions", BaseURL: "https://recorded.invalid", HasBaseURL: true, MaxTokens: 100}
+	r := inferenceserve.Runner{Catalog: catalog, Client: &http.Client{Transport: p}, Now: func() int64 { return now },
+		Models: []provider.ListedModel{{Model: model}},
+		Stored: func(string) *providercatalog.StoredCredential { panic("configured credential lookup") },
+		Grant: func(ref string) (inferenceserve.Grant, bool) {
+			return inferenceserve.Grant{ProviderID: "openrouter", Key: ref, ExpiresAtMillis: 2000}, ref == "first" || ref == "second"
+		}}
+	ctx := context.Background()
+	check := func(id, ref, status, code string, count int) {
+		out, got := r.UsageFor(ctx, protocol.ProviderUsageRequest{ProviderID: id, CredentialRef: ref})
+		if got != code || out.UsageStatus != status || len(out.Meters) != count {
+			panic(fmt.Sprintf("grant read: %s %s %d", got, out.UsageStatus, len(out.Meters)))
+		}
+		for _, m := range out.Meters {
+			if m.Source != "headers" {
+				panic("non-header meter")
+			}
+		}
+	}
+	req := inferenceserve.CreateRequest{ModelRef: "openrouter/openai-chat-completions@model", CredentialRef: "first", Messages: []inferenceserve.RequestMessage{{Role: "user", Content: []byte(`"hello"`)}}}
+	r.Create(ctx, "grant", req, func(inferenceserve.Envelope) {})
+	check("openrouter", "first", "ok", "", 2)
+	check("openrouter", "second", "unavailable", "", 0)
+	check("openrouter", "missing", "", "credential_missing", 0)
+	check("openai", "first", "", "credential_missing", 0)
+	now = 2000
+	check("openrouter", "first", "", "credential_missing", 0)
+	if p.posts != 1 || p.gets != 0 || p.authorization != "Bearer first" {
+		panic("unexpected grant traffic")
+	}
+	fmt.Println("PASS: 5 grant reads, 1 inference, 0 endpoint reads")
 }
