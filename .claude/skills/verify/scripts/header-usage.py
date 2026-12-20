@@ -15,6 +15,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path.endswith("/chat/completions"):
+            assert "Authorization" in self.headers
         self.paths.append(self.path)
         self.send_response(400)
         if self.path.endswith("/messages"):
@@ -99,6 +101,7 @@ with tempfile.TemporaryDirectory() as directory, http.server.ThreadingHTTPServer
             for i, api in enumerate(["anthropic-messages", "openai-completions", "openai-responses"])]
     (home / ".oxap").mkdir()
     (home / ".oxap/providers.json").write_text(json.dumps({"providers": rows}))
+    (home / ".oxap/auth.json").write_text(json.dumps({rows[1]["id"]: {"api_key": uuid.uuid4().hex}}))
     (home / "service.json").write_text(json.dumps({"provider": {"stdio": "raw"}}))
     env = dict(HOME=directory, TMPDIR=directory, NODE_ENV="test", OXAP_KEYCHAIN_SERVICE="oxap-test-" + uuid.uuid4().hex)
     threading.Thread(target=server.serve_forever, daemon=True).start()

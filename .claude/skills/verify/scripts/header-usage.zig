@@ -46,4 +46,13 @@ pub fn replay(cache: *usage.Cache, allocator: std.mem.Allocator, arena: std.mem.
         try left.print(arena, stdout);
         try right.print(arena, stdout);
     }
+    if (limits.entries.count() != 0) return error.RetainedExpiredReadings;
+    for (0..64) |i| {
+        limits.observe("openai", try std.fmt.allocPrint(arena, "grant-{d}", .{i}), .init(openai));
+    }
+    if (limits.entries.count() != 64) return error.MissingObservations;
+    elapsed += 62000;
+    limits.observe("openai", "active", .init(openai));
+    if (limits.entries.count() != 1) return error.RetainedUnusedCredentials;
+    try compat.stdio.writeLine(stdout, "64 expired credentials pruned, 1 active");
 }
