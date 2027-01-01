@@ -159,7 +159,7 @@ impl RefreshLock {
         }
         self.refresh_if(
             id,
-            || stored(home, &SystemKeychain, service, id).and_then(&check),
+            || stored(home, &SystemKeychain, service, id).and_then(check),
             |auth| AuthStore::save_system_provider(home, service, id, auth),
             due,
             |token, data| {

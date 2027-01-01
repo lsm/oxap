@@ -165,7 +165,7 @@ fn exercise(mode: &str) {
         "cancelling"
     );
     let waker = noop_waker();
-    assert!(Box::pin(stream.next())
+    assert!(std::pin::pin!(stream.next())
         .as_mut()
         .poll(&mut Context::from_waker(&waker))
         .is_pending());

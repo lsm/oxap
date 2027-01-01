@@ -20,7 +20,7 @@
   },
   "overrides": {
     "vite": "6.4.4",
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.23"
   },
   "engines": {
     "node": ">=22"

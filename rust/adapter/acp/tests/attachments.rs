@@ -14,7 +14,7 @@ use serde_json::Value;
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn wait<F: Future>(future: F) -> F::Output {
-    let mut future = Box::pin(future);
+    let mut future = std::pin::pin!(future);
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         match future
