@@ -186,7 +186,7 @@ fn dropping_the_text_run_owner_finishes_its_subscriber() {
         block_on(stream.next()).unwrap().unwrap().envelope_type,
         EnvelopeType::CONTENT_DELTA
     );
-    let mut next = Box::pin(stream.next());
+    let mut next = std::pin::pin!(stream.next());
     let waker = futures::task::noop_waker();
     assert!(matches!(
         next.as_mut().poll(&mut Context::from_waker(&waker)),

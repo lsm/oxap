@@ -10,7 +10,7 @@ use oxap_protocol::Participant;
 use serde_json::{json, Value};
 
 pub fn wait<T>(future: impl Future<Output = T>) -> T {
-    let mut future = Box::pin(future);
+    let mut future = std::pin::pin!(future);
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         if let Poll::Ready(value) = future
