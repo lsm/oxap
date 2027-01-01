@@ -203,7 +203,7 @@ fn dropping_a_prompt_cancels_a_pending_write_admission() {
     let mut call = bridge.prompt(params, None);
     let waker = noop_waker();
     {
-        let mut admitted = Box::pin(call.admitted());
+        let mut admitted = std::pin::pin!(call.admitted());
         assert!(admitted
             .as_mut()
             .poll(&mut Context::from_waker(&waker))
