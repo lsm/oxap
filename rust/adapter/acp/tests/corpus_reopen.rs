@@ -11,7 +11,7 @@ use oxap_protocol::Participant;
 use serde_json::Value;
 
 fn wait<F: Future>(future: F) -> F::Output {
-    let mut future = Box::pin(future);
+    let mut future = std::pin::pin!(future);
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         match future
