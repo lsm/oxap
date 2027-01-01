@@ -614,7 +614,7 @@ fn a_submission_dropped_while_in_flight_releases_its_reservation() {
     let (_release, hold) = futures::channel::oneshot::channel::<()>();
     *script.hold.lock().unwrap() = Some(hold);
     {
-        let mut pending = Box::pin(script.session.submit(SubmitRequest {
+        let mut pending = std::pin::pin!(script.session.submit(SubmitRequest {
             request: MessageSubmitRequest {
                 session_id: "s".into(),
                 ..MessageSubmitRequest::default()
