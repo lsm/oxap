@@ -240,7 +240,7 @@ fn streamed_text_progresses_while_a_native_permission_reply_is_blocked() {
     }
     let before = crate::operation::SPAWNS.load(Ordering::Relaxed);
     let observed = {
-        let mut next = Box::pin(stream.next());
+        let mut next = std::pin::pin!(stream.next());
         let deadline = std::time::Instant::now() + Duration::from_secs(2);
         loop {
             if let std::task::Poll::Ready(event) = next.as_mut().poll(&mut context) {
